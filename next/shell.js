@@ -38,7 +38,21 @@
     if (n) { try { history.replaceState(null, "", "#" + n); } catch (x) {} }
     close();
   });
-  $("navBtn").addEventListener("click", function () { document.body.classList.toggle("nav-open"); });
+  // على الكمبيوتر يصغّر الزر القائمة إلى أيقونات ويحفظ الاختيار، وعلى الموبايل يفتحها ويغلقها
+  var wide = window.matchMedia("(min-width: 861px)");
+  function mini(on) {
+    document.body.classList.toggle("nav-mini", on);
+    try { localStorage.setItem("ga-nav-mini", on ? "1" : ""); } catch (x) {}
+    document.querySelectorAll(".admin-tabs .tab, #tNav button").forEach(function (b) { if (on) b.title = b.textContent.replace(/\s+/g, " ").trim(); else b.removeAttribute("title"); });
+  }
+  try { if (localStorage.getItem("ga-nav-mini") === "1") document.body.classList.add("nav-mini"); } catch (x) {}
+  $("navBtn").addEventListener("click", function () {
+    if (wide.matches && (document.body.classList.contains("is-admin") || document.body.classList.contains("is-teacher"))) mini(!document.body.classList.contains("nav-mini"));
+    else document.body.classList.toggle("nav-open");
+  });
+  // عناوين الأيقونات للأزرار التي تُضاف بعد التحميل
+  setTimeout(function () { if (document.body.classList.contains("nav-mini")) mini(true); }, 2500);
+  document.addEventListener("mouseover", function (e) { var b = document.body.classList.contains("nav-mini") && e.target.closest && e.target.closest(".admin-tabs .tab, #tNav button"); if (b && !b.title) b.title = b.textContent.replace(/\s+/g, " ").trim(); });
   $("navScrim").addEventListener("click", close);
 
   // البحث الشامل: ينقل إلى الأرشيف ويشغّل البحث الموجود فيه
