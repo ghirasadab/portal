@@ -113,5 +113,5 @@ body.is-admin .admin-tabs .tab { font-weight: 600; font-size: 15px; }
 }
 /* الشعار: نسخة بيضاء شفافة محلية. الشجرة تملأ أعلى الصورة، فنرفع الصورة
    حتى يقع جسم الكلمة «غراس الأدب» على خط منتصف كلام الهيدر نفسه. */
-.brand-logo img { height: 38px; width: auto; transform: translateY(-33%); }
-@media (max-width: 520px) { .brand-logo img { height: 32px; transform: translateY(-28%); } }
+.brand-logo img { height: 38px; width: auto; transform: translateY(-22%); }
+@media (max-width: 520px) { .brand-logo img { height: 32px; transform: translateY(-16%); } }
