@@ -3658,16 +3658,32 @@
       .catch(function (e) { $("evbList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
   }
   function renderEvBooked() {
-    var now = Date.now(), wait = EVB.list.filter(function (x) { return x.report !== "sent"; });
+    var now = Date.now(), wait = EVB.list.filter(function (x) { return x.report !== "sent" && !x.cancelled; });
+    var gone = EVB.list.filter(function (x) { return x.cancelled; }).slice(0, 15);
     var up = wait.filter(function (x) { return !x.past; }).reverse(), late = wait.filter(function (x) { return x.past; }).slice(0, 20);
     var row = function (x) {
       return '<div class="ev-row" data-evb="' + esc(x.id) + '"><div><b>' + esc(x.name) + "</b> " + (x.past ? '<span class="ev-pill warn">لم يُكتب التقرير</span>' : '<span class="ev-pill mut">قادم</span>') +
         '<div class="note">' + esc([x.age, x.gender, x.course].filter(Boolean).join(" · ")) + "</div>" +
         '<div class="note">' + esc(x.teacher || "بلا معلم") + " — " + esc(x.slot || "بلا موعد") + (x.notified ? " · أُبلغ المعلم" : x.teacher ? " · لم يُبلَّغ بعد" : "") + "</div></div>" +
-        '<button type="button" class="link-btn" data-evbedit="' + esc(x.id) + '">تغيير المعلم أو الموعد</button></div>';
+        '<div class="ev-acts" style="flex-direction:column;align-items:flex-end;gap:4px"><button type="button" class="link-btn" data-evbedit="' + esc(x.id) + '">تغيير المعلم أو الموعد</button>' +
+        '<button type="button" class="link-btn" style="color:#b3261e" data-evbcancel="' + esc(x.id) + '">إلغاء التقييم</button></div></div>';
+    };
+    var rowGone = function (x) {
+      var why = String(x.bookNote || "").split("\n").filter(function (l) { return /^أُلغي/.test(l); }).pop() || "";
+      return '<div class="ev-row" data-evb="' + esc(x.id) + '"><div><b>' + esc(x.name) + '</b> <span class="ev-pill mut">أُلغي</span>' +
+        '<div class="note">' + esc(x.teacher || "بلا معلم") + " — " + esc(x.slot || "بلا موعد") + "</div>" + (why ? '<div class="note">' + esc(why) + "</div>" : "") + "</div>" +
+        '<button type="button" class="link-btn" data-evbedit="' + esc(x.id) + '">إعادة الحجز</button></div>';
     };
     $("evbList").innerHTML = (up.length ? up.map(row).join("") : '<div class="note">لا تقييمات قادمة.</div>') +
-      (late.length ? '<h3 style="margin:14px 0 4px;font-size:15px">مرّ موعدها ولم يُكتب تقريرها</h3>' + late.map(row).join("") : "");
+      (late.length ? '<h3 style="margin:14px 0 4px;font-size:15px">مرّ موعدها ولم يُكتب تقريرها</h3>' + late.map(row).join("") : "") +
+      (gone.length ? '<h3 style="margin:14px 0 4px;font-size:15px">تقييمات أُلغيت</h3>' + gone.map(rowGone).join("") : "");
+  }
+  function evbCancelHtml(x) {
+    return '<div class="evb-form"><b>إلغاء تقييم ' + esc(x.name) + "</b>" +
+      '<div class="note">' + esc((x.teacher || "") + " — " + (x.slot || "")) + "</div>" +
+      '<div class="field"><label>سبب الإلغاء (يُكتب في الشيت ويصل إلى المعلم)</label><input id="evbWhy" maxlength="300" placeholder="مثال: الأسرة اعتذرت عن الموعد"></div>' +
+      '<p class="note">يرجع الموعد متاحًا في فورم الموقع، ويُبلَّغ المعلم بالبريد.</p>' +
+      '<div class="ev-acts"><button type="button" class="primary small" style="background:#b3261e;border-color:#b3261e" data-evbcancelgo="' + esc(x.id) + '">تأكيد الإلغاء</button><button type="button" class="ghost small" data-evbclose="1">تراجع</button></div></div>';
   }
   function evbFormHtml(x) {
     var tOpts = (EVB ? EVB.teachers : []).map(function (n) { return "<option" + (x && n === x.teacher ? " selected" : "") + ">" + esc(n) + "</option>"; }).join("");
@@ -3693,6 +3709,18 @@
     var ed = e.target.closest("[data-evbedit]");
     if (ed) { var x = EVB.list.filter(function (y) { return y.id === ed.getAttribute("data-evbedit"); })[0]; $("evbForm").innerHTML = evbFormHtml(x); $("evbForm").scrollIntoView({ block: "nearest" }); return; }
     if (e.target.closest("[data-evbclose]")) { $("evbForm").innerHTML = ""; return; }
+    var cn = e.target.closest("[data-evbcancel]");
+    if (cn) { var xc = EVB.list.filter(function (y) { return y.id === cn.getAttribute("data-evbcancel"); })[0]; if (!xc) return;
+      $("evbForm").innerHTML = evbCancelHtml(xc); $("evbForm").scrollIntoView({ block: "nearest" }); $("evbWhy") && $("evbWhy").focus(); return; }
+    var cg = e.target.closest("[data-evbcancelgo]");
+    if (cg) {
+      cg.disabled = true; cg.textContent = "جارٍ الإلغاء…";
+      api("evCancel", { id: cg.getAttribute("data-evbcancelgo"), reason: ($("evbWhy") ? $("evbWhy").value.trim() : "") }).then(function (r) {
+        $("evbForm").innerHTML = ""; loadEvBooked();
+        showMsg("✓ أُلغي التقييم، ورجع الموعد متاحًا" + (r.mailed ? "، وأُبلغ المعلم بالبريد." : ".\n⚠ لم يُرسل البريد للمعلم (لا بريد مسجَّل له)."), r.mailed);
+      }).catch(function (e2) { cg.disabled = false; cg.textContent = "تأكيد الإلغاء"; showMsg("⚠ " + e2.message, false); });
+      return;
+    }
     var sv = e.target.closest("[data-evbsave]"); if (!sv) return;
     var id = sv.getAttribute("data-evbsave"), g = function (k) { var el = $(k); return el ? el.value.trim() : ""; };
     var p = { id: id || "", teacher: g("evbTeacher"), start: g("evbStart"), note: g("evbNote") };
