@@ -54,6 +54,8 @@
   setTimeout(function () { if (document.body.classList.contains("nav-mini")) mini(true); }, 2500);
   document.addEventListener("mouseover", function (e) { var b = document.body.classList.contains("nav-mini") && e.target.closest && e.target.closest(".admin-tabs .tab, #tNav button"); if (b && !b.title) b.title = b.textContent.replace(/\s+/g, " ").trim(); });
   $("navScrim").addEventListener("click", close);
+  // شعار غراس يعيد المدير إلى «العمل اليومي»
+  if ($("brandHome")) $("brandHome").addEventListener("click", function () { if (!AV.hidden) { var b = tabs.querySelector('[data-atab="today"]'); if (b) b.click(); window.scrollTo(0, 0); } });
 
   // البحث الشامل: ينقل إلى الأرشيف ويشغّل البحث الموجود فيه
   $("gSearch").addEventListener("keydown", function (e) {

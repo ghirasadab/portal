@@ -3200,7 +3200,7 @@
   function accAfterLoad(d) {
     ROLE = d.role || (d.admin ? "admin" : "teacher"); PERMS = d.perms || null;
     var tools = document.querySelector(".top-tools");
-    if (isSession() && tools && !$("logoutBtn")) tools.insertAdjacentHTML("beforeend", '<button type="button" class="icon-btn" id="logoutBtn" title="خروج" aria-label="خروج">⎋</button>');
+    if (isSession() && tools && !$("logoutBtn")) tools.insertAdjacentHTML("beforeend", NX ? '<button type="button" class="out-btn" id="logoutBtn" title="تسجيل الخروج"><span class="out-ic" aria-hidden="true"></span><span>تسجيل الخروج</span></button>' : '<button type="button" class="icon-btn" id="logoutBtn" title="خروج" aria-label="خروج">⎋</button>');
     if ($("logoutBtn")) $("logoutBtn").onclick = logout;
     if (d.user && isSession() && d.adminHome) $("who").textContent = d.user === ROLE_AR[ROLE] ? d.user : d.user + " · " + ROLE_AR[ROLE];
     if (d.adminHome) { applyRoleTabs(); if ($("reqBadge") && canTab("requests")) loadReqAdmin(); if ($("mrBadge") && canTab("mreports")) loadMrAdmin(); }
@@ -3369,9 +3369,11 @@
       ".req-item{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:var(--card)}.req-h{margin-bottom:4px}.req-reply{background:var(--beige,#F5F0E1);border-radius:8px;padding:6px 8px;margin-top:6px}.req-act textarea{width:100%;box-sizing:border-box;font:inherit;margin-top:8px}" +
       ".stu-row{border-bottom:1px solid var(--line);padding:10px 0}.stu-row .hist-box{margin-top:8px}.t-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}.kv dt{color:var(--muted)}.kv dd{margin:0;font-weight:600}.t-tfa .pill{font-size:12px;border-radius:999px;padding:1px 9px;background:#e3f3e7;color:#1e7a34}.t-tfa .field input,.t-pw .field input,.t-req select,.t-req input,.t-req textarea{width:100%;box-sizing:border-box}</style>");
     $("app").insertAdjacentHTML("beforebegin",
-      '<nav id="tNav" class="t-nav" hidden><button type="button" data-tv="app" class="on">مجالسي</button><button type="button" data-tv="tStu">طلابي</button><button type="button" data-tv="tAcc">حسابي</button><button type="button" data-tv="tReq">طلباتي</button></nav>' +
+      '<nav id="tNav" class="t-nav" hidden><button type="button" data-tv="app" class="on">الرئيسية</button><button type="button" data-tv="tStu">طلابي</button><button type="button" data-tv="tAcc">حسابي</button><button type="button" data-tv="tReq">طلباتي</button></nav>' +
       '<section id="tStu" hidden></section><section id="tAcc" hidden></section><section id="tReq" hidden></section>');
     $("tNav").addEventListener("click", function (e) { var b = e.target.closest("[data-tv]"); if (b) tShow(b.getAttribute("data-tv")); });
+    // الضغط على شعار غراس يعيد المعلم إلى الرئيسية
+    if ($("brandHome")) $("brandHome").addEventListener("click", function () { if (!$("tNav").hidden) { tShow("app"); window.scrollTo(0, 0); } });
   })();
   function teacherNav(d) {
     if (!NX || !$("tNav")) return;
