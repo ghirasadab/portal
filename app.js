@@ -160,7 +160,7 @@
       $("asBar").hidden = !d.admin;
       if (d.admin) fillAsSel();
       $("loading").hidden = true; $("gate").hidden = true; $("app").hidden = false; $("myStats").hidden = true; $("myStatsBtn").hidden = !!($("tNav") && !$("tNav").hidden);
-      $("who").textContent = d.teacher;
+      if (NX && isSession() && !d.admin) whoSet(d.teacher, "معلم"); else $("who").textContent = d.teacher;
       $("leaveNote").hidden = !d.onLeave;
       var ms = $("month");
       ms.innerHTML = d.months.map(function (m) { return "<option" + (m === d.month ? " selected" : "") + ">" + esc(m) + "</option>"; }).join("");
@@ -3202,7 +3202,7 @@
     var tools = document.querySelector(".top-tools");
     if (isSession() && tools && !$("logoutBtn")) tools.insertAdjacentHTML("beforeend", NX ? '<button type="button" class="out-btn" id="logoutBtn" title="تسجيل الخروج"><span class="out-ic" aria-hidden="true"></span><span>تسجيل الخروج</span></button>' : '<button type="button" class="icon-btn" id="logoutBtn" title="خروج" aria-label="خروج">⎋</button>');
     if ($("logoutBtn")) $("logoutBtn").onclick = logout;
-    if (d.user && isSession() && d.adminHome) $("who").textContent = d.user === ROLE_AR[ROLE] ? d.user : d.user + " · " + ROLE_AR[ROLE];
+    if (d.user && isSession() && d.adminHome) { if (NX) whoSet(d.user === ROLE_AR[ROLE] ? "" : d.user, ROLE_AR[ROLE]); else $("who").textContent = d.user === ROLE_AR[ROLE] ? d.user : d.user + " · " + ROLE_AR[ROLE]; }
     if (d.adminHome) { applyRoleTabs(); if ($("reqBadge") && canTab("requests")) loadReqAdmin(); if ($("mrBadge") && canTab("mreports")) loadMrAdmin(); }
     teacherNav(d);
   }
@@ -3381,10 +3381,15 @@
     $("tNav").hidden = !on;
     document.body.classList.toggle("is-teacher", on);
     if (!on) return;
+    var tn = d.teacher || (typeof D !== "undefined" && D && D.teacher); if (tn) whoSet(tn, "معلم");
     $("myStatsBtn").hidden = true;
     evgBadgeLoad();
     var cur = document.querySelector("#tNav .on"), v = cur ? cur.getAttribute("data-tv") : "app";
     if (v !== "app") tShow(v);   // التحديث وهو في صفحة أخرى يعيد تحميلها
+  }
+  // في الهيدر: الاسم بخط واضح والوظيفة تحته
+  function whoSet(name, role) {
+    $("who").innerHTML = (name ? '<b class="who-n">' + esc(name) + "</b>" : "") + (role ? '<span class="who-r">' + esc(role) + "</span>" : "");
   }
   function tShow(v) {
     ["app", "myStats", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
