@@ -3077,6 +3077,12 @@
       "</style>");
   })();
 
+  // الأجهزة المحفوظة لرمز التأكيد: { البريد: رمز D1 } في هذا المتصفح
+  var DEV_KEY = "ga-portal-dev", DEV_DAYS = 30;
+  function devAll() { try { return JSON.parse(localStorage.getItem(DEV_KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function devGet(email) { return devAll()[String(email || "").trim().toLowerCase()] || ""; }
+  function devPut(email, tok) { var a = devAll(); a[String(email || "").trim().toLowerCase()] = tok; try { localStorage.setItem(DEV_KEY, JSON.stringify(a)); } catch (e) {} }
+
   // شاشة الدخول
   function showLogin(note) {
     $("loading").hidden = true; $("app").hidden = true; $("adminView").hidden = true;
@@ -3090,8 +3096,8 @@
     $("lgF").onsubmit = function (e) {
       e.preventDefault();
       var b = $("lgGo"); b.disabled = true; b.textContent = "جارٍ الدخول…"; lgMsg("");
-      api("login", { email: $("lgE").value.trim(), password: $("lgP").value }).then(function (r) {
-        if (r.needCode) return showCode(r);
+      api("login", { email: $("lgE").value.trim(), password: $("lgP").value, device: devGet($("lgE").value) }).then(function (r) {
+        if (r.needCode) return showCode(r, $("lgE").value);
         enterWith(r.session);
       }).catch(function (x) { lgMsg("⚠ " + x.message, true); b.disabled = false; b.textContent = "دخول"; });
     };
@@ -3104,14 +3110,15 @@
     setTimeout(function () { $("lgE").focus(); }, 50);
   }
   function lgMsg(t, bad) { var m = $("lgM"); if (!m) return; m.hidden = !t; m.className = "msg " + (bad ? "err" : "ok"); m.textContent = t; }
-  function showCode(r) {
+  function showCode(r, email) {
     $("gate").innerHTML = '<h1>رمز الدخول</h1><p>أرسلنا رمزًا من 6 أرقام إلى ' + esc(r.to) + '. صالح لعشر دقائق.</p>' +
       '<form id="lgC"><div class="field"><label for="lgK">الرمز</label><input id="lgK" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6" required></div>' +
+      (r.canRemember ? '<div class="field"><label style="font-weight:400;color:inherit;display:flex;gap:6px;align-items:center"><input type="checkbox" id="lgRem" checked> تذكّر هذا الجهاز ' + DEV_DAYS + " يومًا فلا يُطلب الرمز عليه</label></div>" : "") +
       '<div class="msg" id="lgM" hidden></div><div class="actions"><button type="button" class="lk" id="lgBack">رجوع</button><button type="submit" class="primary" id="lgGo">تأكيد</button></div></form>';
     $("lgBack").onclick = function () { showLogin(); };
     $("lgC").onsubmit = function (e) {
       e.preventDefault(); var b = $("lgGo"); b.disabled = true;
-      api("loginCode", { challenge: r.challenge, code: $("lgK").value }).then(function (x) { enterWith(x.session); })
+      api("loginCode", { challenge: r.challenge, code: $("lgK").value, remember: !!($("lgRem") && $("lgRem").checked) }).then(function (x) { if (x.device) devPut(email, x.device); enterWith(x.session); })
         .catch(function (x) { lgMsg("⚠ " + x.message, true); b.disabled = false; });
     };
     $("lgK").focus();
@@ -3127,8 +3134,8 @@
       var b = $("lgGo"); b.disabled = true;
       api("pwSet", { email: email, code: code, password: $("lgP1").value }).then(function () {
         try { history.replaceState(null, "", location.pathname); } catch (x) {}
-        return api("login", { email: email, password: $("lgP1").value });
-      }).then(function (r) { if (r.needCode) return showCode(r); enterWith(r.session); })
+        return api("login", { email: email, password: $("lgP1").value, device: devGet(email) });
+      }).then(function (r) { if (r.needCode) return showCode(r, email); enterWith(r.session); })
         .catch(function (x) { lgMsg("⚠ " + x.message, true); b.disabled = false; });
     };
   }
@@ -3212,7 +3219,7 @@
       L.map(function (a) {
         var st = !a.active ? '<span class="pill bad">موقوف</span>' : a.hasPw ? '<span class="pill ok">مفعّل</span>' : '<span class="pill warn">لم يختر كلمة سر</span>';
         return '<div class="acc-row"><div><b>' + esc(a.name) + "</b> · " + esc(ROLE_AR[a.role] || "؟") + st +
-          (a.sheetOk ? "" : '<span class="pill bad">الاسم لا يطابق «المعلمون»</span>') +
+          (a.sheetOk ? "" : '<span class="pill bad">الاسم لا يطابق «المعلمون»</span>') + (a.tfa && a.role !== "admin" ? '<span class="pill ok">🔒 رمز التأكيد</span>' : "") +
           '<br><small dir="ltr">' + esc(a.email) + "</small>" + (a.last ? "<small> · آخر دخول " + esc(a.last) + "</small>" : "") +
           (a.tags.length ? "<div>" + a.tags.map(function (t) { return '<span class="tagc">' + esc(t) + "</span>"; }).join("") + "</div>" : "") + "</div>" +
           '<div class="actions" style="align-items:start"><button type="button" class="ghost small" data-acc-ed="' + esc(a.email) + '">تعديل</button>' +
@@ -3310,7 +3317,7 @@
     if (!NX) return;
     document.head.insertAdjacentHTML("beforeend", "<style>.t-nav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.t-nav button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 16px;font:inherit;font-weight:700;color:var(--ink);cursor:pointer}.t-nav button.on{background:var(--green,#356854);color:#fff;border-color:transparent}" +
       ".req-item{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:var(--card)}.req-h{margin-bottom:4px}.req-reply{background:var(--beige,#F5F0E1);border-radius:8px;padding:6px 8px;margin-top:6px}.req-act textarea{width:100%;box-sizing:border-box;font:inherit;margin-top:8px}" +
-      ".stu-row{border-bottom:1px solid var(--line);padding:10px 0}.stu-row .hist-box{margin-top:8px}.t-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}.kv dt{color:var(--muted)}.kv dd{margin:0;font-weight:600}.t-pw .field input,.t-req select,.t-req input,.t-req textarea{width:100%;box-sizing:border-box}</style>");
+      ".stu-row{border-bottom:1px solid var(--line);padding:10px 0}.stu-row .hist-box{margin-top:8px}.t-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}.kv dt{color:var(--muted)}.kv dd{margin:0;font-weight:600}.t-tfa .pill{font-size:12px;border-radius:999px;padding:1px 9px;background:#e3f3e7;color:#1e7a34}.t-tfa .field input,.t-pw .field input,.t-req select,.t-req input,.t-req textarea{width:100%;box-sizing:border-box}</style>");
     $("app").insertAdjacentHTML("beforebegin",
       '<nav id="tNav" class="t-nav" hidden><button type="button" data-tv="app" class="on">مجالسي</button><button type="button" data-tv="tStu">طلابي</button><button type="button" data-tv="tAcc">حسابي</button><button type="button" data-tv="tReq">طلباتي</button></nav>' +
       '<section id="tStu" hidden></section><section id="tAcc" hidden></section><section id="tReq" hidden></section>');
@@ -3383,7 +3390,9 @@
         '<section class="card t-pw"><h2>تغيير كلمة السر</h2><div class="field"><label for="pwOld">كلمة السر الحالية</label><input id="pwOld" type="password" autocomplete="current-password"></div>' +
         '<div class="field"><label for="pwN1">كلمة السر الجديدة (8 أحرف على الأقل)</label><input id="pwN1" type="password" autocomplete="new-password"></div>' +
         '<div class="field"><label for="pwN2">أعد كتابة كلمة السر الجديدة</label><input id="pwN2" type="password" autocomplete="new-password"></div>' +
-        '<div class="msg" id="pwMsg" hidden></div><div class="actions"><button type="button" class="primary" id="pwGo">تغيير كلمة السر</button></div></section></div>';
+        '<div class="msg" id="pwMsg" hidden></div><div class="actions"><button type="button" class="primary" id="pwGo">تغيير كلمة السر</button></div></section>' +
+        '<section class="card t-tfa"><h2>رمز التأكيد عند الدخول</h2><div id="tfaBox"></div></section></div>';
+      tfaRender(me);
       $("pwGo").onclick = function () {
         var m = $("pwMsg"), b = this, say = function (t, bad) { m.hidden = false; m.className = "msg " + (bad ? "err" : "ok"); m.textContent = t; };
         if ($("pwN1").value.length < 8) return say("⚠ كلمة السر الجديدة 8 أحرف على الأقل.", true);
@@ -3394,6 +3403,41 @@
         }).catch(function (e) { say("⚠ " + e.message, true); }).then(function () { b.disabled = false; });
       };
     }).catch(function (e) { box.innerHTML = '<section class="card"><div class="note">⚠ ' + esc(e.message) + "</div></section>"; });
+  }
+
+  // رمز التأكيد عند الدخول (اختياري للمعلم): يصل بالبريد عند الدخول من جهاز جديد
+  function tfaRender(me) {
+    var box = $("tfaBox"); if (!box) return;
+    var say = function (t, bad) { var m = $("tfaMsg"); m.hidden = !t; m.className = "msg " + (bad ? "err" : "ok"); m.textContent = t || ""; };
+    if (me.tfa === "always") { box.innerHTML = '<p class="note">مفعّل دائمًا لحساب المدير.</p>'; return; }
+    if (me.tfa) {
+      box.innerHTML = '<p><span class="pill ok">مفعّل</span> يصلك رمز على بريدك عند الدخول من جهاز جديد، والأجهزة التي تختار تذكّرها لا يُطلب عليها ' + DEV_DAYS + " يومًا.</p>" +
+        '<div class="field"><label for="tfaPw">لإيقافه اكتب كلمة السر</label><input id="tfaPw" type="password" autocomplete="current-password"></div>' +
+        '<div class="msg" id="tfaMsg" hidden></div><div class="actions"><button type="button" class="ghost" id="tfaOff">إيقاف رمز التأكيد</button></div>';
+      $("tfaOff").onclick = function () {
+        var b = this; b.disabled = true;
+        api("tfaOff", { password: $("tfaPw").value }).then(function () { me.tfa = false; tfaRender(me); })
+          .catch(function (e) { say("⚠ " + e.message, true); b.disabled = false; });
+      };
+      return;
+    }
+    box.innerHTML = '<p class="note">حماية إضافية لحسابك: عند الدخول من جهاز جديد يُطلب رمز من 6 أرقام يصل إلى بريدك، حتى لو عرف أحد كلمة السر.</p>' +
+      '<div id="tfaStep"></div><div class="msg" id="tfaMsg" hidden></div><div class="actions" id="tfaActs"><button type="button" class="primary" id="tfaGo">تفعيل رمز التأكيد</button></div>';
+    $("tfaGo").onclick = function () {
+      var b = this; b.disabled = true; say("");
+      api("tfaStart", {}).then(function (r) {
+        $("tfaStep").innerHTML = '<p>أرسلنا رمزًا إلى ' + esc(r.to) + ' للتأكد من أن بريدك يستقبل الرموز.</p><div class="field"><label for="tfaK">الرمز</label><input id="tfaK" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6"></div>';
+        $("tfaActs").innerHTML = '<button type="button" class="primary" id="tfaOk">تأكيد وتفعيل</button>';
+        $("tfaK").focus();
+        $("tfaOk").onclick = function () {
+          var b2 = this; b2.disabled = true;
+          api("tfaConfirm", { challenge: r.challenge, code: $("tfaK").value }).then(function (x) {
+            if (x.device) devPut(me.email, x.device);
+            me.tfa = true; tfaRender(me); say("✓ فُعّل رمز التأكيد، وهذا الجهاز محفوظ.");
+          }).catch(function (e) { say("⚠ " + e.message, true); b2.disabled = false; });
+        };
+      }).catch(function (e) { say("⚠ " + e.message, true); b.disabled = false; });
+    };
   }
 
   // طلباتي
