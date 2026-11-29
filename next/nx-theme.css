@@ -18,7 +18,7 @@ html.ga-dark {
   --ok: #8BC98F; --ok-bg: #1C3320; --warn: #F2B866; --warn-bg: #3A2C12; --danger: #F2918A; --bad-bg: #3A1A18;
 }
 html.ga-dark { color-scheme: dark; }
-body, html.ga-dark body { background-image: none; background-color: var(--bg); font-size: 15px; line-height: 1.6; }
+body, html.ga-dark body { background-color: var(--bg); font-size: 15px; line-height: 1.6; }
 /* الخط المعتمد: كايرو وحده، بأحجام متدرجة */
 body, button, input, select, textarea, h1, h2, h3, h4, .brand-name, .unit-title, .logo, .tab, .kpi .v, .inv-card-title { font-family: "Cairo", system-ui, sans-serif; }
 h1 { font-size: 23px; font-weight: 800; line-height: 1.4; }
