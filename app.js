@@ -3562,7 +3562,14 @@
       '<div class="ev-acts"><button type="button" class="primary small" data-evbsave="' + esc(x ? x.id : "") + '">' + (x ? "حفظ وإبلاغ المعلم" : "حجز وإبلاغ المعلم") + '</button><button type="button" class="ghost small" data-evbclose="1">إلغاء</button></div></div>';
   }
   $("evbCard") && $("evbCard").addEventListener("click", function (e) {
-    if (e.target.id === "evbNew") { $("evbForm").innerHTML = evbFormHtml(null); return; }
+    if (e.target.id === "evbNew") {
+      if (EVB && EVB.teachers && EVB.teachers.length) { $("evbForm").innerHTML = evbFormHtml(null); return; }
+      $("evbForm").innerHTML = '<div class="loading">جارٍ تحميل قائمة المعلمين…</div>';
+      api("evBooked", {}).then(function (r) { EVB = r; renderEvBooked();
+        $("evbForm").innerHTML = r.teachers && r.teachers.length ? evbFormHtml(null) : '<div class="note">⚠ لم تصل قائمة المعلمين من الخادم. تأكّد أن آخر نسخة من الخادم منشورة (New version).</div>'; })
+        .catch(function (e2) { $("evbForm").innerHTML = '<div class="note">⚠ ' + esc(e2.message) + "</div>"; });
+      return;
+    }
     var ed = e.target.closest("[data-evbedit]");
     if (ed) { var x = EVB.list.filter(function (y) { return y.id === ed.getAttribute("data-evbedit"); })[0]; $("evbForm").innerHTML = evbFormHtml(x); $("evbForm").scrollIntoView({ block: "nearest" }); return; }
     if (e.target.closest("[data-evbclose]")) { $("evbForm").innerHTML = ""; return; }
