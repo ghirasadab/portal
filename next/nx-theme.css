@@ -19,7 +19,15 @@ html.ga-dark {
 }
 html.ga-dark { color-scheme: dark; }
 body, html.ga-dark body { background-image: none; background-color: var(--bg); font-size: 15px; line-height: 1.6; }
-h1, h2, h3 { font-family: "Kufam", "Cairo", sans-serif; }
+/* الخط المعتمد: كايرو وحده، بأحجام متدرجة */
+body, button, input, select, textarea, h1, h2, h3, h4, .brand-name, .unit-title, .logo, .tab, .kpi .v, .inv-card-title { font-family: "Cairo", system-ui, sans-serif; }
+h1 { font-size: 23px; font-weight: 800; line-height: 1.4; }
+h2 { font-size: 18px; font-weight: 700; line-height: 1.45; }
+h3 { font-size: 16px; font-weight: 700; line-height: 1.5; }
+h4 { font-size: 15px; font-weight: 600; }
+.brand-name { font-weight: 800; }
+.unit-title, .inv-card-title { font-weight: 700; }
+.muted, .hint, small, .sub { font-size: 13px; }
 
 /* الشريط العلوي: أخضر غامق مسطّح بلون الشريط الجانبي */
 .top { background: var(--side); border-bottom: 1px solid rgba(255,255,255,.08); }
@@ -28,21 +36,21 @@ h1, h2, h3 { font-family: "Kufam", "Cairo", sans-serif; }
 
 /* الكروت: مسطّحة بإطار رفيع، والعنوان في رأس مفصول بخط كما في النموذج */
 .card { border-radius: 14px; box-shadow: none; padding: 16px; }
-.card > h2:first-child { margin: -16px -16px 14px; padding: 13px 16px; border-bottom: 1px solid var(--line); font-size: 16px; color: var(--ink); }
+.card > h2:first-child { margin: -16px -16px 14px; padding: 13px 16px; border-bottom: 1px solid var(--line); font-size: 17px; font-weight: 700; color: var(--ink); }
 html.ga-dark .card > h2:first-child { color: var(--ink); }
 h2 { color: var(--green); }
 
 /* أرقام الإحصاءات بشكل «البلاطات» */
 .cards { gap: 12px; }
 .kpi { border-radius: 14px; box-shadow: none; padding: 14px 16px; }
-.kpi .k { font-size: 12.5px; }
-.kpi .v { font-size: 25px; line-height: 1.35; }
+.kpi .k { font-size: 13px; font-weight: 600; color: var(--muted); }
+.kpi .v { font-size: 26px; font-weight: 800; line-height: 1.35; }
 .kpi.hl { background: var(--card); border-color: var(--green-2); }
 .kpi.warn .v { color: var(--orange); }
 
 /* الجداول */
 .tbl { font-size: 14px; }
-.tbl th { background: var(--bg); font-weight: 600; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.tbl th { background: var(--bg); font-weight: 700; font-size: 13px; color: var(--muted); padding: 9px 12px; border-bottom: 1px solid var(--line); }
 .tbl td { padding: 9px 12px; border-bottom: 1px solid var(--line); }
 .tbl tr:last-child td { border-bottom: 0; }
 .table-wrap { border: 1px solid var(--line); border-radius: 12px; }
@@ -94,4 +102,12 @@ body.is-admin .admin-tabs .ghost { background: transparent; color: var(--side-fg
 @media (max-width: 860px) {
   .t-nav, #tNav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 12px; padding: 0 16px; }
   .t-nav button, #tNav button { flex: none; }
+}
+
+/* أحجام القائمة الجانبية، وبلاطات الأرقام اثنتين في الصف على الموبايل */
+body.is-admin .admin-tabs .tab { font-weight: 600; font-size: 15px; }
+.admin-tabs .nav-grp { font-size: 12.5px; font-weight: 600; }
+@media (max-width: 600px) {
+  .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi .v { font-size: 22px; }
 }
