@@ -244,6 +244,7 @@
     }
     renderStatuses();
     renderMembers(cur, keepInputs);
+    if (!keepInputs) { repImgs = []; renderImgs(); }
     updateBoxes();
     $("sendBox").hidden = true;
     resetSave();
@@ -319,8 +320,11 @@
   }
   function reportHtml(r) {
     var rows = [["عدد الأبيات", r.verses !== "" && r.verses != null ? r.verses + (r.difficulty ? " (" + r.difficulty + ")" : "") : ""], ["ما درسناه", r.studied], ["غير الأدب", r.other], ["الأداء", [r.level, r.performance].filter(function (x) { return String(x || "").trim(); }).join(" — ")], ["ملاحظات", r.notes], ["التكليف", r.homework], ["ملاحظات فردية", r.individual]];
+    var imgs = (r.images || []).filter(function (x) { return /^https:\/\//.test(x); });
     return rows.filter(function (x) { return String(x[1] || "").trim(); })
-      .map(function (x) { return '<div class="ln"><b>' + x[0] + ":</b> " + esc(x[1]).replace(/\n/g, "<br>") + "</div>"; }).join("");
+      .map(function (x) { return '<div class="ln"><b>' + x[0] + ":</b> " + esc(x[1]).replace(/\n/g, "<br>") + "</div>"; }).join("") +
+      (imgs.length ? '<div class="ln"><b>صور محفوظة:</b> ' + imgs.map(function (x, i) { return '<a href="' + esc(x) + '" target="_blank" rel="noopener">صورة ' + (i + 1) + "</a>"; }).join("، ") + "</div>"
+        : r.imagesN ? '<div class="ln"><b>صور محفوظة:</b> ' + r.imagesN + " (في أرشيف الإدارة)</div>" : "");
   }
 
   function renderStatuses() {
@@ -437,6 +441,7 @@
       homework: $("rHome").value, individual: group ? $("rInd").value : "",
       other: $("rOther").value, verses: digits($("rVerses").value), difficulty: segVal2("rDiff"), level: segVal2("rLevel")
     } : null;
+    if (report && NX && repImgs.length) report.images = repImgs.slice();
     return { members: members, report: report };
   }
 
@@ -487,6 +492,7 @@
         D.lastReports[u.key] = { date: key, studied: data.report.studied, performance: data.report.performance, notes: data.report.notes, homework: data.report.homework, individual: data.report.individual, other: data.report.other, verses: data.report.verses, difficulty: data.report.difficulty, level: data.report.level };
       }
       lastSaved = { unit: u, date: key, report: data.report, members: data.members, status: status };
+      if (data.report && data.report.images) { repImgs = []; renderImgs(); delete data.report.images; }
       renderUnits();
       $("save").textContent = "تم الحفظ ✓"; $("save").disabled = true;
       $("confirm").hidden = true;
@@ -502,6 +508,9 @@
       $("wa").hidden = !hasReport; $("copy").hidden = !hasReport;
       $("wa").textContent = opened ? "فتح واتساب مرة أخرى" : "إرسال التقرير إلى واتساب";
       if (hasReport && !opened) $("wa").focus();
+      var absMsg = NX ? absenceText() : "";
+      $("absBox").hidden = !absMsg;
+      if (absMsg) { $("absText").value = absMsg; $("savedLine").textContent = "✓ سُجّل المجلس في جدولك. يمكنك إرسال رسالة إلى ولي الأمر."; }
     }).catch(function (e) {
       if (waWin) { try { waWin.close(); } catch (x) {} waWin = null; }
       saving = false; resetSave();
@@ -532,6 +541,74 @@
     lines.push(D.teacher + " — غراس الأدب");
     return lines.join("\n");
   }
+
+  /* ---------------- رسالة الغياب أو التأجيل لولي الأمر (البورتال الجديد) ---------------- */
+  function absenceText() {
+    var s = lastSaved; if (!s || (s.status !== "absent" && s.status !== "pTeacher")) return "";
+    var u = s.unit, g = u.type === "group", tm = unitTime(u, s.date).replace(/ \(تعويض\)/g, "");
+    var day = (weekdayOf(s.date) ? weekdayOf(s.date) + " " : "") + fmtDate(s.date);
+    var when = "اليوم " + day + (tm ? " في الساعة " + tm : "");
+    var sign = D.teacher + " – غراس الأدب";
+    if (s.status === "absent" && g) return [
+      "السلام عليكم ورحمة الله، أولياء الأمور الكرام.",
+      "نُعلمكم بأن مجلس مجموعة (" + u.title + ") المحدد " + when + " سيُحتسب غيابًا، ويُخصم من رصيد المجالس لهذا الشهر.",
+      "لتبلغوا الإدارة من فضلكم بسبب الغياب إن كان قاهرًا، لنستطيع تحديد موعدٍ لمجلس تعويض.",
+      "", "بارك الله فيكم", sign].join("\n");
+    if (s.status === "absent") return [
+      "السلام عليكم ورحمة الله، ولي أمر الطالب " + u.title + " الكريم.",
+      "نُعلمكم بأن مجلس " + when + " سيُحتسب غيابًا دون تنبيه، ويُخصم من رصيد المجالس لهذا الشهر.",
+      "نرجو إبلاغ الإدارة بسبب الغياب إن كان قاهرًا، لنتمكن من الاتفاق على موعد للتعويض.",
+      "", "بارك الله فيكم", sign].join("\n");
+    var subj = "المجلس" + (u.cat ? " (" + u.cat + ")" : "");
+    return [
+      "السلام عليكم ورحمة الله، " + (g ? "أولياء الأمور الكرام." : "ولي أمر الطالب " + u.title + " الكريم."),
+      "نعتذر عن تأجيل " + subj + " المحدد " + when + "، وسيُعوَّض ولا يُخصم من الباقة. فهل يناسبكم تعويضه يوم ……… في الساعة ………؟",
+      "جزاكم الله خيرًا على تفهمكم.",
+      sign].join("\n");
+  }
+  $("absWa").addEventListener("click", function () {
+    window.open("https://wa.me/?text=" + encodeURIComponent($("absText").value), "_blank", "noopener");
+  });
+
+  /* ---------------- صور التقرير الاختيارية ---------------- */
+  var repImgs = [], IMG_MAX = 4;
+  function shrinkImg(file) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onerror = function () { rej(new Error("تعذّرت قراءة الصورة.")); };
+      fr.onload = function () {
+        var im = new Image();
+        im.onerror = function () { rej(new Error("الملف ليس صورة صالحة.")); };
+        im.onload = function () {
+          var k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas");
+          c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+          var x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+          res(c.toDataURL("image/jpeg", 0.8));
+        };
+        im.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+  function renderImgs() {
+    $("rImgList").innerHTML = repImgs.map(function (d, i) { return '<div class="im"><img src="' + d + '" alt="صورة ' + (i + 1) + '"><button type="button" data-rm="' + i + '" aria-label="حذف الصورة">×</button></div>'; }).join("");
+  }
+  $("rImgs").addEventListener("change", function () {
+    var files = [].slice.call(this.files || []); this.value = "";
+    if (!files.length) return;
+    var room = IMG_MAX - repImgs.length;
+    if (room <= 0) return showMsg("⚠ الحد الأقصى " + IMG_MAX + " صور في التقرير الواحد.", false);
+    if (files.length > room) showMsg("⚠ أُخذت أول " + room + " من الصور المختارة؛ الحد الأقصى " + IMG_MAX + ".", false);
+    Promise.all(files.slice(0, room).map(shrinkImg)).then(function (list) {
+      repImgs = repImgs.concat(list); renderImgs();
+      if (!saving && $("save").disabled && lastSaved) $("sendBox").hidden = true;
+      resetSave();
+    }).catch(function (e) { showMsg("⚠ " + e.message, false); });
+  });
+  $("rImgList").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-rm]"); if (!b) return;
+    repImgs.splice(Number(b.getAttribute("data-rm")), 1); renderImgs(); resetSave();
+  });
 
   /* ---------------- الأحداث ---------------- */
   function onUnitClick(e) {
@@ -2942,7 +3019,7 @@
   }
   (function accStyle() {
     document.head.insertAdjacentHTML("beforeend", "<style>" +
-      "html:not(.nx) .nx-only,html.nx .old-only{display:none!important}.req{color:var(--orange,#E65100)}.admin-only{font-weight:400;color:var(--muted)}.req-hint{color:#9A5B00;margin:8px 0 0}#save.wa{width:100%}#save:disabled{opacity:.5;cursor:not-allowed}" +
+      "html:not(.nx) .nx-only,html.nx .old-only{display:none!important}.req{color:var(--orange,#E65100)}.admin-only{font-weight:400;color:var(--muted)}.req-hint{color:#9A5B00;margin:8px 0 0}#save.wa{width:100%}#save:disabled{opacity:.5;cursor:not-allowed}.img-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.img-list .im{position:relative;width:76px;height:76px;border-radius:10px;overflow:hidden;border:1px solid var(--line,#ddd)}.img-list img{width:100%;height:100%;object-fit:cover}.img-list button{position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:13px;line-height:22px;padding:0;cursor:pointer}.abs-box{display:grid;gap:8px;margin-top:10px}.abs-box label{font-weight:700;color:var(--green,#356854)}.abs-box textarea{width:100%;font:inherit}" +
       ".rep-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px}@media(max-width:520px){.rep-top{grid-template-columns:1fr}}" +
       ".login{max-width:420px;margin:28px auto;text-align:start}.login h1{text-align:center}.login .field{margin-bottom:12px}.login input{width:100%;box-sizing:border-box}" +
       ".login .lk{background:none;border:0;color:var(--green);text-decoration:underline;cursor:pointer;font:inherit;padding:6px 0}.login .actions{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}" +
