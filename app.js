@@ -43,7 +43,31 @@
       apiDone(); throw e;
     });
   }
+  // سجل الأخطاء والبطء: آخر 20 حدثًا على الجهاز، يُفتح بالنقر ثلاث مرات على الشعار أو Ctrl+Alt+L
+  var LOG_KEY = "ga-errlog";
+  function logRead() { try { return JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); } catch (e) { return []; } }
+  function logAdd(kind, action, secs, note) {
+    var a = logRead();
+    a.push({ t: new Date().toISOString(), k: kind, a: action, s: secs, on: navigator.onLine !== false, n: note || "" });
+    try { localStorage.setItem(LOG_KEY, JSON.stringify(a.slice(-20))); } catch (e) {}
+  }
+  function logPanel() {
+    var old = document.getElementById("gaLog"); if (old) { old.remove(); return; }
+    var a = logRead().reverse(), d = document.createElement("div");
+    d.id = "gaLog"; d.dir = "rtl";
+    d.style.cssText = "position:fixed;inset:auto 12px 12px 12px;max-height:60vh;overflow:auto;z-index:99999;background:#fff;color:#222;border:1px solid #999;border-radius:10px;padding:12px;font:13px/1.7 sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3)";
+    d.innerHTML = "<b>سجل الاتصال (آخر 20)</b> <button id='gaLogX' style='float:left'>إغلاق</button><hr>" +
+      (a.length ? a.map(function (x) { return esc(new Date(x.t).toLocaleTimeString("ar-EG")) + " · " + esc(x.k) + " · " + esc(x.a) + " · " + x.s + " ث · " + (x.on ? "متصل" : "غير متصل") + (x.n ? " · " + esc(x.n) : ""); }).join("<br>") : "لا أحداث مسجلة.");
+    document.body.appendChild(d);
+    document.getElementById("gaLogX").onclick = function () { d.remove(); };
+  }
+  document.addEventListener("keydown", function (e) { if (e.ctrlKey && e.altKey && (e.key === "l" || e.key === "L")) logPanel(); });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("#brandHome, .brand");
+    if (b && e.detail === 3) logPanel();
+  });
   function apiFetch(action, payload) {
+    var t0 = Date.now(), secs = function () { return Math.round((Date.now() - t0) / 100) / 10; };
     var ctrl = window.AbortController ? new AbortController() : null;
     var isLong = API_LONG.test(action);   // التسجيل والإضافة إلى جداول المعلمين قد تستغرق دقيقة
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, isLong ? 150000 : 45000);
@@ -55,12 +79,14 @@
     }).then(function (r) { return r.json(); })
       .then(function (res) {
         clearTimeout(timer);
+        if (secs() >= 10) logAdd("بطيء", action, secs(), "");
         if (!res.ok) throw new Error(res.error || "حدث خطأ غير متوقع");
         return res;
       }, function (e) {
         clearTimeout(timer);
-        if (e && e.name === "AbortError") { var ab = new Error(isLong ? "لم يصل الرد بعد. قد تكون العملية قد تمّت، فتحقق (من قائمة التقييمات أو جدول المعلم) قبل إعادة المحاولة." : "لم يصل رد من الخادم. تحقق من الاتصال وأعد المحاولة."); ab.retry = !isLong; throw ab; }
-        if (e && /fetch|network|json/i.test(String(e.message || e))) { var ne = new Error("تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة."); ne.retry = true; throw ne; }
+        var det = " (الطلب: " + action + "، " + secs() + " ث، " + (navigator.onLine === false ? "الجهاز غير متصل" : "الجهاز متصل") + ")";
+        if (e && e.name === "AbortError") { logAdd("مهلة", action, secs(), ""); var ab = new Error((isLong ? "لم يصل الرد بعد. قد تكون العملية قد تمّت، فتحقق (من قائمة التقييمات أو جدول المعلم) قبل إعادة المحاولة." : "لم يصل رد من الخادم. تحقق من الاتصال وأعد المحاولة.") + det); ab.retry = !isLong; throw ab; }
+        if (e && /fetch|network|json/i.test(String(e.message || e))) { logAdd("انقطاع", action, secs(), String(e.message || e).slice(0, 60)); var ne = new Error("تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة." + det); ne.retry = true; throw ne; }
         throw e;
       });
   }
