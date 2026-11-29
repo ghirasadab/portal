@@ -290,8 +290,12 @@
           <div class="field"><label for="rNotes">ملاحظات أو تنبيهات</label><textarea id="rNotes" rows="2"></textarea></div>
           <div class="field"><label for="rHome">التكليف (الواجب)</label><textarea id="rHome" rows="3"></textarea></div>
           <div class="field" id="rIndWrap" hidden><label for="rInd">ملاحظات عن طالب بعينه (اختياري)</label><textarea id="rInd" rows="2" placeholder="مثال: سلمى: تحتاج إلى مراجعة درس الأمس."></textarea></div>
+          <div class="field nx-only"><label for="rImgs">صور تُحفظ في تقارير الطالب (اختياري)</label>
+            <input id="rImgs" type="file" accept="image/*" multiple>
+            <div class="note">للصور المهمة التي تريد الاحتفاظ بها في أرشيف الطالب، حتى 4 صور. صور كل مجلس تُرسل على واتساب كالمعتاد.</div>
+            <div id="rImgList" class="img-list"></div></div>
           <div class="note old-only">يُحفظ التقرير في أرشيف الطالب، ثم تُرسله إلى مجموعة الأسرة على واتساب، وترفق صور الواجب والتسجيل الصوتي من واتساب نفسه.</div>
-          <div class="note nx-only">لا يُسجَّل المجلس إلا مع تقريره: يُحفظ في أرشيف الطالب ويُفتح واتساب بنص التقرير لترسله إلى مجموعة الأسرة. أرفق الصور والتسجيل الصوتي من واتساب نفسه. صعوبة الأبيات لا تظهر في الرسالة.</div>
+          <div class="note nx-only">لا يُسجَّل المجلس إلا مع تقريره: يُحفظ في أرشيف الطالب ويُفتح واتساب بنص التقرير لترسله إلى مجموعة الأسرة. أرفق صور المجلس والتسجيل الصوتي من واتساب نفسه. صعوبة الأبيات لا تظهر في الرسالة.</div>
         </div>
 
         <div class="confirm" id="confirm" hidden></div>
@@ -304,6 +308,11 @@
           <div class="ok-line" id="savedLine">✓ تم الحفظ</div>
           <button type="button" class="wa" id="wa">إرسال التقرير إلى واتساب</button>
           <button type="button" class="ghost" id="copy">نسخ نص التقرير</button>
+          <div id="absBox" class="abs-box" hidden>
+            <label for="absText">رسالة إلى ولي الأمر (يمكنك تعديلها قبل الإرسال)</label>
+            <textarea id="absText" rows="8"></textarea>
+            <button type="button" class="wa" id="absWa">إرسال الرسالة إلى ولي الأمر عبر واتساب</button>
+          </div>
         </div>
       </div>
     </section>
@@ -312,8 +321,8 @@
 
 <script>window.PORTAL_LOGIN = true;</script>
 <script src="/config.js?v=202610210000"></script>
-<script src="/demo.js?v=202611180200"></script>
-<script src="/app.js?v=202611290700"></script>
+<script src="/demo.js?v=202611290900"></script>
+<script src="/app.js?v=202611290900"></script>
 <script src="shell.js?v=202611221900"></script>
 </body>
 </html>
