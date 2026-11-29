@@ -125,8 +125,15 @@
       MRD.saved = p.units; MRD.gen = p.gen; MRD.st = p.draft ? "مسودة" : "بانتظار المراجعة"; if (!p.draft) MRD.note = "";
       return { saved: true, status: MRD.st, n: 3 };
     }
+    if (p.action === "mrOffline") { MRD.off = MRD.off || {}; MRD.off[p.teacher] = !!p.on; return { teacher: p.teacher, offline: !!p.on }; }
+    if (p.action === "mrAdminLoad") { var ar = R(); ar.teacher = p.teacher; ar.status = MRD.st2 || "لم يبدأ"; ar.units.forEach(function (u) { u.members.forEach(function (m) { m.p = {}; }); }); return { report: ar }; }
+    if (p.action === "mrAdminSave") {
+      if (!p.draft) { var miss2 = []; p.units.forEach(function (u) { u.members.forEach(function (m) { if (!m.p.lv || !m.p.hf || !m.p.tk || !m.p.lz || !m.p.sum) miss2.push(m.name); }); }); if (miss2.length) throw new Error("أكمل الخانات المطلوبة قبل الإرسال:\n" + miss2.join("\n")); }
+      MRD.st2 = p.draft ? "مسودة" : "معتمد"; return { saved: true, status: MRD.st2, n: 3 };
+    }
     if (p.action === "mrAdmin") return { today: key(today), months: ["نوفمبر 2026"], month: "نوفمبر 2026", from: "2026-11-01", to: "2026-11-28", deadline: "2026-12-01", teacherSend: MRD.teacherSend,
-      teachers: [{ teacher: "أ. معلم تجريبي", status: MRD.st, n: MRD.saved ? 3 : 0, sent: MRD.st === "لم يبدأ" || MRD.st === "مسودة" ? "" : key(today) + " 18:20", late: false }, { teacher: "أ. معلمة تجريبية", status: "لم يبدأ", n: 0, sent: "", late: false }],
+      teachers: [{ teacher: "أ. معلم تجريبي", status: MRD.st, n: MRD.saved ? 3 : 0, sent: MRD.st === "لم يبدأ" || MRD.st === "مسودة" ? "" : key(today) + " 18:20", late: false, offline: !!(MRD.off || {})["أ. معلم تجريبي"] },
+        { teacher: "أ. معلمة تجريبية", status: MRD.st2 || "لم يبدأ", n: MRD.st2 ? 3 : 0, sent: "", late: false, offline: !!(MRD.off || {})["أ. معلمة تجريبية"], byAdmin: MRD.st2 === "معتمد" }],
       families: fams().filter(function (f) { return f.any; }) };
     if (p.action === "mrGet") { var r = R(); return { month: r.month, teacher: p.teacher, status: MRD.st, gen: MRD.gen, note: MRD.note, units: r.units.map(function (u) { return { key: u.key, title: u.title, ses: u.ses, gl: u.gl, verses: u.verses + " (" + Object.keys(u.diff).map(function (k) { return k + " " + u.diff[k]; }).join("، ") + ")", members: u.members }; }) }; }
     if (p.action === "mrDecide") { if (!p.ok && !p.note) throw new Error("اكتب للمعلم ما يحتاج تعديله."); MRD.st = p.ok ? "معتمد" : "أُعيد للمعلم"; MRD.note = p.ok ? "" : p.note; return { done: true, status: MRD.st }; }
