@@ -3186,12 +3186,12 @@
     if (isSession() && tools && !$("logoutBtn")) tools.insertAdjacentHTML("beforeend", '<button type="button" class="icon-btn" id="logoutBtn" title="خروج" aria-label="خروج">⎋</button>');
     if ($("logoutBtn")) $("logoutBtn").onclick = logout;
     if (d.user && isSession() && d.adminHome) $("who").textContent = d.user === ROLE_AR[ROLE] ? d.user : d.user + " · " + ROLE_AR[ROLE];
-    if (d.adminHome) { applyRoleTabs(); if ($("reqBadge") && canTab("requests")) loadReqAdmin(); }
+    if (d.adminHome) { applyRoleTabs(); if ($("reqBadge") && canTab("requests")) loadReqAdmin(); if ($("mrBadge") && canTab("mreports")) loadMrAdmin(); }
     teacherNav(d);
   }
   // تبويب ← مجموعة الصلاحيات
   var TAB_GROUP = { today: "overview", stats: "overview", pay: "salaries", money: "money", invoices: "money", payments: "money", evals: "evals", arch: "archive",
-    holidays: "holidays", students: "students", status: "students", waitlist: "waitlist", requests: "requests", accounts: "_admin" };
+    holidays: "holidays", students: "students", status: "students", waitlist: "waitlist", requests: "requests", mreports: "mreports", accounts: "_admin" };
   function canTab(t) {
     var g = TAB_GROUP[t];
     if (ROLE === "admin" || !ROLE) return true;
@@ -3367,12 +3367,13 @@
     if (v !== "app") tShow(v);   // التحديث وهو في صفحة أخرى يعيد تحميلها
   }
   function tShow(v) {
-    ["app", "myStats", "tEval", "tStu", "tAcc", "tReq"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
+    ["app", "myStats", "tEval", "tStu", "tMr", "tAcc", "tReq"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
     document.querySelectorAll("#tNav [data-tv]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-tv") === v); });
     if (v === "tStu") loadTStu();
     if (v === "tAcc") loadTAcc();
     if (v === "tReq") loadTReq();
     if (v === "tEval") loadTEval();
+    if (v === "tMr") loadTMr();
   }
   function curMonth() { return (D && D.month) || $("month").value || ""; }
 
@@ -3731,11 +3732,418 @@
     }).catch(function (e) { $("reqPend").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
   }
 
+  /* ======================= التقارير الشهرية (الدفعة 5أ) ======================= */
+  var MR_SK = [["rd", "القراءة", "١–٣ يتهجّى ببطء وأخطاؤه كثيرة · ٤–٦ يقرأ بأخطاء قليلة دون ضبط · ٧–٨ يقرأ بسلاسة ويضبط أغلب الكلمات · ٩–١٠ يقرأ بطلاقة وضبط صحيح وتلوين للصوت"],
+    ["wr", "الكتابة", "١–٣ يكتب الحروف بصعوبة وأخطاؤه الإملائية كثيرة · ٤–٦ يكتب الكلمات بأخطاء إملائية متوسطة · ٧–٨ يكتب جملًا صحيحة بأخطاء قليلة · ٩–١٠ يكتب فقرة سليمة الإملاء والتركيب"],
+    ["sp", "التحدث بالفصحى", "١–٣ لا يتحدث بالفصحى · ٤–٦ يجيب بكلمات فصيحة قليلة · ٧–٨ يتحدث بجمل فصيحة بأخطاء قليلة · ٩–١٠ يتحدث بالفصحى بطلاقة وثقة"],
+    ["un", "الفهم", "١–٣ لا يفهم المعنى إلا بالشرح بالعامية · ٤–٦ يفهم المعنى العام بعد الشرح · ٧–٨ يفهم المعنى ويشرحه بأسلوبه · ٩–١٠ يفهم المعاني الدقيقة ويستنتج ويعلّق"]];
+  var MR_OPT = { levels: ["ممتاز", "جيد جدًا", "جيد", "يحتاج متابعة"], inter: ["متفاعل جدًا", "متفاعل", "قليل التفاعل"], lz: ["ملتزم دائمًا", "يتأخر أحيانًا", "يتأخر كثيرًا أو يغيب"],
+    pct: ["100%", "90%", "80%", "70%", "60%", "50%", "40%", "30%", "20%", "10%", "0%"] };
+  function mrPill(s) {
+    var c = { "معتمد": "ok", "بانتظار المراجعة": "pend", "أُعيد للمعلم": "back", "مسودة": "draft" }[s] || "none";
+    return '<span class="mr-pill ' + c + '">' + esc(s) + "</span>";
+  }
+  function mrNum(n, one, two, few, many) { n = Number(n) || 0; return n === 1 ? one : n === 2 ? two : n <= 10 ? n + " " + few : n + " " + many; }
+  function mrDay(k) { return k ? Number(k.slice(8, 10)) + "/" + Number(k.slice(5, 7)) : ""; }
+  (function mrStyles() {
+    if (!NX) return;
+    document.head.insertAdjacentHTML("beforeend", "<style>" +
+      ".mr-pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 10px;background:#eee;color:#555;white-space:nowrap}.mr-pill.ok{background:#e3f3e7;color:#1e7a34}.mr-pill.pend{background:#fff4d6;color:#7a5a00}.mr-pill.back{background:#fde8e6;color:#a1261b}.mr-pill.draft{background:#e8eef9;color:#2b4c8c}" +
+      ".mr-unit{border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 14px;background:var(--card)}.mr-unit h3{margin:0 0 4px}.mr-mem{border-top:1px dashed var(--line);padding-top:12px;margin-top:12px}" +
+      ".mr-f{margin:0 0 10px}.mr-f>label{display:block;font-weight:700;color:var(--green);border-inline-start:3px solid var(--orange,#E65100);padding-inline-start:7px;margin:0 0 5px}.mr-f>label i{color:var(--orange,#E65100);font-style:normal}" +
+      ".mr-f textarea,.mr-f select{width:100%;box-sizing:border-box;font:inherit}.mr-f textarea{min-height:70px}.mr-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:0 12px}" +
+      ".mr-guide{font-size:12px;color:var(--muted);margin:-4px 0 10px;line-height:1.6}.mr-info{background:var(--beige,#F5F0E1);border-radius:10px;padding:8px 10px;margin:0 0 10px;font-size:14px}" +
+      ".mr-row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:10px 0}.mr-row:last-child{border-bottom:0}" +
+      ".mr-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.mr-kid{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin:2px 0 0 4px}" +
+      ".mr-kid.ok{border-color:#9fd3ab;background:#eef8f0}.mr-bad{outline:2px solid #e5484d;outline-offset:1px}" +
+      ".mr-view section{border-top:1px solid var(--line);padding:10px 0}.mr-view h4{margin:8px 0 4px;color:var(--green)}.mr-view ul{margin:4px 0;padding-inline-start:20px}.mr-view p{margin:4px 0}" +
+      "#mrDocWrap{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;overflow:auto;padding:16px}#mrDocWrap .mr-sheet{max-width:820px;margin:0 auto;background:var(--card);border-radius:14px;padding:14px}" +
+      ".mr-doc{background:#fff;color:#1d2a1f;width:100%;max-width:794px;margin:0 auto;font-family:Cairo,sans-serif;line-height:1.85;border:1px solid #e2dccb}" +
+      ".mr-doc .hd{background:#1B5E20;color:#fff;padding:18px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px}.mr-doc .hd img{height:46px}.mr-doc .hd h2{margin:0;font-family:Kufam,Cairo,sans-serif;font-size:22px;color:#fff}.mr-doc .hd div{font-size:14px;opacity:.9}" +
+      ".mr-doc .bd{padding:6px 22px 18px}.mr-doc section{border-bottom:2px solid #F5F0E1;padding:14px 0}.mr-doc section:last-child{border-bottom:0}.mr-doc h3{font-family:Kufam,Cairo,sans-serif;color:#1B5E20;margin:0;font-size:19px}" +
+      ".mr-doc .sub{color:#637266;font-size:13px;margin:0 0 6px}.mr-doc h4{margin:10px 0 4px;color:#1B5E20;font-size:15px}.mr-doc ul{margin:0;padding-inline-start:20px}.mr-doc li{margin:0 0 2px}" +
+      ".mr-doc .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.mr-doc .cell{background:#F5F0E1;border-radius:8px;padding:6px 8px;text-align:center}.mr-doc .cell b{display:block;color:#1B5E20;font-size:16px}.mr-doc .cell span{font-size:12px;color:#637266}" +
+      ".mr-doc .sum{background:#EAF3E6;border-inline-start:4px solid #E65100;border-radius:8px;padding:8px 10px;margin-top:8px}.mr-doc .ft{text-align:center;color:#637266;font-size:12px;padding:10px;border-top:1px solid #e2dccb}" +
+      "</style>");
+  })();
+
+  // ---------- عرض تقرير (قراءة فقط) ----------
+  function mrSkillLine(p) {
+    var s = MR_SK.filter(function (k) { return p[k[0]]; }).map(function (k) { return "<b>" + k[1] + ":</b> " + esc(p[k[0]]) + " من 10"; });
+    return s.length ? "<p>" + s.join(" · ") + "</p>" : "";
+  }
+  function mrUnitView(u, staff) {
+    var g = u.members.length > 1;
+    return '<div class="mr-unit mr-view"><h3>' + (g ? "مجموعة: " : "") + esc(u.title) + "</h3>" +
+      (staff && u.verses ? '<p class="note">الأبيات في الشهر: ' + esc(u.verses) + "</p>" : "") +
+      "<h4>ما دُرس في الشهر</h4><ul>" + String(u.ses || "").split("\n").filter(function (x) { return x.trim(); }).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
+      (g && u.gl ? "<p><b>مستوى المجموعة:</b> " + esc(u.gl) + "</p>" : "") +
+      u.members.map(function (m) {
+        var p = m.p || {};
+        return "<section><b>" + esc(m.name) + '</b> <span class="note">' + esc(m.code || "") + " · حضر " + mrNum(m.att, "مجلسًا واحدًا", "مجلسين", "مجالس", "مجلسًا") + "</span>" +
+          "<p><b>المستوى:</b> " + esc(p.lv || "—") + (p.li ? " · <b>التفاعل:</b> " + esc(p.li) : "") + "</p>" + mrSkillLine(p) +
+          "<p><b>الحفظ:</b> " + esc(p.hf || "—") + " · <b>التكليفات:</b> " + esc(p.tk || "—") + " · <b>المواعيد:</b> " + esc(p.lz || "—") + "</p>" +
+          "<p><b>خلاصة التقييم:</b> " + esc(p.sum || "—").replace(/\n/g, "<br>") + "</p>" + (p.nx ? "<p><b>للشهر القادم:</b> " + esc(p.nx).replace(/\n/g, "<br>") + "</p>" : "") + "</section>";
+      }).join("") + "</div>";
+  }
+
+  // ---------- صفحة المعلم ----------
+  var TMR = null, TMR_ED = null;
+  (function buildTeacherMr() {
+    if (!NX || !$("tNav")) return;
+    $("tNav").querySelector('[data-tv="tStu"]').insertAdjacentHTML("afterend", '<button type="button" data-tv="tMr">التقارير الشهرية</button>');
+    $("tStu").insertAdjacentHTML("afterend", '<section id="tMr" hidden></section>');
+    $("tMr").addEventListener("click", mrTeacherClick);
+    $("tMr").addEventListener("input", mrLocalSave);
+    $("tMr").addEventListener("change", mrLocalSave);
+  })();
+  function loadTMr() {
+    var box = $("tMr"); TMR_ED = null;
+    box.innerHTML = '<section class="card"><h2>التقارير الشهرية</h2><div class="loading">جارٍ التحميل…</div></section>';
+    api("mrMine", {}).then(function (r) {
+      TMR = r;
+      if (!r.months.length) { box.innerHTML = '<section class="card"><h2>التقارير الشهرية</h2><div class="note">تُفتح كتابة تقارير الشهر يوم 22 من كل شهر، وآخر موعد للإرسال يوم 28.</div></section>'; return; }
+      box.innerHTML = '<section class="card"><h2>التقارير الشهرية</h2><p class="note">يجمع البورتال ما دُرس في كل مجلس من تقاريرك، فتكتب أنت المستوى والنسب وخلاصة التقييم لكل طالب، ثم ترسله إلى الإدارة للمراجعة. تقرير كل شهر يشمل المجالس من يوم 29 في الشهر السابق إلى يوم 28 منه، وآخر موعد للإرسال يوم 28.</p>' +
+        r.months.map(function (m) {
+          var canEdit = m.status !== "بانتظار المراجعة" && m.status !== "معتمد";
+          return '<div class="mr-row"><div><b>تقرير ' + esc(m.month) + "</b> " + mrPill(m.status) +
+            '<div class="note">المجالس من ' + mrDay(m.from) + " إلى " + mrDay(m.to) + " · آخر موعد " + mrDay(m.deadline) + (m.late && canEdit ? ' · <b style="color:#a1261b">تأخر الإرسال</b>' : "") + "</div></div>" +
+            '<button type="button" class="' + (canEdit ? "primary" : "ghost") + '" data-mr-open="' + esc(m.month) + '">' + (m.status === "لم يبدأ" ? "كتابة التقرير" : canEdit ? "متابعة الكتابة" : "عرض") + "</button></div>";
+        }).join("") + "</section>";
+    }).catch(function (e) { box.innerHTML = '<section class="card"><div class="note">⚠ ' + esc(e.message) + "</div></section>"; });
+  }
+  function mrTeacherClick(e) {
+    var b = e.target.closest("button"); if (!b) return;
+    if (b.hasAttribute("data-mr-open")) return mrOpenMonth(b.getAttribute("data-mr-open"));
+    if (b.id === "mrBack") return loadTMr();
+    if (b.id === "mrDraft" || b.id === "mrSend") return mrSubmit(b.id === "mrDraft");
+    if (b.hasAttribute("data-mr-auto")) { var ta = b.closest(".mr-unit").querySelector('[data-k="ses"]'); ta.value = TMR_ED.units[+b.getAttribute("data-mr-auto")].autoSes; mrLocalSave(); return; }
+    if (b.hasAttribute("data-fam")) return mrOpenFamily(TMR_ED.month, b.getAttribute("data-fam"), false);
+  }
+  function mrOpenMonth(month) {
+    var box = $("tMr");
+    box.innerHTML = '<section class="card"><h2>تقرير ' + esc(month) + '</h2><div class="loading">جارٍ جمع ما دُرس من تقارير المجالس…</div></section>';
+    api("mrMine", { month: month }).then(function (r) {
+      TMR_ED = r.report;
+      var R = r.report, canEdit = R.status !== "بانتظار المراجعة" && R.status !== "معتمد";
+      if (!canEdit) {
+        box.innerHTML = '<section class="card"><h2>تقرير ' + esc(R.month) + " " + mrPill(R.status) + "</h2>" +
+          (R.status === "بانتظار المراجعة" ? '<p class="note">أُرسل إلى الإدارة، ويصلك بريد إن احتاج تعديلًا.</p>' : "") +
+          R.units.map(function (u) { return mrUnitView(u, true); }).join("") +
+          (R.families && R.families.length ? '<h3>إرسال التقارير لأولياء الأمور</h3><p class="note">سمح المدير للمعلمين بإرسال تقارير طلابهم. الملف فيه طلابك فقط.</p>' + R.families.map(function (f) {
+            return '<div class="mr-row"><div><b>' + esc(f.name) + '</b><div class="note">' + esc(f.kids.join("، ")) + (f.sentAt ? " · أُرسل " + esc(f.sentAt) : "") + '</div></div><button type="button" class="ghost" data-fam="' + esc(f.fid) + '">ملف الأسرة</button></div>';
+          }).join("") : "") +
+          '<div class="mr-acts"><button type="button" class="ghost" id="mrBack">رجوع</button></div></section>';
+        return;
+      }
+      box.innerHTML = mrEditor(R);
+      var restored = mrLocalLoad(R.month);
+      if (restored) { var n = $("mrRestored"); if (n) n.hidden = false; }
+    }).catch(function (e) { box.innerHTML = '<section class="card"><div class="note">⚠ ' + esc(e.message) + '</div><div class="mr-acts"><button type="button" class="ghost" id="mrBack">رجوع</button></div></section>'; });
+  }
+  function mrSel(k, label, opts, val, req, extra) {
+    return '<div class="mr-f"><label>' + label + (req ? " <i>*</i>" : "") + '</label><select data-k="' + k + '"' + (extra || "") + '><option value="">اختر</option>' +
+      opts.map(function (o) { return "<option" + (o === val ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select></div>";
+  }
+  function mrTxt(k, label, val, req, ph) {
+    return '<div class="mr-f"><label>' + label + (req ? " <i>*</i>" : "") + '</label><textarea data-k="' + k + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : "") + ">" + esc(val || "") + "</textarea></div>";
+  }
+  function mrEditor(R) {
+    var ten = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+    return '<section class="card"><h2>تقرير ' + esc(R.month) + " " + mrPill(R.status) + "</h2>" +
+      '<p class="note">المجالس من ' + mrDay(R.from) + " إلى " + mrDay(R.to) + " · آخر موعد للإرسال " + mrDay(R.deadline) + ". الخانات المعلَّمة بـ<b style=\"color:#E65100\">*</b> مطلوبة عند الإرسال، و«حفظ مسودة» يبقى عندك حتى ترسله.</p>" +
+      (R.note ? '<div class="mr-info" style="background:#fde8e6;color:#7a1a12"><b>ملاحظة الإدارة:</b> ' + esc(R.note).replace(/\n/g, "<br>") + "</div>" : "") +
+      '<div class="mr-info" id="mrRestored" hidden>استرجعنا ما كتبته على هذا الجهاز ولم يُحفظ بعد.</div>' +
+      (R.units.length ? "" : '<div class="note">لا يوجد مجالس ثابتة لك في هذه الفترة (الدورات الموقوتة لا تُكتب لها تقارير شهرية).</div>') +
+      R.units.map(function (u, ui) {
+        var g = u.members.length > 1, diff = Object.keys(u.diff || {}).map(function (k) { return k + " " + u.diff[k]; }).join("، ");
+        return '<div class="mr-unit" data-u="' + ui + '"><h3>' + (g ? "مجموعة: " : "") + esc(u.title) + "</h3>" +
+          '<p class="note">' + esc([u.cat, u.days].filter(String).join(" · ")) + "</p>" +
+          '<div class="mr-info">الأبيات في الشهر: <b>' + (u.verses || 0) + "</b>" + (diff ? " (" + esc(diff) + ")" : "") + ' <span class="note">من تقارير المجالس، وصعوبتها للإدارة فقط.</span></div>' +
+          mrTxt("ses", "ما دُرس في الشهر (جُمع من تقارير المجالس، ويمكنك تعديله)", u.ses, true).replace("<textarea ", '<textarea style="min-height:150px" ') +
+          (u.autoSes && u.autoSes !== u.ses ? '<button type="button" class="link-btn" data-mr-auto="' + ui + '" style="margin:-6px 0 8px">استرجاع ما جُمع من المجالس</button>' : "") +
+          (g ? mrTxt("gl", "مستوى المجموعة", u.gl, false, "كيف تسير المجموعة معًا هذا الشهر") : "") +
+          u.members.map(function (m, mi) {
+            var p = m.p || {};
+            return '<div class="mr-mem" data-m="' + mi + '"><b>' + esc(m.name) + '</b> <span class="note">' + esc(m.code || "") + " · حضر " + mrNum(m.att, "مجلسًا واحدًا", "مجلسين", "مجالس", "مجلسًا") + " في الفترة</span>" +
+              '<div class="mr-g" style="margin-top:8px">' + mrSel("lv", "مستوى الطالب", MR_OPT.levels, p.lv, true) + mrSel("li", "التفاعل", MR_OPT.inter, p.li, false) + "</div>" +
+              '<p style="margin:2px 0 6px"><b>المهارات اللغوية (من 1 إلى 10)</b></p>' +
+              MR_SK.map(function (k) { return mrSel(k[0], k[1], ten, p[k[0]], false) + '<div class="mr-guide">' + k[2] + "</div>"; }).join("") +
+              '<div class="mr-g">' + mrSel("hf", "نسبة الحفظ", MR_OPT.pct, p.hf, true) + mrSel("tk", "نسبة أداء التكليفات", MR_OPT.pct, p.tk, true) + mrSel("lz", "الالتزام بالمواعيد", MR_OPT.lz, p.lz, true) + "</div>" +
+              mrTxt("sum", "خلاصة التقييم", p.sum, true, "ما تقدّم فيه الطالب هذا الشهر، وما يحتاج إليه") +
+              mrTxt("nx", "للشهر القادم (اختياري)", p.nx, false) + "</div>";
+          }).join("") + "</div>";
+      }).join("") +
+      '<div class="mr-unit">' + mrTxt("gen", "ملاحظات عامة على الشهر", R.gen, false) + '<p class="note" style="margin:-4px 0 0">تصل إلى الإدارة فقط، ولا تظهر في ملفات الأسر. الكلام عن طالب بعينه يُكتب في خانته.</p></div>' +
+      '<div class="msg" id="mrMsg" hidden></div>' +
+      '<div class="mr-acts">' + (R.units.length ? '<button type="button" class="primary" id="mrSend">إرسال إلى الإدارة للمراجعة</button><button type="button" class="ghost" id="mrDraft">حفظ مسودة</button>' : "") + '<button type="button" class="ghost" id="mrBack">رجوع</button></div></section>';
+  }
+  function mrCollect() {
+    var R = TMR_ED, box = $("tMr");
+    var units = R.units.map(function (u, ui) {
+      var el = box.querySelector('.mr-unit[data-u="' + ui + '"]'), v = function (sc, k) { var x = sc.querySelector('[data-k="' + k + '"]'); return x ? x.value : ""; };
+      return { key: u.key, title: u.title, verses: u.verses, diff: u.diff, ses: v(el, "ses"), gl: v(el, "gl"),
+        members: u.members.map(function (m, mi) {
+          var me = el.querySelector('.mr-mem[data-m="' + mi + '"]'), p = {};
+          ["lv", "li", "rd", "wr", "sp", "un", "hf", "tk", "lz", "sum", "nx"].forEach(function (k) { p[k] = v(me, k); });
+          return { code: m.code, name: m.name, att: m.att, p: p };
+        }) };
+    });
+    var g = box.querySelector('.mr-unit:not([data-u]) [data-k="gen"]');
+    return { units: units, gen: g ? g.value : "" };
+  }
+  function mrMarkMissing() {
+    var box = $("tMr"), first = null;
+    box.querySelectorAll(".mr-bad").forEach(function (x) { x.classList.remove("mr-bad"); });
+    box.querySelectorAll('[data-k="ses"],.mr-mem [data-k="lv"],[data-k="hf"],[data-k="tk"],[data-k="lz"],.mr-mem [data-k="sum"]').forEach(function (x) {
+      if (!x.value.trim()) { x.classList.add("mr-bad"); if (!first) first = x; }
+    });
+    return first;
+  }
+  function mrSubmit(draft) {
+    var m = $("mrMsg"), btns = $("tMr").querySelectorAll(".mr-acts button");
+    if (!draft) { var miss = mrMarkMissing(); if (miss) { m.hidden = false; m.className = "msg err"; m.textContent = "⚠ أكمل الخانات المعلَّمة بالأحمر قبل الإرسال، أو اضغط «حفظ مسودة»."; miss.focus(); return; } }
+    var data = mrCollect();
+    btns.forEach(function (b) { b.disabled = true; });
+    m.hidden = false; m.className = "msg ok"; m.textContent = draft ? "جارٍ الحفظ…" : "جارٍ الإرسال…";
+    api("mrSave", { month: TMR_ED.month, draft: draft, units: data.units, gen: data.gen }).then(function (r) {
+      mrLocalClear(TMR_ED.month);
+      if (draft) { m.textContent = "✓ حُفظت المسودة. لا تراها الإدارة حتى ترسلها."; TMR_ED.status = r.status; btns.forEach(function (b) { b.disabled = false; }); return; }
+      $("tMr").innerHTML = '<section class="card"><h2>تقرير ' + esc(TMR_ED.month) + " " + mrPill(r.status) + '</h2><div class="msg ok">✓ أُرسل التقرير إلى الإدارة للمراجعة (' + mrNum(r.n, "طالب واحد", "طالبان", "طلاب", "طالبًا") + "). يصلك بريد إن احتاج تعديلًا.</div>" +
+        '<div class="mr-acts"><button type="button" class="ghost" id="mrBack">رجوع</button></div></section>';
+    }).catch(function (e) { m.className = "msg err"; m.textContent = "⚠ " + e.message; btns.forEach(function (b) { b.disabled = false; }); });
+  }
+  // نسخة على الجهاز لما يُكتب، حتى لا يضيع إن انقطع الاتصال أو أُغلقت الصفحة
+  function mrLocalKey(month) { return "ga-mr|" + month; }
+  function mrLocalSave() {
+    if (!TMR_ED || !$("mrSend")) return;
+    try { localStorage.setItem(mrLocalKey(TMR_ED.month), JSON.stringify({ at: Date.now(), d: mrCollect() })); } catch (e) {}
+  }
+  function mrLocalClear(month) { try { localStorage.removeItem(mrLocalKey(month)); } catch (e) {} }
+  function mrLocalLoad(month) {
+    var o; try { o = JSON.parse(localStorage.getItem(mrLocalKey(month)) || "null"); } catch (e) { o = null; }
+    if (!o || !o.d || Date.now() - o.at > 30 * 864e5) return false;
+    var box = $("tMr"), changed = false;
+    o.d.units.forEach(function (u) {
+      var ui = TMR_ED.units.findIndex(function (x) { return x.key === u.key; }); if (ui < 0) return;
+      var el = box.querySelector('.mr-unit[data-u="' + ui + '"]');
+      var set = function (sc, k, v) { var x = sc && sc.querySelector('[data-k="' + k + '"]'); if (x && v != null && x.value !== v) { x.value = v; changed = true; } };
+      set(el, "ses", u.ses); set(el, "gl", u.gl);
+      u.members.forEach(function (m) {
+        var mi = TMR_ED.units[ui].members.findIndex(function (x) { return (x.code || x.name) === (m.code || m.name); }); if (mi < 0) return;
+        var me = el.querySelector('.mr-mem[data-m="' + mi + '"]');
+        Object.keys(m.p || {}).forEach(function (k) { set(me, k, m.p[k]); });
+      });
+    });
+    var g = box.querySelector('.mr-unit:not([data-u]) [data-k="gen"]'); if (g && o.d.gen != null && g.value !== o.d.gen) { g.value = o.d.gen; changed = true; }
+    return changed;
+  }
+
+  // ---------- صفحة الإدارة ----------
+  var AMR = null, AMR_REV = null;
+  (function buildMrTab() {
+    var tabs = document.querySelector(".admin-tabs"), after = tabs && (tabs.querySelector('[data-atab="requests"]') || tabs.querySelector('[data-atab="evals"]'));
+    if (!after || !NX) return;
+    after.insertAdjacentHTML("afterend", '<button type="button" class="tab" data-atab="mreports">التقارير الشهرية <span class="badge warn" id="mrBadge" hidden></span></button>');
+    $("adminView").insertAdjacentHTML("beforeend", '<div id="aMr" hidden><section class="card"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">التقارير الشهرية</h2>' +
+      '<select id="mrMonth" aria-label="الشهر"></select></div><p class="note" id="mrPeriod"></p><div class="msg" id="mrAMsg" hidden></div>' +
+      '<h3>مراجعة تقارير المعلمين</h3><div id="mrTeachers"><div class="loading">جارٍ التحميل…</div></div></section>' +
+      '<section class="card" id="mrRevBox" hidden></section>' +
+      '<section class="card"><h3 style="margin-top:0">ملفات الأسر</h3><p class="note">تُجمع تقارير أبناء كل أسرة المعتمدة في ملف واحد. أرسله لولي الأمر بعد اعتماد تقارير كل أبنائه.</p><div id="mrFams"></div>' +
+      '<label id="mrSendOpt" class="note" style="display:flex;gap:6px;align-items:center;margin-top:12px" hidden><input type="checkbox" id="mrTeacherSend"> السماح للمعلمين بإرسال تقارير طلابهم المعتمدة لأولياء الأمور بأنفسهم</label></section></div>');
+    $("mrMonth").addEventListener("change", function () { loadMrAdmin(this.value); });
+    $("aMr").addEventListener("click", mrAdminClick);
+    $("mrTeacherSend").addEventListener("change", function () {
+      var cb = this; cb.disabled = true;
+      api("mrSetting", { teacherSend: cb.checked }).then(function (r) { cb.checked = r.teacherSend; mrAMsg("✓ " + (r.teacherSend ? "صار بإمكان المعلمين إرسال تقارير طلابهم المعتمدة." : "الإرسال لأولياء الأمور للإدارة وحدها الآن."), true); })
+        .catch(function (e) { cb.checked = !cb.checked; mrAMsg("⚠ " + e.message, false); }).then(function () { cb.disabled = false; });
+    });
+  })();
+  function mrAMsg(t, good) { var m = $("mrAMsg"); m.hidden = !t; m.className = "msg " + (good ? "ok" : "err"); m.textContent = t; }
+  function loadMrAdmin(month) {
+    if (!$("aMr")) return;
+    api("mrAdmin", month ? { month: month } : {}).then(function (r) { AMR = r; renderMrAdmin(); })
+      .catch(function (e) { $("mrTeachers").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+  }
+  function renderMrAdmin() {
+    var r = AMR;
+    if (!r.months.length) { $("mrTeachers").innerHTML = '<div class="note">تُفتح كتابة التقارير الشهرية يوم 22.</div>'; return; }
+    $("mrMonth").innerHTML = r.months.map(function (m) { return "<option" + (m === r.month ? " selected" : "") + ">" + esc(m) + "</option>"; }).join("");
+    $("mrPeriod").textContent = "المجالس من " + mrDay(r.from) + " إلى " + mrDay(r.to) + " · آخر موعد للمعلمين " + mrDay(r.deadline) + ".";
+    var pend = r.teachers.filter(function (t) { return t.status === "بانتظار المراجعة"; }).length;
+    $("mrBadge").hidden = !pend; $("mrBadge").textContent = pend;
+    var order = { "بانتظار المراجعة": 0, "أُعيد للمعلم": 1, "مسودة": 2, "لم يبدأ": 3, "معتمد": 4 };
+    $("mrTeachers").innerHTML = r.teachers.slice().sort(function (a, b) { return (order[a.status] - order[b.status]) || (a.teacher < b.teacher ? -1 : 1); }).map(function (t) {
+      return '<div class="mr-row"><div><b>' + esc(t.teacher) + "</b> " + mrPill(t.status) + '<div class="note">' +
+        (t.n ? mrNum(t.n, "طالب واحد", "طالبان", "طلاب", "طالبًا") : "لم يكتب شيئًا بعد") + (t.sent ? " · أُرسل " + esc(t.sent) : "") + (t.late ? ' · <b style="color:#a1261b">متأخر</b>' : "") + "</div></div>" +
+        (t.n && t.status !== "مسودة" ? '<button type="button" class="' + (t.status === "بانتظار المراجعة" ? "primary" : "ghost") + '" data-mr-rev="' + esc(t.teacher) + '">' + (t.status === "بانتظار المراجعة" ? "مراجعة" : "عرض") + "</button>" : "") + "</div>";
+    }).join("") || '<div class="note">لا معلمين.</div>';
+    $("mrFams").innerHTML = r.families.length ? r.families.map(function (f) {
+      return '<div class="mr-row"><div><b>' + esc(f.name) + '</b> <span class="note">' + esc(f.fid) + "</span>" +
+        (f.ready ? ' <span class="mr-pill ok">مكتمل</span>' : ' <span class="mr-pill">' + f.ok + " من " + f.any + "</span>") + (f.sentAt ? ' <span class="mr-pill pend">أُرسل</span>' : "") + "<div>" +
+        f.kids.map(function (k) { return '<span class="mr-kid' + (k.state === "معتمد" ? " ok" : "") + '" title="' + esc(k.state) + '">' + esc(k.name) + (k.state === "معتمد" ? " ✓" : k.state === "لا تقرير" ? " (لا تقرير)" : "") + "</span>"; }).join("") +
+        (f.sentAt ? '<div class="note">أُرسل ' + esc(f.sentAt) + "</div>" : "") + "</div></div>" +
+        (f.ok ? '<button type="button" class="' + (f.ready && !f.sentAt ? "primary" : "ghost") + '" data-mr-fam="' + esc(f.fid) + '">ملف الأسرة</button>' : "") + "</div>";
+    }).join("") : '<div class="note">لا تقارير بعد لهذا الشهر.</div>';
+    $("mrSendOpt").hidden = ROLE !== "admin"; $("mrTeacherSend").checked = !!r.teacherSend;
+  }
+  function mrAdminClick(e) {
+    var b = e.target.closest("button"); if (!b) return;
+    if (b.hasAttribute("data-mr-rev")) return mrReview(b.getAttribute("data-mr-rev"));
+    if (b.hasAttribute("data-mr-fam")) return mrOpenFamily(AMR.month, b.getAttribute("data-mr-fam"), true);
+    if (b.id === "mrRevClose") { $("mrRevBox").hidden = true; return; }
+    if (b.id === "mrOk" || b.id === "mrRet") {
+      var ok = b.id === "mrOk", note = $("mrRevNote").value.trim();
+      if (!ok && !note) { $("mrRevNote").classList.add("mr-bad"); $("mrRevNote").focus(); return; }
+      $("mrRevBox").querySelectorAll("button").forEach(function (x) { x.disabled = true; });
+      api("mrDecide", { month: AMR.month, teacher: AMR_REV, ok: ok, note: note }).then(function () {
+        $("mrRevBox").hidden = true; mrAMsg("✓ " + (ok ? "اعتُمد تقرير " + AMR_REV + "، ودخل في ملفات الأسر." : "أُعيد التقرير إلى " + AMR_REV + " مع ملاحظتك، ووصله بريد."), true);
+        loadMrAdmin(AMR.month);
+      }).catch(function (x) { mrAMsg("⚠ " + x.message, false); $("mrRevBox").querySelectorAll("button").forEach(function (y) { y.disabled = false; }); });
+    }
+  }
+  function mrReview(teacher) {
+    AMR_REV = teacher;
+    var box = $("mrRevBox"); box.hidden = false; box.innerHTML = '<div class="loading">جارٍ التحميل…</div>';
+    box.scrollIntoView({ behavior: "smooth", block: "start" });
+    api("mrGet", { month: AMR.month, teacher: teacher }).then(function (r) {
+      var pend = r.status === "بانتظار المراجعة";
+      box.innerHTML = "<h2>تقرير " + esc(teacher) + " · " + esc(r.month) + " " + mrPill(r.status) + "</h2>" +
+        (r.gen ? '<div class="mr-info"><b>ملاحظات عامة من المعلم (للإدارة فقط):</b><br>' + esc(r.gen).replace(/\n/g, "<br>") + "</div>" : "") +
+        (r.note && !pend ? '<div class="mr-info" style="background:#fde8e6;color:#7a1a12"><b>ملاحظة الإعادة:</b> ' + esc(r.note) + "</div>" : "") +
+        r.units.map(function (u) { return mrUnitView(u, true); }).join("") +
+        (pend ? '<div class="mr-f"><label>ملاحظة للمعلم عند الإعادة</label><textarea id="mrRevNote" placeholder="ما يحتاج تعديله"></textarea></div>' +
+          '<div class="mr-acts"><button type="button" class="primary" id="mrOk">اعتماد</button><button type="button" class="ghost" id="mrRet">إعادة للمعلم</button><button type="button" class="ghost" id="mrRevClose">إغلاق</button></div>' :
+          '<div class="mr-acts"><button type="button" class="ghost" id="mrRevClose">إغلاق</button></div>');
+    }).catch(function (e) { box.innerHTML = '<div class="note">⚠ ' + esc(e.message) + '</div><div class="mr-acts"><button type="button" class="ghost" id="mrRevClose">إغلاق</button></div>'; });
+  }
+
+  // ---------- ملف الأسرة: عرض، وPDF، ومشاركة على واتساب ----------
+  var MR_FAM = null;
+  function mrFamDoc(f) {
+    return '<div id="mrDoc" class="mr-doc"><div class="hd"><div><h2>تقرير شهر ' + esc(f.month) + "</h2><div>" + esc(f.name) + "</div></div>" +
+      '<img src="' + (location.pathname.indexOf("/next/") === 0 ? "/" : "") + 'logo-white.png" alt="غراس الأدب" crossorigin="anonymous"></div><div class="bd">' +
+      f.units.map(function (u) {
+        return u.members.map(function (m) {
+          var p = m.p || {};
+          var cells = [["المستوى", p.lv], ["نسبة الحفظ", p.hf], ["نسبة التكليفات", p.tk], ["الالتزام بالمواعيد", p.lz], ["التفاعل", p.li], ["مجالس الشهر", m.att ? String(m.att) : ""]].filter(function (c) { return c[1]; });
+          var sk = MR_SK.filter(function (k) { return p[k[0]]; });
+          return "<section><h3>" + esc(m.name) + '</h3><p class="sub">' + esc(u.teacher) + (u.group ? " · مجلس جماعي" : " · مجلس فردي") + "</p>" +
+            '<div class="grid">' + cells.map(function (c) { return '<div class="cell"><b>' + esc(c[1]) + "</b><span>" + c[0] + "</span></div>"; }).join("") + "</div>" +
+            (sk.length ? '<div class="grid" style="grid-template-columns:repeat(' + sk.length + ',1fr)">' + sk.map(function (k) { return '<div class="cell"><b>' + esc(p[k[0]]) + " من 10</b><span>" + k[1] + "</span></div>"; }).join("") + "</div>" : "") +
+            "<h4>ما دُرس في الشهر</h4><ul>" + String(u.ses || "").split("\n").filter(function (x) { return x.trim(); }).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
+            (u.group && u.gl ? "<h4>مستوى المجموعة</h4><p>" + esc(u.gl) + "</p>" : "") +
+            '<div class="sum"><b>خلاصة التقييم:</b> ' + esc(p.sum || "").replace(/\n/g, "<br>") + "</div>" +
+            (p.nx ? "<h4>للشهر القادم</h4><p>" + esc(p.nx).replace(/\n/g, "<br>") + "</p>" : "") + "</section>";
+        }).join("");
+      }).join("") + '</div><div class="ft">غراس الأدب · ghiras-adab.com</div></div>';
+  }
+  function mrWaText(f) { return "السلام عليكم ورحمة الله وبركاته،\nنرسل إليكم تقرير شهر " + f.month + " لأبنائكم في غراس الأدب، نسأل الله لهم التوفيق والسداد."; }
+  function mrOpenFamily(month, fid, staff) {
+    var w = $("mrDocWrap"); if (w) w.remove();
+    document.body.insertAdjacentHTML("beforeend", '<div id="mrDocWrap"><div class="mr-sheet"><div class="loading">جارٍ تجهيز الملف…</div></div></div>');
+    w = $("mrDocWrap");
+    w.addEventListener("click", function (e) { if (e.target === w) w.remove(); });
+    api("mrFamily", { month: month, fid: fid }).then(function (f) {
+      MR_FAM = f; f.staff = staff;
+      var canShare = !!(navigator.canShare && window.File && navigator.canShare({ files: [new File(["x"], "a.pdf", { type: "application/pdf" })] }));
+      w.querySelector(".mr-sheet").innerHTML = mrFamDoc(f) +
+        '<div class="msg" id="mrFMsg" hidden></div><div class="mr-acts">' +
+        (canShare ? '<button type="button" class="primary" id="mrShare">مشاركة الملف على واتساب</button>' : "") +
+        '<button type="button" class="' + (canShare ? "ghost" : "primary") + '" id="mrPdf">تنزيل PDF</button>' +
+        (f.phone ? '<button type="button" class="ghost" id="mrWa">فتح محادثة ولي الأمر</button>' : '<span class="note">لا رقم واتساب مسجّل لهذه الأسرة.</span>') +
+        '<button type="button" class="ghost" id="mrMark">علّمه مُرسلًا</button><button type="button" class="ghost" id="mrClose">إغلاق</button></div>' +
+        '<p class="note">' + (canShare ? "«مشاركة» يفتح قائمة الهاتف، فاختر واتساب ثم ولي الأمر." : "نزّل الـ PDF، ثم افتح محادثة ولي الأمر واسحب الملف إليها.") + "</p>";
+      w.querySelector(".mr-acts").addEventListener("click", mrFamAct);
+    }).catch(function (e) { w.querySelector(".mr-sheet").innerHTML = '<div class="msg err">⚠ ' + esc(e.message) + '</div><div class="mr-acts"><button type="button" class="ghost" onclick="this.closest(\'#mrDocWrap\').remove()">إغلاق</button></div>'; });
+  }
+  function mrFMsg(t, good) { var m = $("mrFMsg"); if (!m) return; m.hidden = !t; m.className = "msg " + (good ? "ok" : "err"); m.textContent = t; }
+  function mrFileName(f) { return ("تقرير " + f.month + " - " + f.name).replace(/[\\/:*?"<>|]/g, "") + ".pdf"; }
+  function mrMarkSent(silent) {
+    return api("mrFamSent", { month: MR_FAM.month, fid: MR_FAM.fid }).then(function (r) {
+      if (!silent) mrFMsg("✓ عُلّم مُرسلًا (" + r.at + ").", true);
+      if (MR_FAM.staff && AMR) loadMrAdmin(AMR.month);
+    }).catch(function (e) { mrFMsg("⚠ " + e.message, false); });
+  }
+  function mrFamAct(e) {
+    var b = e.target.closest("button"); if (!b) return;
+    if (b.id === "mrClose") { $("mrDocWrap").remove(); return; }
+    if (b.id === "mrMark") return mrMarkSent(false);
+    if (b.id === "mrWa") { window.open("https://wa.me/" + MR_FAM.phone + "?text=" + encodeURIComponent(mrWaText(MR_FAM)), "_blank", "noopener"); mrMarkSent(true); mrFMsg("✓ فُتحت المحادثة وعُلّم الملف مُرسلًا.", true); return; }
+    if (b.id === "mrPdf" || b.id === "mrShare") {
+      b.disabled = true; var old = b.textContent; b.textContent = "جارٍ إنشاء الملف…";
+      mrPdfBlob($("mrDoc")).then(function (blob) {
+        var name = mrFileName(MR_FAM);
+        if (b.id === "mrShare") {
+          var file = new File([blob], name, { type: "application/pdf" });
+          return navigator.share({ files: [file], title: name, text: mrWaText(MR_FAM) }).then(function () { mrMarkSent(true); mrFMsg("✓ شُورك الملف وعُلّم مُرسلًا.", true); }, function (x) { if (x && x.name !== "AbortError") throw x; });
+        }
+        var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+        mrFMsg("✓ نزل الملف. افتح محادثة ولي الأمر واسحبه إليها، ثم اضغط «علّمه مُرسلًا».", true);
+      }).catch(function (x) { mrFMsg("⚠ تعذّر إنشاء الملف: " + (x && x.message || x), false); }).then(function () { b.disabled = false; b.textContent = old; });
+    }
+  }
+  // PDF بصفحات A4: صورة للملف كما يظهر، مقسّمة على الصفحات
+  function mrPdfBlob(el) {
+    if (!window.html2canvas) return Promise.reject(new Error("مكتبة الصور غير محمّلة."));
+    var ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    return ready.then(function () {
+      var clone = el.cloneNode(true), holder = document.createElement("div");
+      holder.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;background:#fff;direction:rtl";
+      clone.style.width = "794px"; clone.style.maxWidth = "794px"; clone.removeAttribute("id");
+      holder.appendChild(clone); document.body.appendChild(holder);
+      var done = function () { holder.remove(); };
+      return html2canvas(clone, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false }).then(function (cv) { done(); return mrCanvasPdf(cv); }, function (x) { done(); throw x; });
+    });
+  }
+  function mrCanvasPdf(cv) {
+    var W = 595.28, H = 841.89, M = 18, cw = W - 2 * M, pagePx = Math.floor(cv.width * (H - 2 * M) / cw);
+    var pages = [], y = 0;
+    while (y < cv.height) {
+      var h = Math.min(pagePx, cv.height - y);
+      if (y + h < cv.height) {   // نقطع عند سطر أبيض قريب حتى لا ينقسم سطر بين صفحتين
+        var ctx = cv.getContext("2d"), best = h;
+        for (var t = h; t > h * 0.8; t -= 2) {
+          var row = ctx.getImageData(0, y + t, cv.width, 1).data, white = true;
+          for (var i = 0; i < row.length; i += 16) if (row[i] < 245 || row[i + 1] < 245 || row[i + 2] < 245) { white = false; break; }
+          if (white) { best = t; break; }
+        }
+        h = best;
+      }
+      var pc = document.createElement("canvas"); pc.width = cv.width; pc.height = h;
+      var px = pc.getContext("2d"); px.fillStyle = "#fff"; px.fillRect(0, 0, pc.width, h); px.drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
+      var b64 = pc.toDataURL("image/jpeg", 0.88).split(",")[1], bin = atob(b64), bytes = new Uint8Array(bin.length);
+      for (var k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      pages.push({ w: pc.width, h: h, jpg: bytes, ptH: h * cw / cv.width });
+      y += h;
+    }
+    var parts = [], off = 0, xref = [];
+    var add = function (x) { var b = typeof x === "string" ? new TextEncoder().encode(x) : x; parts.push(b); off += b.length; };
+    var obj = function (n, body) { xref[n] = off; add(n + " 0 obj\n"); body.forEach(add); add("\nendobj\n"); };
+    add("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+    var n = pages.length, kids = [];
+    for (var p = 0; p < n; p++) kids.push((3 + p * 3) + " 0 R");
+    obj(1, ["<< /Type /Catalog /Pages 2 0 R >>"]);
+    obj(2, ["<< /Type /Pages /Count " + n + " /Kids [" + kids.join(" ") + "] >>"]);
+    pages.forEach(function (pg, i) {
+      var po = 3 + i * 3, co = po + 1, io = po + 2;
+      var cmd = "q " + cw.toFixed(2) + " 0 0 " + pg.ptH.toFixed(2) + " " + M + " " + (H - M - pg.ptH).toFixed(2) + " cm /Im0 Do Q";
+      obj(po, ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H + "] /Resources << /XObject << /Im0 " + io + " 0 R >> >> /Contents " + co + " 0 R >>"]);
+      obj(co, ["<< /Length " + cmd.length + " >>\nstream\n" + cmd + "\nendstream"]);
+      obj(io, ["<< /Type /XObject /Subtype /Image /Width " + pg.w + " /Height " + pg.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + pg.jpg.length + " >>\nstream\n", pg.jpg, "\nendstream"]);
+    });
+    var total = 3 + n * 3, xo = off, s = "xref\n0 " + total + "\n0000000000 65535 f \n";
+    for (var j = 1; j < total; j++) s += ("000000000" + xref[j]).slice(-10) + " 00000 n \n";
+    add(s + "trailer\n<< /Size " + total + " /Root 1 0 R >>\nstartxref\n" + xo + "\n%%EOF");
+    return new Blob(parts, { type: "application/pdf" });
+  }
+
   document.querySelectorAll("[data-atab]").forEach(function (b) {
     b.addEventListener("click", function () {
       var t = b.getAttribute("data-atab");
       document.querySelectorAll("[data-atab]").forEach(function (x) { x.classList.toggle("on", x === b); });
-      var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts" || t === "requests";
+      var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts" || t === "requests" || t === "mreports";
       $("aSum").hidden = own; $("aArch").hidden = t !== "arch"; $("aEvals").hidden = t !== "evals"; $("aInvoices").hidden = t !== "invoices"; $("aHol").hidden = t !== "holidays";
       if ($("aPay")) $("aPay").hidden = t !== "payments";
       if (t === "holidays") loadHolidays();
@@ -3750,6 +4158,8 @@
       if (t === "accounts") loadAccTab();
       if ($("aReq")) $("aReq").hidden = t !== "requests";
       if (t === "requests") loadReqAdmin();
+      if ($("aMr")) $("aMr").hidden = t !== "mreports";
+      if (t === "mreports") loadMrAdmin(AMR && AMR.month);
       $("aMonth").hidden = own; $("aFresh").hidden = own;
       if (t === "evals") { loadEvals(); loadEvBooked(); }
       if (t === "invoices") { loadInvoices(); loadReady(); }
