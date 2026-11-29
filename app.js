@@ -3277,6 +3277,7 @@
     if (!NX || !$("tNav")) return;
     var on = isSession() && ROLE === "teacher" && !d.adminHome;
     $("tNav").hidden = !on;
+    document.body.classList.toggle("is-teacher", on);
     if (!on) return;
     $("myStatsBtn").hidden = true;
     var cur = document.querySelector("#tNav .on"), v = cur ? cur.getAttribute("data-tv") : "app";
