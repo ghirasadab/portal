@@ -175,7 +175,10 @@
         if (p.action === "addEval") { DATA.evals[p.date] = (Number(DATA.evals[p.date]) || 0) + 1; EVALS.unshift({ id: "ت." + Date.now(), date: p.date, teacher: "أ. معلم تجريبي", name: p.name, gender: p.gender, age: p.age, category: p.category, report: p.report, status: "جديد" }); return ok({ ok: true, saved: true, count: DATA.evals[p.date] }); }
         if (p.action === "history") return ok({ ok: true, reports: reports[p.unitKey] || [] });
         // الدفعة الثالثة: حسابي وطلابي وطلباتي
-        if (p.action === "me") return ok({ ok: true, me: { name: "أ. معلم تجريبي", email: "teacher@example.com", role: "معلم", tags: ["أدب", "تأسيس"] }, sal: { paid: false, extra: 100, deduct: 50, note: "تأخر في تسجيل مجلسين" } });
+        if (p.action === "me") return ok({ ok: true, me: { name: "أ. معلم تجريبي", email: "teacher@example.com", role: "معلم", tags: ["أدب", "تأسيس"], tfa: false }, sal: { paid: false, extra: 100, deduct: 50, note: "تأخر في تسجيل مجلسين" } });
+        if (p.action === "tfaStart") return ok({ ok: true, challenge: "demo", to: "te•••@example.com" });
+        if (p.action === "tfaConfirm") return ok(p.code === "123456" ? { ok: true, on: true, device: "D1.demo.x" } : Promise.reject(new Error("الرمز غير صحيح. (في التجربة: 123456)")));
+        if (p.action === "tfaOff") return ok(p.password === "demo1234" ? { ok: true, on: false } : Promise.reject(new Error("كلمة السر غير صحيحة.")));
         if (p.action === "pwChange") return ok(p.old === "demo1234" ? { ok: true, done: true } : Promise.reject(new Error("كلمة السر الحالية غير صحيحة.")));
         if (p.action === "stuReports") { var all = [].concat.apply([], Object.keys(reports).map(function (k) { return reports[k]; })); return ok({ ok: true, reports: all.slice(0, 5) }); }
         if (p.action === "evMine") return ok({ ok: true, list: DEMO_EV.filter(function (x) { return x.teacher === "أ. معلم تجريبي"; }) });
