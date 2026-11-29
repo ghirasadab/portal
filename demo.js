@@ -95,6 +95,12 @@
     throw new Error("عملية غير معروفة");
   };
   var DEMO_REQ = null;
+  // الدفعة الرابعة: تقييمات محجوزة من فورم الموقع
+  var DEMO_EV = [
+    { id: "ق.031", name: "يوسف علي", age: "9 سنوات", gender: "ذكر", course: "مجالس الأدب", cat: "أدب", slot: "اليوم، 6:30 م – 7:00 م (بتوقيت القاهرة)", start: new Date(Date.now() + 36e5).toISOString(), country: "مصر", hobbies: "كرة القدم", arabic: "يقرأ ويكتب", bookNote: "", state: "", sentAt: "", form: null, teacher: "أ. معلم تجريبي", notified: "2026-11-27 10:00" },
+    { id: "ق.028", name: "حفصة محمود", age: "5 سنوات و4 أشهر", gender: "أنثى", course: "مجالس التأسيس", cat: "تأسيس", slot: "الخميس، 26 نوفمبر، 6:00 م – 6:30 م (بتوقيت القاهرة)", start: "2026-11-26T16:00:00.000Z", country: "مصر", hobbies: "الرسم", arabic: "تعرف الحروف", bookNote: "خجولة قليلًا", state: "مسودة", sentAt: "", form: { mind: "جيد جدًا", rd: "3" }, teacher: "أ. معلم تجريبي", notified: "2026-11-24 09:00" },
+    { id: "ق.033", name: "مالك حسن", age: "11 سنة", gender: "ذكر", course: "مجالس الأدب", cat: "أدب", slot: "الإثنين، 30 نوفمبر، 7:00 م – 7:30 م (بتوقيت القاهرة)", start: new Date(Date.now() + 2 * 864e5).toISOString(), country: "السعودية", hobbies: "", arabic: "", bookNote: "", state: "", sentAt: "", form: null, teacher: "أ. معلمة تجريبية", notified: "" }
+  ];
   window.PORTAL_DEMO = function (p) {
     return new Promise(function (ok) {
       setTimeout(function () {
@@ -111,6 +117,9 @@
               { name: "أ. معلمة تجريبية", ok: true, onLeave: true, sessions: 29, hours: 31.08, evaluations: 0, bonus: 250, salary: 3435.83, beforeBonus: 3185.83, bonusLimit: 25, bonusValue: 250, counts: { done: 27, makeup: 2, absent: 0, pTeacher: 0, pStudent: 1 }, lastRecord: dates[Math.max(0, today.getDate() - 9)].key, today: { scheduled: 2, recorded: 0, extra: 0, pending: ["مجموعة أدب: طالبة أولى، طالبة ثانية", "طالبة رابعة"] } },
               { name: "أ. معلم ثالث", ok: false, error: "لا يوجد تبويب «" + DATA.month + "»" }
             ] });
+          if (p.action === "evBooked") return ok({ ok: true, teachers: ["أ. معلم تجريبي", "أ. معلمة تجريبية"], list: DEMO_EV.map(function (x) { return { id: x.id, name: x.name, age: x.age, gender: x.gender, course: x.course, teacher: x.teacher, slot: x.slot, start: x.start, bookNote: x.bookNote, notified: x.notified, report: x.state === "أُرسل" ? "sent" : "none", past: new Date(x.start).getTime() < Date.now() }; }) });
+          if (p.action === "evBook") { var slot = p.start.replace("T", " ") + " (بتوقيت القاهرة)"; if (p.id) { var bx = DEMO_EV.filter(function (x) { return x.id === p.id; })[0]; bx.teacher = p.teacher; bx.slot = slot; bx.start = new Date(p.start + ":00+02:00").toISOString(); bx.notified = "الآن"; return ok({ ok: true, saved: true, id: p.id, slot: slot, mailed: true }); }
+            var nid = "ق.0" + (40 + DEMO_EV.length); DEMO_EV.unshift({ id: nid, name: p.name, age: p.age, gender: p.gender, course: p.course, cat: /التأسيس/.test(p.course) ? "تأسيس" : "أدب", slot: slot, start: new Date(p.start + ":00+02:00").toISOString(), bookNote: p.note, state: "", form: null, teacher: p.teacher, notified: "الآن" }); return ok({ ok: true, saved: true, id: nid, slot: slot, mailed: true }); }
           if (p.action === "evals") return ok({ ok: true, teachers: ["أ. معلم تجريبي", "أ. معلمة تجريبية"], evals: EVALS });
           if (p.action === "evalSetup") return ok({ ok: true, families: [{ id: "س.0001", name: "ولي أمر تجريبي" }], teachers: ["أ. معلم تجريبي", "أ. معلمة تجريبية"] });
           if (p.action === "evalTeacherInfo") return ok({ ok: true, groups: [{ start: 6, label: "مجموعة أدب: طالبة أولى، طالبة ثانية" }], singles: [{ code: "ط.9001", label: "طالب تجريبي أول (ط.9001) — مجلس فردي" }] });
@@ -168,6 +177,8 @@
         if (p.action === "me") return ok({ ok: true, me: { name: "أ. معلم تجريبي", email: "teacher@example.com", role: "معلم", tags: ["أدب", "تأسيس"] }, sal: { paid: false, extra: 100, deduct: 50, note: "تأخر في تسجيل مجلسين" } });
         if (p.action === "pwChange") return ok(p.old === "demo1234" ? { ok: true, done: true } : Promise.reject(new Error("كلمة السر الحالية غير صحيحة.")));
         if (p.action === "stuReports") { var all = [].concat.apply([], Object.keys(reports).map(function (k) { return reports[k]; })); return ok({ ok: true, reports: all.slice(0, 5) }); }
+        if (p.action === "evMine") return ok({ ok: true, list: DEMO_EV.filter(function (x) { return x.teacher === "أ. معلم تجريبي"; }) });
+        if (p.action === "evSave") { var ex = DEMO_EV.filter(function (x) { return x.id === p.id; })[0]; ex.form = p.form; ex.state = p.draft ? "مسودة" : "أُرسل"; if (!p.draft) ex.sentAt = key(today) + " 07:00"; return ok({ ok: true, saved: true, item: ex, warn: "" }); }
         if (p.action === "reqMine" || p.action === "reqList") { DEMO_REQ = DEMO_REQ || []; return ok(p.action === "reqMine" ? { ok: true, list: DEMO_REQ.slice().reverse() } : { ok: true, pending: DEMO_REQ.filter(function (x) { return x.state === "بانتظار الرد"; }), done: DEMO_REQ.filter(function (x) { return x.state !== "بانتظار الرد"; }) }); }
         if (p.action === "reqSave") {
           DEMO_REQ = DEMO_REQ || [];
