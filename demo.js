@@ -147,10 +147,42 @@
     }
     throw new Error("غير متاح في التجربة.");
   }
+  // طلاب يبحثون عن مجموعة
+  var EVGD = { teach: { "أ. معلم تجريبي": { g: "m", adab: true }, "أ. معلمة تجريبية": { g: "f", adab: true } }, list: [
+    { id: "ق.020", name: "عمر خالد", age: "9 سنوات", gender: "ذكر", evaluator: "أ. معلم تجريبي", note: "الأسرة تفضّل المساء", at: key(today) + " 17:10", by: "المدير", to: ["أ. معلم تجريبي"], status: "open", chosen: null,
+      report: "الاسم: عمر خالد\nالعمر: 9 سنوات (الرابع)\nالمستوى الذهني: جيد جدًا\nالقراءة: 7 من 10\nالكتابة: 6 من 10\nالتحدث بالفصحى: 5 من 10\nالفهم: 8 من 10\nتفاعله: متفاعل\nمجموعة أم فردي: مجموعة في نفس مستواه\nالنصوص التي نبدأ منها: نصوص قصيرة من بيتين\n\nما جرى في مجلس التقييم:\nتعارف ثم قراءة أبيات من «أمي».",
+      props: ADMIN_DEMO ? [{ teacher: "أ. معلم تجريبي", kind: "group", group: "طالبة أولى، طالبة ثانية، طالبة ثالثة", days: "الأحد والخميس", time: "5:00 م", note: "مستواهم قريب منه", at: key(today) + " 18:02" }] : [] }] };
+  function DEMO_EVG(p) {
+    var me = "أ. معلم تجريبي", find = function (id) { return EVGD.list.filter(function (x) { return x.id === id; })[0]; };
+    if (p.action === "evgList") return { list: JSON.parse(JSON.stringify(EVGD.list)), teach: EVGD.teach, teachers: ["أ. معلم تجريبي", "أ. معلمة تجريبية"] };
+    if (p.action === "evgTeach") { EVGD.teach = p.map; return { teach: p.map }; }
+    if (p.action === "evgSend") {
+      if (!p.to || !p.to.length) throw new Error("اختر معلمًا واحدًا على الأقل.");
+      var r = find(p.id), ev = EVALS.filter(function (x) { return x.id === p.id; })[0];
+      if (r && r.status === "open") { var fr = p.to.filter(function (n) { return r.to.indexOf(n) === -1; }); if (!fr.length) throw new Error("أُرسل هذا الطلب إلى هؤلاء المعلمين من قبل."); r.to = r.to.concat(fr); return { sent: fr.length, mailed: fr.length }; }
+      if (r) { r.status = "open"; r.chosen = null; r.props = []; r.to = p.to; return { sent: p.to.length, mailed: p.to.length }; }
+      EVGD.list.unshift({ id: p.id, name: ev.name, age: ev.age, gender: ev.gender, evaluator: ev.teacher, note: p.note, at: key(today) + " 19:00", by: "المدير", to: p.to, status: "open", chosen: null, report: ev.report, props: [] });
+      return { sent: p.to.length, mailed: p.to.length };
+    }
+    if (p.action === "evgPick") { var r2 = find(p.id); r2.status = "closed"; r2.chosen = r2.props.filter(function (x) { return x.teacher === p.teacher; })[0]; r2.closedAt = key(today) + " 19:05"; r2.closedBy = "المدير"; return { closed: true, mailed: true }; }
+    if (p.action === "evgClose") { var r3 = find(p.id); r3.status = "closed"; r3.chosen = null; r3.closedAt = key(today) + " 19:05"; r3.closedBy = "المدير"; return { closed: true }; }
+    if (p.action === "evgMine") return { list: EVGD.list.filter(function (x) { return x.to.indexOf(me) !== -1 && (x.status === "open" || (x.chosen && x.chosen.teacher === me)); }).map(function (x) {
+      return { id: x.id, name: x.name, age: x.age, gender: x.gender, report: x.report, evaluator: x.evaluator, note: x.note, at: x.at, open: x.status === "open", picked: !!(x.chosen && x.chosen.teacher === me),
+        mine: x.props.filter(function (q) { return q.teacher === me; })[0] || null }; }) };
+    if (p.action === "evgReply") {
+      var r4 = find(p.id); if (!r4 || r4.status !== "open") throw new Error("أُغلق هذا الطلب.");
+      r4.props = r4.props.filter(function (q) { return q.teacher !== me; });
+      if (p.withdraw) return { saved: true, mine: null };
+      if (p.kind === "new" && (!p.days || !p.time)) throw new Error("اكتب الأيام والساعة المقترحة للمجلس الجديد.");
+      var m = { teacher: me, kind: p.kind, group: p.group, days: p.days, time: p.time, note: p.note, at: key(today) + " 19:01" }; r4.props.push(m); return { saved: true, mine: m };
+    }
+    throw new Error("غير متاح في التجربة.");
+  }
   window.PORTAL_DEMO = function (p) {
     return new Promise(function (ok) {
       setTimeout(function () {
         if (/^mr[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_MR(p))); } catch (e) { return ok(Promise.reject(e)); } }
+        if (/^evg[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_EVG(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (ADMIN_DEMO && !p.as) {
           if (p.action === "init") return ok({ ok: true, admin: true, adminHome: true, today: key(today), todayWeekday: tw, months: [DATA.month],
             teachers: [{ name: "أ. معلم تجريبي", allowWrite: true }, { name: "أ. معلمة تجريبية", allowWrite: true, onLeave: true }] });
