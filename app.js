@@ -117,7 +117,8 @@
   function load(month, keepUnitKey) {
     $("loading").hidden = false;
     api("init", { month: month || "" }).then(function (d) {
-      if (d.adminHome) { showAdminHome(d); return; }
+      if (d.adminHome) { showAdminHome(d); accAfterLoad(d); return; }
+      accAfterLoad(d);
       D = d;
       $("adminView").hidden = true;
       $("asBar").hidden = !d.admin;
@@ -142,6 +143,7 @@
       var m = String(e.message || e);
       if (m.indexOf("AUTH:") === 0) {
         try { localStorage.removeItem(TOKEN_KEY); } catch (x) {}
+        if (window.PORTAL_LOGIN) { showLogin(m.slice(5).trim()); return; }
         $("app").hidden = true; $("gate").hidden = false; $("gateText").textContent = m.slice(5).trim();
       } else {
         if (asTeacher && AD) { backHome(); }
@@ -615,7 +617,7 @@
     $("aMoneyMonth").textContent = o.month;
     document.querySelectorAll(".mLbl").forEach(function (x) { x.textContent = o.month; });
     function kpi(k, v, sub, cls) { return '<div class="kpi' + (cls ? " " + cls : "") + '"><div class="k">' + k + '</div><div class="v">' + v + "</div>" + (sub ? '<div class="s">' + sub + "</div>" : "") + "</div>"; }
-    var r = o.money.report;
+    var r = o.money && o.money.report;
     var oth = r ? (r.wages || 0) + (r.ads || 0) + (r.other || 0) : 0;
     $("aMoney").innerHTML = r ? [
       kpi("مجموع الوارد", both(r.income, r.incomeUsd), "الدفعات المسجلة عن الشهر"),
@@ -624,7 +626,7 @@
       kpi("المتبقي للأسر", both(r.familiesCredit, r.familiesCreditUsd), "مجالس مدفوعة لم تُعقد بعد"),
       kpi("صافي المال", money(r.net), (r.deductions ? "بعد إضافة خصومات العاملين " + money(r.deductions) + (r.incomeUsd ? " — " : "") : "") + (r.incomeUsd ? "بالجنيه فقط؛ الدولار: " + money((r.incomeUsd || 0) - (r.familiesCreditUsd || 0), true) : ""), "hl")
     ].join("") : '<div class="note">لا يوجد صف لهذا الشهر في «التقرير المالي».</div>';
-    var fm = o.money.families;
+    var fm = o.money && o.money.families;
     if (fm && fm.egp) {
       var e = fm.egp, d = fm.usd || {};
       $("aFamilies").innerHTML = [
@@ -634,7 +636,7 @@
         kpi("أرصدة مقدّمة للأسر", both(e.credit, d.credit))
       ].join("");
     } else {
-      $("aFamilies").innerHTML = o.money.financialMonth ? '<div class="note">تحصيل الأسر يظهر للشهر المالي الحالي (' + esc(o.money.financialMonth) + ") فقط.</div>" : "";
+      $("aFamilies").innerHTML = o.money && o.money.financialMonth ? '<div class="note">تحصيل الأسر يظهر للشهر المالي الحالي (' + esc(o.money.financialMonth) + ") فقط.</div>" : "";
     }
 
     // متابعة اليوم
@@ -2868,11 +2870,252 @@
       .then(function () { wlBusy = false; });
   }
 
+
+  /* ---------------- الحسابات: الدخول بالبريد، والأدوار، وشاشة الحسابات والصلاحيات ---------------- */
+  var ROLE = "", PERMS = null;
+  var ROLE_AR = { admin: "المدير", sub: "المدير المساعد", cs: "خدمة العملاء", teacher: "معلم" };
+  function isSession() { return getToken().indexOf("S1.") === 0; }
+  function setToken(t) { try { localStorage.setItem(TOKEN_KEY, t); } catch (e) { window.__tok = t; } }
+  function logout() {
+    try { localStorage.removeItem(TOKEN_KEY); } catch (e) { window.__tok = ""; }
+    location.href = location.pathname;
+  }
+  (function accStyle() {
+    document.head.insertAdjacentHTML("beforeend", "<style>" +
+      ".login{max-width:420px;margin:28px auto;text-align:start}.login h1{text-align:center}.login .field{margin-bottom:12px}.login input{width:100%;box-sizing:border-box}" +
+      ".login .lk{background:none;border:0;color:var(--green);text-decoration:underline;cursor:pointer;font:inherit;padding:6px 0}.login .actions{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}" +
+      ".field>label{font-weight:700;color:var(--green)}" +
+      "#aAcc .acc-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 4px;border-top:1px dashed var(--line)}#aAcc .acc-row small{color:var(--muted)}" +
+      "#aAcc .tagc{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 9px;margin:2px 0 0 4px;background:var(--beige);color:var(--green);border:1px solid var(--line)}" +
+      "#aAcc .pill{font-size:12px;border-radius:999px;padding:1px 9px;margin-inline-start:6px;background:#eee;color:#555}#aAcc .pill.ok{background:#e3f3e7;color:#1e7a34}#aAcc .pill.warn{background:#fff4d6;color:#7a5a00}#aAcc .pill.bad{background:#fde8e6;color:#a1261b}" +
+      "#aAcc .chks{display:flex;flex-wrap:wrap;gap:6px 14px}#aAcc .chks label{display:inline-flex;gap:5px;align-items:center;font-weight:400;color:inherit}" +
+      "#aAcc table{width:100%;border-collapse:collapse}#aAcc th,#aAcc td{padding:8px 6px;border-top:1px solid var(--line);text-align:start;vertical-align:top}#aAcc td.c,#aAcc th.c{text-align:center}" +
+      "#aAcc .tw{overflow-x:auto}#aAcc .log td{font-size:13px}#aAcc .log td.d{color:var(--muted);word-break:break-word}#aAcc input:not([type=checkbox]),#aAcc select{width:100%;box-sizing:border-box}" +
+      "#aAcc .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(max-width:560px){#aAcc .row2{grid-template-columns:1fr}}" +
+      "</style>");
+  })();
+
+  // شاشة الدخول
+  function showLogin(note) {
+    $("loading").hidden = true; $("app").hidden = true; $("adminView").hidden = true;
+    var g = $("gate"); g.hidden = false; g.classList.add("login");
+    var p = new URLSearchParams(location.search), setE = p.get("set"), setC = p.get("code");
+    if (setE && setC) return showSetPw(setE, setC);
+    g.innerHTML = '<h1>الدخول إلى بورتال غراس</h1>' + (note ? '<div class="msg err">' + esc(note) + "</div>" : "") +
+      '<form id="lgF"><div class="field"><label for="lgE">البريد الإلكتروني</label><input id="lgE" type="email" autocomplete="username" dir="ltr" required></div>' +
+      '<div class="field"><label for="lgP">كلمة السر</label><input id="lgP" type="password" autocomplete="current-password" dir="ltr" required></div>' +
+      '<div class="msg" id="lgM" hidden></div><div class="actions"><button type="button" class="lk" id="lgForgot">نسيت كلمة السر</button><button type="submit" class="primary" id="lgGo">دخول</button></div></form>';
+    $("lgF").onsubmit = function (e) {
+      e.preventDefault();
+      var b = $("lgGo"); b.disabled = true; b.textContent = "جارٍ الدخول…"; lgMsg("");
+      api("login", { email: $("lgE").value.trim(), password: $("lgP").value }).then(function (r) {
+        if (r.needCode) return showCode(r);
+        enterWith(r.session);
+      }).catch(function (x) { lgMsg("⚠ " + x.message, true); b.disabled = false; b.textContent = "دخول"; });
+    };
+    $("lgForgot").onclick = function () {
+      var em = $("lgE").value.trim();
+      if (!em) { lgMsg("اكتب بريدك أولًا، ثم اضغط «نسيت كلمة السر».", true); $("lgE").focus(); return; }
+      api("pwForgot", { email: em }).then(function () { lgMsg("إن كان البريد مسجّلًا عندنا فستصلك رسالة فيها رابط لاختيار كلمة سر جديدة خلال دقائق."); })
+        .catch(function (x) { lgMsg("⚠ " + x.message, true); });
+    };
+    setTimeout(function () { $("lgE").focus(); }, 50);
+  }
+  function lgMsg(t, bad) { var m = $("lgM"); if (!m) return; m.hidden = !t; m.className = "msg " + (bad ? "err" : "ok"); m.textContent = t; }
+  function showCode(r) {
+    $("gate").innerHTML = '<h1>رمز الدخول</h1><p>أرسلنا رمزًا من 6 أرقام إلى ' + esc(r.to) + '. صالح لعشر دقائق.</p>' +
+      '<form id="lgC"><div class="field"><label for="lgK">الرمز</label><input id="lgK" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6" required></div>' +
+      '<div class="msg" id="lgM" hidden></div><div class="actions"><button type="button" class="lk" id="lgBack">رجوع</button><button type="submit" class="primary" id="lgGo">تأكيد</button></div></form>';
+    $("lgBack").onclick = function () { showLogin(); };
+    $("lgC").onsubmit = function (e) {
+      e.preventDefault(); var b = $("lgGo"); b.disabled = true;
+      api("loginCode", { challenge: r.challenge, code: $("lgK").value }).then(function (x) { enterWith(x.session); })
+        .catch(function (x) { lgMsg("⚠ " + x.message, true); b.disabled = false; });
+    };
+    $("lgK").focus();
+  }
+  function showSetPw(email, code) {
+    $("gate").innerHTML = '<h1>اختيار كلمة السر</h1><p>الحساب: <b dir="ltr">' + esc(email) + '</b></p>' +
+      '<form id="lgS"><div class="field"><label for="lgP1">كلمة السر الجديدة (8 أحرف على الأقل)</label><input id="lgP1" type="password" autocomplete="new-password" dir="ltr" required minlength="8"></div>' +
+      '<div class="field"><label for="lgP2">أعد كتابتها</label><input id="lgP2" type="password" autocomplete="new-password" dir="ltr" required></div>' +
+      '<div class="msg" id="lgM" hidden></div><div class="actions"><span></span><button type="submit" class="primary" id="lgGo">حفظ كلمة السر</button></div></form>';
+    $("lgS").onsubmit = function (e) {
+      e.preventDefault();
+      if ($("lgP1").value !== $("lgP2").value) { lgMsg("الكلمتان غير متطابقتين.", true); return; }
+      var b = $("lgGo"); b.disabled = true;
+      api("pwSet", { email: email, code: code, password: $("lgP1").value }).then(function () {
+        try { history.replaceState(null, "", location.pathname); } catch (x) {}
+        return api("login", { email: email, password: $("lgP1").value });
+      }).then(function (r) { if (r.needCode) return showCode(r); enterWith(r.session); })
+        .catch(function (x) { lgMsg("⚠ " + x.message, true); b.disabled = false; });
+    };
+  }
+  function enterWith(session) {
+    setToken(session);
+    var g = $("gate"); g.hidden = true; g.classList.remove("login");
+    $("loading").hidden = false;
+    load("");
+  }
+
+  // زر الخروج، والدور بعد التحميل
+  function accAfterLoad(d) {
+    ROLE = d.role || (d.admin ? "admin" : "teacher"); PERMS = d.perms || null;
+    var tools = document.querySelector(".top-tools");
+    if (isSession() && tools && !$("logoutBtn")) tools.insertAdjacentHTML("beforeend", '<button type="button" class="icon-btn" id="logoutBtn" title="خروج" aria-label="خروج">⎋</button>');
+    if ($("logoutBtn")) $("logoutBtn").onclick = logout;
+    if (d.user && isSession() && d.adminHome) $("who").textContent = d.user === ROLE_AR[ROLE] ? d.user : d.user + " · " + ROLE_AR[ROLE];
+    if (d.adminHome) applyRoleTabs();
+  }
+  // تبويب ← مجموعة الصلاحيات
+  var TAB_GROUP = { today: "overview", stats: "overview", pay: "salaries", money: "money", invoices: "money", payments: "money", evals: "evals", arch: "archive",
+    holidays: "holidays", students: "students", status: "students", waitlist: "waitlist", accounts: "_admin" };
+  function canTab(t) {
+    var g = TAB_GROUP[t];
+    if (ROLE === "admin" || !ROLE) return true;
+    if (g === "_admin") return false;
+    return !g || !!(PERMS && PERMS[g]);
+  }
+  function applyRoleTabs() {
+    var first = null, onHidden = false;
+    document.querySelectorAll(".admin-tabs [data-atab]").forEach(function (b) {
+      var ok = canTab(b.getAttribute("data-atab")); b.hidden = !ok;
+      if (ok && !first) first = b;
+      if (!ok && b.classList.contains("on")) onHidden = true;
+    });
+    var ms = document.querySelector('[data-sec="money"]');
+    if (ms && ROLE !== "admin" && !(PERMS && PERMS.money)) ms.remove();
+    if (onHidden && first) first.click();
+  }
+
+  // تبويب «الحسابات» للمدير
+  var ACC = null, PERMD = null, accEdit = null;
+  (function buildAccTab() {
+    var tabs = document.querySelector(".admin-tabs"), sp = tabs && tabs.querySelector(".spacer");
+    if (!tabs || !sp || !window.PORTAL_LOGIN) return;
+    sp.insertAdjacentHTML("beforebegin", '<button type="button" class="tab" data-atab="accounts">الحسابات والصلاحيات</button>');
+    $("adminView").insertAdjacentHTML("beforeend",
+      '<div id="aAcc" hidden>' +
+      '<section class="card"><h2>الحسابات</h2><p class="note">كل من يدخل البورتال ببريده. المعلم يُضاف باسمه كما في تبويب «المعلمون» حرفًا بحرف. بعد الإضافة اضغط «دعوة» فيصله رابط يختار منه كلمة السر.</p>' +
+      '<div class="actions" style="justify-content:flex-start;flex-wrap:wrap"><button type="button" class="primary" id="accNew">+ حساب جديد</button><button type="button" class="ghost" id="accSync">إضافة المعلمين من «المعلمون»</button><button type="button" class="ghost" id="accInvAll">دعوة كل من لم يختر كلمة سر</button></div>' +
+      '<div class="msg" id="accMsg" hidden></div><div id="accForm" hidden></div><div id="accList"><div class="loading">جارٍ التحميل…</div></div></section>' +
+      '<section class="card"><h2>صلاحيات المناصب</h2><p class="note">المدير يملك كل شيء دائمًا، والحسابات والصلاحيات وسجل التعديلات له وحده. المعلم يرى طلابه ومجالسه وحسابه فقط. يسري التعديل على الجميع خلال دقيقة.</p><div id="permBox"><div class="loading">جارٍ التحميل…</div></div><div class="msg" id="permMsg" hidden></div></section>' +
+      '<section class="card"><h2>سجل التعديلات</h2><p class="note">آخر 150 عملية غيّرت شيئًا، ومن فعلها. السجل كاملًا في تبويب «سجل التعديلات» بالشيت.</p><div id="logBox"><div class="loading">جارٍ التحميل…</div></div></section>' +
+      "</div>");
+    $("accNew").onclick = function () { accOpen(null); };
+    $("accSync").onclick = function () {
+      var b = this; b.disabled = true;
+      api("accSync", {}).then(function (r) { accMsg(r.added.length ? "✓ أُضيف: " + r.added.join("، ") + ". اضغط «دعوة» لكل منهم أو «دعوة كل من لم يختر كلمة سر»." : "كل المعلمين النشطين الذين لهم بريد مضافون من قبل."); loadAcc(); })
+        .catch(function (e) { accMsg("⚠ " + e.message, true); }).then(function () { b.disabled = false; });
+    };
+    $("accInvAll").onclick = function () {
+      var n = ACC ? ACC.list.filter(function (a) { return a.active && !a.hasPw; }).length : 0;
+      if (!n) { accMsg("كل الحسابات النشطة اختارت كلمة السر."); return; }
+      if (!confirm("سترسل دعوة بالبريد إلى " + n + " حسابًا. متابعة؟")) return;
+      var b = this; b.disabled = true;
+      api("accInviteAll", {}).then(function (r) { accMsg("✓ أُرسلت " + r.sent + " دعوة." + (r.failed.length ? " تعذّر: " + r.failed.join("، ") : "")); })
+        .catch(function (e) { accMsg("⚠ " + e.message, true); }).then(function () { b.disabled = false; });
+    };
+  })();
+  function accMsg(t, bad) { var m = $("accMsg"); m.hidden = !t; m.className = "msg " + (bad ? "err" : "ok"); m.textContent = t || ""; }
+  function loadAccTab() { loadAcc(); loadPerm(); loadLog(); }
+  function loadAcc() {
+    api("accList", {}).then(function (r) { ACC = r; renderAcc(); })
+      .catch(function (e) { $("accList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+  }
+  function renderAcc() {
+    var order = { admin: 0, sub: 1, cs: 2, teacher: 3 };
+    var L = ACC.list.slice().sort(function (a, b) { return (order[a.role] - order[b.role]) || (a.name < b.name ? -1 : 1); });
+    $("accList").innerHTML = (ACC.missing ? '<div class="note">⚠ ' + ACC.missing + " معلم نشط له بريد في «المعلمون» وليس له حساب. اضغط «إضافة المعلمين من «المعلمون»».</div>" : "") +
+      L.map(function (a) {
+        var st = !a.active ? '<span class="pill bad">موقوف</span>' : a.hasPw ? '<span class="pill ok">مفعّل</span>' : '<span class="pill warn">لم يختر كلمة سر</span>';
+        return '<div class="acc-row"><div><b>' + esc(a.name) + "</b> · " + esc(ROLE_AR[a.role] || "؟") + st +
+          (a.sheetOk ? "" : '<span class="pill bad">الاسم لا يطابق «المعلمون»</span>') +
+          '<br><small dir="ltr">' + esc(a.email) + "</small>" + (a.last ? "<small> · آخر دخول " + esc(a.last) + "</small>" : "") +
+          (a.tags.length ? "<div>" + a.tags.map(function (t) { return '<span class="tagc">' + esc(t) + "</span>"; }).join("") + "</div>" : "") + "</div>" +
+          '<div class="actions" style="align-items:start"><button type="button" class="ghost small" data-acc-ed="' + esc(a.email) + '">تعديل</button>' +
+          (a.active ? '<button type="button" class="ghost small" data-acc-inv="' + esc(a.email) + '">' + (a.hasPw ? "رابط كلمة سر جديدة" : "دعوة") + "</button>" : "") + "</div></div>";
+      }).join("");
+    $("accList").querySelectorAll("[data-acc-ed]").forEach(function (b) { b.onclick = function () { accOpen(ACC.list.filter(function (a) { return a.email === b.getAttribute("data-acc-ed"); })[0]); }; });
+    $("accList").querySelectorAll("[data-acc-inv]").forEach(function (b) {
+      b.onclick = function () {
+        b.disabled = true;
+        api("accInvite", { email: b.getAttribute("data-acc-inv") }).then(function (r) { accMsg("✓ أُرسل الرابط إلى " + r.to + "."); })
+          .catch(function (e) { accMsg("⚠ " + e.message, true); }).then(function () { b.disabled = false; });
+      };
+    });
+  }
+  function accOpen(a) {
+    accEdit = a; var f = $("accForm"), role = a ? a.role : "teacher";
+    f.hidden = false;
+    f.innerHTML = '<div class="card" style="background:var(--beige);margin:12px 0"><h3 style="margin-top:0">' + (a ? "تعديل حساب " + esc(a.name) : "حساب جديد") + "</h3>" +
+      '<div class="row2"><div class="field"><label for="acR">الدور</label><select id="acR">' + ["admin", "sub", "cs", "teacher"].map(function (k) { return '<option value="' + k + '"' + (k === role ? " selected" : "") + ">" + ROLE_AR[k] + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><label for="acN">الاسم</label><input id="acN" list="acTl" value="' + esc(a ? a.name : "") + '"><datalist id="acTl">' + ACC.teachers.map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist></div></div>" +
+      '<div class="field"><label for="acE">البريد</label><input id="acE" type="email" dir="ltr" value="' + esc(a ? a.email : "") + '"></div>' +
+      '<div class="field" id="acTagsW"><label>ما يدرّسه المعلم</label><div class="chks">' + ACC.tags.map(function (t) { return '<label><input type="checkbox" value="' + esc(t) + '"' + (a && a.tags.indexOf(t) !== -1 ? " checked" : "") + ">" + esc(t) + "</label>"; }).join("") + "</div></div>" +
+      '<div class="field"><label class="chks" style="color:inherit"><input type="checkbox" id="acA"' + (!a || a.active ? " checked" : "") + "> الحساب نشط</label></div>" +
+      '<div class="actions"><button type="button" class="ghost" id="acX">إلغاء</button><button type="button" class="primary" id="acOk">حفظ</button></div></div>';
+    var sync = function () { $("acTagsW").hidden = $("acR").value !== "teacher"; };
+    $("acR").onchange = sync; sync();
+    $("acX").onclick = function () { f.hidden = true; f.innerHTML = ""; };
+    $("acOk").onclick = function () {
+      var b = this, tags = [].slice.call(f.querySelectorAll("#acTagsW input:checked")).map(function (x) { return x.value; });
+      b.disabled = true;
+      api("accSave", { orig: a ? a.email : "", email: $("acE").value.trim(), name: $("acN").value.trim(), role: $("acR").value, tags: $("acR").value === "teacher" ? tags : [], active: $("acA").checked })
+        .then(function (r) { f.hidden = true; f.innerHTML = ""; accMsg("✓ حُفظ الحساب." + (r.needInvite ? " اضغط «دعوة» بجانبه ليختار كلمة السر." : "")); loadAcc(); })
+        .catch(function (e) { accMsg("⚠ " + e.message, true); b.disabled = false; });
+    };
+    f.scrollIntoView({ block: "nearest" });
+  }
+  function loadPerm() {
+    api("permGet", {}).then(function (r) { PERMD = r; renderPerm(); })
+      .catch(function (e) { $("permBox").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+  }
+  function renderPerm() {
+    var r = PERMD;
+    $("permBox").innerHTML = '<div class="tw"><table><thead><tr><th>الصلاحية</th>' + r.roles.map(function (x) { return '<th class="c">' + esc(x.label) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      r.groups.map(function (g) {
+        return "<tr><td>" + esc(g.label) + "</td>" + r.roles.map(function (x) {
+          return '<td class="c"><input type="checkbox" aria-label="' + esc(g.label + " — " + x.label) + '" data-pr="' + x.key + '" data-pg="' + g.key + '"' + (r.perms[x.key][g.key] ? " checked" : "") + "></td>";
+        }).join("") + "</tr>";
+      }).join("") + '</tbody></table></div><div class="actions"><span></span><button type="button" class="primary" id="permOk">حفظ الصلاحيات</button></div>';
+    $("permOk").onclick = function () {
+      var b = this, p = {}; b.disabled = true;
+      $("permBox").querySelectorAll("[data-pr]").forEach(function (c) { var k = c.getAttribute("data-pr"); p[k] = p[k] || {}; p[k][c.getAttribute("data-pg")] = c.checked; });
+      api("permSave", { perms: p }).then(function (x) { PERMD.perms = x.perms; var m = $("permMsg"); m.hidden = false; m.className = "msg ok"; m.textContent = "✓ حُفظت الصلاحيات."; loadLog(); })
+        .catch(function (e) { var m = $("permMsg"); m.hidden = false; m.className = "msg err"; m.textContent = "⚠ " + e.message; }).then(function () { b.disabled = false; });
+    };
+  }
+  var LOG_KEYS = { email: "البريد", name: "الاسم", role: "الدور", tags: "التخصصات", active: "نشط", orig: "البريد السابق", perms: "الصلاحيات", code: "الكود", teacher: "المعلم", month: "الشهر", amount: "المبلغ", familyId: "الأسرة", date: "التاريخ", status: "الحالة", minutes: "الدقائق", unitKey: "المجلس" };
+  function logText(raw) {
+    var o; try { o = JSON.parse(raw); } catch (e) { return raw; }
+    var parts = [];
+    Object.keys(o || {}).forEach(function (k) {
+      var v = o[k]; if (v === "" || v == null) return;
+      if (k === "role" && ROLE_AR[v]) v = ROLE_AR[v];
+      else if (k === "perms" && typeof v === "object") v = Object.keys(v).map(function (r) { return (ROLE_AR[r] || r) + ": " + Object.keys(v[r]).filter(function (g) { return v[r][g]; }).length + " صلاحيات"; }).join("، ");
+      else if (typeof v === "boolean") v = v ? "نعم" : "لا";
+      else if (Array.isArray(v)) v = v.join("، ");
+      else if (typeof v === "object") v = JSON.stringify(v);
+      parts.push((LOG_KEYS[k] || k) + ": " + v);
+    });
+    return parts.join(" · ");
+  }
+  function loadLog() {
+    api("logList", { limit: 150 }).then(function (r) {
+      $("logBox").innerHTML = r.list.length ? r.list.map(function (x) {
+        var t = logText(x.details);
+        return '<div class="acc-row"><div><b>' + esc(x.what) + "</b> · " + esc(x.who) + " <small>(" + esc(x.role) + ")</small>" + (t ? '<br><small>' + esc(t.length > 220 ? t.slice(0, 220) + "…" : t) + "</small>" : "") +
+          '</div><small style="white-space:nowrap">' + esc(x.at) + "</small></div>";
+      }).join("") : '<div class="note">لا عمليات مسجّلة بعد.</div>';
+    }).catch(function (e) { $("logBox").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+  }
+
+
   document.querySelectorAll("[data-atab]").forEach(function (b) {
     b.addEventListener("click", function () {
       var t = b.getAttribute("data-atab");
       document.querySelectorAll("[data-atab]").forEach(function (x) { x.classList.toggle("on", x === b); });
-      var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist";
+      var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts";
       $("aSum").hidden = own; $("aArch").hidden = t !== "arch"; $("aEvals").hidden = t !== "evals"; $("aInvoices").hidden = t !== "invoices"; $("aHol").hidden = t !== "holidays";
       if ($("aPay")) $("aPay").hidden = t !== "payments";
       if (t === "holidays") loadHolidays();
@@ -2883,6 +3126,8 @@
       if (t === "status") loadZ();
       if ($("aWl")) $("aWl").hidden = t !== "waitlist";
       if (t === "waitlist") loadWait();
+      if ($("aAcc")) $("aAcc").hidden = t !== "accounts";
+      if (t === "accounts") loadAccTab();
       $("aMonth").hidden = own; $("aFresh").hidden = own;
       if (t === "evals") loadEvals();
       if (t === "invoices") { loadInvoices(); loadReady(); }
@@ -3751,6 +3996,8 @@
   if (!window.PORTAL_DEMO && (!window.PORTAL_API || window.PORTAL_API.indexOf("http") !== 0)) {
     $("loading").hidden = true; $("gate").hidden = false;
     $("gateText").textContent = "البوابة قيد الإعداد. يرجى المحاولة لاحقًا.";
+  } else if (window.PORTAL_LOGIN && !window.PORTAL_DEMO && (!getToken() || /[?&]set=/.test(location.search))) {
+    showLogin();   // البورتال الجديد: الدخول بالبريد وكلمة السر
   } else if (!getToken() && !window.PORTAL_DEMO) {
     $("loading").hidden = true; $("gate").hidden = false;
   } else {

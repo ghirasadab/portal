@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<!-- [ملف next] يُرفع داخل مجلد next فقط -->
+<!-- [ملف next] يُرفع داخل مجلد next فقط. البورتال الجديد: الدخول بالبريد وكلمة السر -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
@@ -23,8 +23,8 @@
 <link rel="icon" type="image/png" href="/icon-32.png?v=202610281800" sizes="32x32">
 <link rel="icon" type="image/png" href="/icon-192.png?v=202610281800" sizes="192x192">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=202610281800">
-<link rel="stylesheet" href="/style.css?v=202610261400">
-<link rel="stylesheet" href="admin-shell.css?v=202610281915">
+<link rel="stylesheet" href="/style.css?v=202611041800">
+<link rel="stylesheet" href="admin-shell.css?v=202611221900">
 <script src="/vendor/html2canvas.min.js"></script>
 <script src="/vendor/qrcode.min.js"></script>
 <script src="/vendor/jszip.min.js"></script>
@@ -53,7 +53,7 @@
   <div id="msg" class="msg" role="status" hidden></div>
 
   <section id="gate" class="card gate" hidden>
-    <h1>مرحبًا بك في بوابة المعلمين</h1>
+    <h1>مرحبًا بك في بورتال غراس</h1>
     <p id="gateText">افتح البوابة من الرابط الخاص بك الذي أرسلته إليك الإدارة.</p>
   </section>
 
@@ -117,12 +117,14 @@
                 <option value="all">كل المعلمين</option>
                 <option value="yes">حصلوا على حافز الإنترنت</option>
                 <option value="no">لم يحصلوا عليه</option>
+                <option value="paid">قبضوا</option>
+                <option value="unpaid">لم يقبضوا بعد</option>
               </select>
             </div>
             <div class="table-wrap"><table class="tbl" id="pTable">
-              <thead><tr><th>المعلم</th><th>المجالس</th><th>الساعات</th><th>التقييمات</th><th>الأجر قبل الحافز</th><th>حدّ الحافز</th><th>الحافز</th><th>إجمالي الأجر</th><th>ملاحظة</th></tr></thead>
+              <thead><tr><th>المعلم</th><th>قبض</th><th>المجالس</th><th>الساعات</th><th>التقييمات</th><th>الأجر قبل الحافز</th><th>حافز الإنترنت</th><th>إجمالي الأجر</th><th>حافز إضافي</th><th>خصم</th><th>الصافي</th><th>السبب</th><th>ملاحظة</th></tr></thead>
               <tbody></tbody><tfoot></tfoot></table></div>
-            <div class="note">الأرقام من «ملخص الشهر» في جدول كل معلم.</div>
+            <div class="note">الأرقام من «ملخص الشهر» في جدول كل معلم. الصافي = إجمالي الأجر + الحافز الإضافي − الخصم، ويُحفظ كل تعديل فور تغييره في تبويب «صرف الرواتب» بالشيت الرئيسي، ويُجمع الحافز الإضافي في «حوافز المعلمين» والخصم في «خصومات العاملين» بـ«التقرير المالي» فيدخلان في «صافي المال».</div>
           </section>
         </div>
       </div>
@@ -299,9 +301,10 @@
   </div>
 </main>
 
+<script>window.PORTAL_LOGIN = true;</script>
 <script src="/config.js?v=202610210000"></script>
 <script src="/demo.js?v=202611180200"></script>
-<script src="/app.js?v=202611180200"></script>
-<script src="shell.js?v=202610281830"></script>
+<script src="/app.js?v=202611290600"></script>
+<script src="shell.js?v=202611221900"></script>
 </body>
 </html>
