@@ -1212,11 +1212,16 @@
       "<th>الدقائق</th><th>آخر حضور</th></tr></thead><tbody>" + body + "</tbody></table></div>";
   }
   function statsCards(t) {
+    // الغياب دون تنبيه بمدة: مدفوع في جدول المعلم، ومستبعد من المجالس والساعات المعروضة هنا
+    var ex = t.absentExcluded || {}, exS = Number(ex.sessions) || 0, exH = Number(ex.hours) || 0;
+    var exNote = !(exS || exH) ? "" : '<p class="note ex-note">ℹ️ ' + (exS
+      ? "لا تشمل المجالس والساعات أعلاه " + sessionsWord(exS) + " غياب دون تنبيه (" + numf(exH, 2) + " ساعة)، وهي محسوبة في الأجر كما في جدولك."
+      : "لا تشمل الساعات أعلاه " + numf(exH, 2) + " ساعة من غياب دون تنبيه في المجموعات، وهي محسوبة في الأجر كما في جدولك.") + "</p>";
     return '<div class="cards">' + [
       kpi("المجالس", numf(t.sessions)), kpi("ساعات التدريس", numf(t.hours, 2)), kpi("التقييمات", numf(t.evaluations)),
       kpi("غياب دون تنبيه", numf(cnt(t, "absent"))), kpi("التأجيل", numf(cnt(t, "pTeacher") + cnt(t, "pStudent")), "من المعلم: " + cnt(t, "pTeacher") + " — من الطلاب: " + cnt(t, "pStudent")),
-      kpi("إجمالي الأجر", money(t.salary), t.bonus > 0 ? "منه حافز الإنترنت " + money(t.bonus) : (t.bonusLimit ? "يبقى لحافز الإنترنت " + sessionsWord(Math.max(t.bonusLimit - t.sessions, 0)) : ""), "hl")
-    ].join("") + "</div>";
+      kpi("إجمالي الأجر", money(t.salary), t.bonus > 0 ? "منه حافز الإنترنت " + money(t.bonus) : (t.bonusLimit ? "يبقى لحافز الإنترنت " + sessionsWord(Math.max(t.bonusLimit - t.sessions - exS, 0)) : ""), "hl")
+    ].join("") + "</div>" + exNote;
   }
 
   // المدير: إحصاءات طلاب معلم معيّن
