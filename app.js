@@ -15,14 +15,37 @@
   var AD = null, OV = null, asTeacher = "", SAL = null, EXP = null;   // وضع المدير؛ SAL: صرف الرواتب، EXP: مصروفات الشهر المعروض
 
   /* ---------------- الاتصال بالخادم ---------------- */
+  // الطلبات تمر في طابور: ثلاثة معًا على الأكثر، فلا تتزاحم عند فتح الصفحة الرئيسية.
+  // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
+  var API_MAX = 3, apiBusy = 0, apiWait = [];
+  var API_READ = /^(init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin)$/;
+  var API_LONG = /^(evalRegister|paySave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall)$/;
   function api(action, payload) {
     payload = payload || {};
     payload.action = action;
     payload.token = getToken();
     if (asTeacher && !payload.as) payload.as = asTeacher;
     if (window.PORTAL_DEMO) return window.PORTAL_DEMO(payload);
+    if (API_LONG.test(action)) return apiFetch(action, payload);   // العمليات الطويلة لا تنتظر في الطابور ولا تحجزه
+    return new Promise(function (res, rej) { apiWait.push(function () { apiOnce(action, payload, API_READ.test(action) ? 1 : 0).then(res, rej); }); apiNext(); });
+  }
+  function apiNext() {
+    while (apiBusy < API_MAX && apiWait.length) {
+      apiBusy++;
+      var job = apiWait.shift();
+      Promise.resolve().then(job);
+    }
+  }
+  function apiDone() { apiBusy--; apiNext(); }
+  function apiOnce(action, payload, retries) {
+    return apiFetch(action, payload).then(function (r) { apiDone(); return r; }, function (e) {
+      if (retries > 0 && e && e.retry) return apiFetch(action, payload).then(function (r) { apiDone(); return r; }, function (e2) { apiDone(); throw e2; });
+      apiDone(); throw e;
+    });
+  }
+  function apiFetch(action, payload) {
     var ctrl = window.AbortController ? new AbortController() : null;
-    var isLong = /^(evalRegister|paySave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall)$/.test(action);   // التسجيل والإضافة إلى جداول المعلمين قد تستغرق دقيقة
+    var isLong = API_LONG.test(action);   // التسجيل والإضافة إلى جداول المعلمين قد تستغرق دقيقة
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, isLong ? 150000 : 45000);
     return fetch(window.PORTAL_API, {
       method: "POST",
@@ -36,8 +59,8 @@
         return res;
       }, function (e) {
         clearTimeout(timer);
-        if (e && e.name === "AbortError") throw new Error(isLong ? "لم يصل الرد بعد. قد تكون العملية قد تمّت، فتحقق (من قائمة التقييمات أو جدول المعلم) قبل إعادة المحاولة." : "لم يصل رد من الخادم. تحقق من الاتصال وأعد المحاولة.");
-        if (e && /fetch|network|json/i.test(String(e.message || e))) throw new Error("تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة.");
+        if (e && e.name === "AbortError") { var ab = new Error(isLong ? "لم يصل الرد بعد. قد تكون العملية قد تمّت، فتحقق (من قائمة التقييمات أو جدول المعلم) قبل إعادة المحاولة." : "لم يصل رد من الخادم. تحقق من الاتصال وأعد المحاولة."); ab.retry = !isLong; throw ab; }
+        if (e && /fetch|network|json/i.test(String(e.message || e))) { var ne = new Error("تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة."); ne.retry = true; throw ne; }
         throw e;
       });
   }
@@ -150,9 +173,38 @@
   }
 
   /* ---------------- التحميل ---------------- */
+  // فتح البورتال: يعرض المعلم آخر نسخة محفوظة على جهازه فورًا، ثم يحدّثها من الخادم في الخلفية
+  function initCacheKey() { var t = getToken(), h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return "init|" + h; }
+  function bgSpin(on) { var r = $("refresh"); if (r) r.classList.toggle("spin", !!on); }
   function load(month, keepUnitKey) {
     $("loading").hidden = false;
+    var ck = (!month && !keepUnitKey && !asTeacher) ? initCacheKey() : "", shown = false;
+    if (ck) {
+      var c = viewCacheGet(ck);
+      if (c && !c.adminHome && !c.admin) { try { applyInit(c, "", false); shown = true; bgSpin(true); } catch (x) { shown = false; } }
+    }
     api("init", { month: month || "" }).then(function (d) {
+      bgSpin(false);
+      if (ck && !d.adminHome && !d.admin) viewCacheSet(ck, d);
+      if (shown && unit && !d.adminHome) { D = d; accAfterLoad(d); renderUnits(); return; }   // مجلس مفتوح: لا نمسح ما يكتبه المعلم
+      applyInit(d, keepUnitKey, shown);
+    }).catch(function (e) {
+      bgSpin(false);
+      $("loading").hidden = true;
+      var m = String(e.message || e);
+      if (shown && m.indexOf("AUTH:") !== 0) { showMsg("⚠ تعذّر التحديث الآن، والمعروض آخر نسخة محفوظة. اضغط «تحديث» بعد قليل.", false); return; }
+      if (m.indexOf("AUTH:") === 0) {
+        try { localStorage.removeItem(TOKEN_KEY); } catch (x) {}
+        viewCacheClear();
+        if (window.PORTAL_LOGIN) { showLogin(m.slice(5).trim()); return; }
+        $("app").hidden = true; $("gate").hidden = false; $("gateText").textContent = m.slice(5).trim();
+      } else {
+        if (asTeacher && AD) { backHome(); }
+        showMsg("⚠ " + m, false);
+      }
+    });
+  }
+  function applyInit(d, keepUnitKey, again) {
       if (d.adminHome) { showAdminHome(d); accAfterLoad(d); return; }
       accAfterLoad(d);
       D = d;
@@ -170,24 +222,11 @@
       $("date").value = dateKey;
       renderDayChips();
       renderUnits();
-      if ($("tHome")) loadTHome();
+      if ($("tHome") && !again) loadTHome();
       if (keepUnitKey) {
         var u = D.units.filter(function (x) { return x.key === keepUnitKey; })[0];
         if (u) openUnit(u, true); else closeUnit();
       }
-    }).catch(function (e) {
-      $("loading").hidden = true;
-      var m = String(e.message || e);
-      if (m.indexOf("AUTH:") === 0) {
-        try { localStorage.removeItem(TOKEN_KEY); } catch (x) {}
-        viewCacheClear();
-        if (window.PORTAL_LOGIN) { showLogin(m.slice(5).trim()); return; }
-        $("app").hidden = true; $("gate").hidden = false; $("gateText").textContent = m.slice(5).trim();
-      } else {
-        if (asTeacher && AD) { backHome(); }
-        showMsg("⚠ " + m, false);
-      }
-    });
   }
 
   function renderDayChips() {
