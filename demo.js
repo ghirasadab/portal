@@ -101,9 +101,49 @@
     { id: "ق.028", name: "حفصة محمود", age: "5 سنوات و4 أشهر", gender: "أنثى", course: "مجالس التأسيس", cat: "تأسيس", slot: "الخميس، 26 نوفمبر، 6:00 م – 6:30 م (بتوقيت القاهرة)", start: "2026-11-26T16:00:00.000Z", country: "مصر", hobbies: "الرسم", arabic: "تعرف الحروف", bookNote: "خجولة قليلًا", state: "مسودة", sentAt: "", form: { mind: "جيد جدًا", rd: "3" }, teacher: "أ. معلم تجريبي", notified: "2026-11-24 09:00" },
     { id: "ق.033", name: "مالك حسن", age: "11 سنة", gender: "ذكر", course: "مجالس الأدب", cat: "أدب", slot: "الإثنين، 30 نوفمبر، 7:00 م – 7:30 م (بتوقيت القاهرة)", start: new Date(Date.now() + 2 * 864e5).toISOString(), country: "السعودية", hobbies: "", arabic: "", bookNote: "", state: "", sentAt: "", form: null, teacher: "أ. معلمة تجريبية", notified: "" }
   ];
+  // الدفعة 5أ: التقارير الشهرية
+  var MRD = { teacherSend: false, st: "لم يبدأ", note: "", gen: "", sentFam: {}, saved: null,
+    units: [
+      { key: "S:ط.9001", title: "طالب تجريبي أول", type: "single", cat: "أدب", days: "الأحد والأربعاء", verses: 18, diff: { "سهل": 10, "متوسط": 8 },
+        autoSes: "المجلس 1 (02/11): لامية العرب، الأبيات 1–5\nالمجلس 2 (05/11): شرح المفردات وإعراب البيت الثالث\nالمجلس 3 (09/11): الأبيات 6–10", members: [{ code: "ط.9001", name: "طالب تجريبي أول", att: 7, fam: "س.0001" }] },
+      { key: "G:ط.9002+ط.9003", title: "طالبة أولى، طالبة ثانية", type: "group", cat: "مجموعة أدب", days: "الاثنين", verses: 9, diff: { "سهل": 9 },
+        autoSes: "المجلس 1 (03/11): قصيدة «أمي»\nالمجلس 2 (10/11): مسابقة في الحفظ", members: [{ code: "ط.9002", name: "طالبة أولى", att: 4, fam: "س.0001" }, { code: "ط.9003", name: "طالبة ثانية", att: 3, fam: "س.0002" }] }] };
+  function DEMO_MR(p) {
+    var R = function () { return { month: "نوفمبر 2026", from: "2026-11-01", to: "2026-11-28", deadline: "2026-12-01", status: MRD.st, note: MRD.note, gen: MRD.gen,
+      units: MRD.units.map(function (u) { var sv = MRD.saved && MRD.saved.filter(function (x) { return x.key === u.key; })[0];
+        return { key: u.key, title: u.title, type: u.type, cat: u.cat, days: u.days, verses: u.verses, diff: u.diff, autoSes: u.autoSes, ses: sv ? sv.ses : u.autoSes, gl: sv ? sv.gl : "",
+          members: u.members.map(function (m, i) { return { code: m.code, name: m.name, att: m.att, p: sv ? sv.members[i].p : {} }; }) }; }) }; };
+    var months = [{ month: "نوفمبر 2026", from: "2026-11-01", to: "2026-11-28", deadline: "2026-12-01", status: MRD.st, late: false }];
+    var fams = function () { return [["س.0001", "أسرة ولي أمر تجريبي", "201012345678"], ["س.0002", "أسرة تجريبية ثانية", "966500000000"]].map(function (f) {
+      var kids = []; MRD.units.forEach(function (u) { u.members.forEach(function (m) { if (m.fam === f[0]) kids.push({ code: m.code, name: m.name, state: MRD.saved ? (MRD.st === "معتمد" ? "معتمد" : MRD.st) : "لا تقرير" }); }); });
+      var okN = kids.filter(function (k) { return k.state === "معتمد"; }).length, any = MRD.saved ? kids.length : 0;
+      return { fid: f[0], name: f[1], phone: f[2], kids: kids, ok: okN, any: any, ready: any > 0 && okN === any, sentAt: MRD.sentFam[f[0]] || "" }; }); };
+    if (p.action === "mrMine") { var o = { months: months, teacherSend: MRD.teacherSend }; if (p.month) { o.report = R(); if (MRD.teacherSend && MRD.st === "معتمد") o.report.families = fams().map(function (f) { return { fid: f.fid, name: f.name, phone: f.phone, kids: f.kids.map(function (k) { return k.name; }), sentAt: f.sentAt }; }); } return o; }
+    if (p.action === "mrSave") {
+      if (MRD.st === "بانتظار المراجعة" || MRD.st === "معتمد") throw new Error("التقرير بانتظار المراجعة أو معتمد.");
+      if (!p.draft) { var miss = []; p.units.forEach(function (u) { u.members.forEach(function (m) { if (!m.p.lv || !m.p.hf || !m.p.tk || !m.p.lz || !m.p.sum) miss.push(m.name); }); }); if (miss.length) throw new Error("أكمل الخانات المطلوبة قبل الإرسال:\n" + miss.join("\n")); }
+      MRD.saved = p.units; MRD.gen = p.gen; MRD.st = p.draft ? "مسودة" : "بانتظار المراجعة"; if (!p.draft) MRD.note = "";
+      return { saved: true, status: MRD.st, n: 3 };
+    }
+    if (p.action === "mrAdmin") return { today: key(today), months: ["نوفمبر 2026"], month: "نوفمبر 2026", from: "2026-11-01", to: "2026-11-28", deadline: "2026-12-01", teacherSend: MRD.teacherSend,
+      teachers: [{ teacher: "أ. معلم تجريبي", status: MRD.st, n: MRD.saved ? 3 : 0, sent: MRD.st === "لم يبدأ" || MRD.st === "مسودة" ? "" : key(today) + " 18:20", late: false }, { teacher: "أ. معلمة تجريبية", status: "لم يبدأ", n: 0, sent: "", late: false }],
+      families: fams().filter(function (f) { return f.any; }) };
+    if (p.action === "mrGet") { var r = R(); return { month: r.month, teacher: p.teacher, status: MRD.st, gen: MRD.gen, note: MRD.note, units: r.units.map(function (u) { return { key: u.key, title: u.title, ses: u.ses, gl: u.gl, verses: u.verses + " (" + Object.keys(u.diff).map(function (k) { return k + " " + u.diff[k]; }).join("، ") + ")", members: u.members }; }) }; }
+    if (p.action === "mrDecide") { if (!p.ok && !p.note) throw new Error("اكتب للمعلم ما يحتاج تعديله."); MRD.st = p.ok ? "معتمد" : "أُعيد للمعلم"; MRD.note = p.ok ? "" : p.note; return { done: true, status: MRD.st }; }
+    if (p.action === "mrSetting") { MRD.teacherSend = !!p.teacherSend; return { teacherSend: MRD.teacherSend }; }
+    if (p.action === "mrFamSent") { MRD.sentFam[p.fid] = key(today) + " 18:40 · المدير"; return { marked: 2, at: MRD.sentFam[p.fid] }; }
+    if (p.action === "mrFamily") {
+      if (MRD.st !== "معتمد") throw new Error("لا توجد تقارير معتمدة لهذه الأسرة في نوفمبر 2026.");
+      var f = fams().filter(function (x) { return x.fid === p.fid; })[0], rr = R();
+      return { month: rr.month, fid: f.fid, name: f.name, phone: f.phone, units: rr.units.map(function (u, ui) { return { key: u.key, title: u.title, teacher: "أ. معلم تجريبي", ses: u.ses, gl: u.gl, group: u.members.length > 1,
+        members: u.members.filter(function (m, i) { return MRD.units[ui].members[i].fam === p.fid; }) }; }).filter(function (u) { return u.members.length; }) };
+    }
+    throw new Error("غير متاح في التجربة.");
+  }
   window.PORTAL_DEMO = function (p) {
     return new Promise(function (ok) {
       setTimeout(function () {
+        if (/^mr[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_MR(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (ADMIN_DEMO && !p.as) {
           if (p.action === "init") return ok({ ok: true, admin: true, adminHome: true, today: key(today), todayWeekday: tw, months: [DATA.month],
             teachers: [{ name: "أ. معلم تجريبي", allowWrite: true }, { name: "أ. معلمة تجريبية", allowWrite: true, onLeave: true }] });
