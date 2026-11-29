@@ -179,6 +179,7 @@
       var m = String(e.message || e);
       if (m.indexOf("AUTH:") === 0) {
         try { localStorage.removeItem(TOKEN_KEY); } catch (x) {}
+        viewCacheClear();
         if (window.PORTAL_LOGIN) { showLogin(m.slice(5).trim()); return; }
         $("app").hidden = true; $("gate").hidden = false; $("gateText").textContent = m.slice(5).trim();
       } else {
@@ -3058,6 +3059,7 @@
   function setToken(t) { try { localStorage.setItem(TOKEN_KEY, t); } catch (e) { window.__tok = t; } }
   function logout() {
     try { localStorage.removeItem(TOKEN_KEY); } catch (e) { window.__tok = ""; }
+    viewCacheClear();
     location.href = location.pathname;
   }
   (function accStyle() {
@@ -3652,10 +3654,30 @@
       '<button type="button" class="ghost small" id="evbNew">➕ حجز يدوي</button></div><p class="note">تصل من فورم التسجيل في الموقع وحدها، ويُبلَّغ المعلم بالبريد. الحجز اليدوي للحالات التي تأتي من خارج الموقع.</p>' +
       '<div id="evbForm"></div><div id="evbList"><div class="loading">جارٍ التحميل…</div></div></section>');
   })();
+  // نسخة محفوظة في المتصفح: تظهر القائمة فورًا من آخر فتح، ثم تتحدث من الخادم في الخلفية
+  function viewCacheGet(k) { try { var v = localStorage.getItem("ga-vc|" + k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function viewCacheSet(k, v) { try { localStorage.setItem("ga-vc|" + k, JSON.stringify(v)); } catch (e) {} }
+  function viewCacheClear() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf("ga-vc|") === 0) localStorage.removeItem(k); }); } catch (e) {} }
+  function stampNote(id, on) {
+    var el = $(id); if (!el) return;
+    var n = el.parentNode.querySelector('[data-refresh="' + id + '"]');
+    if (on && !n) el.insertAdjacentHTML("beforebegin", '<div class="note" data-refresh="' + id + '" style="margin:0 0 6px">⟳ جارٍ التحديث…</div>');
+    if (!on && n) n.remove();
+  }
   function loadEvBooked() {
     if (!$("evbList")) return;
-    api("evBooked", {}).then(function (r) { EVB = r; renderEvBooked(); })
-      .catch(function (e) { $("evbList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+    var c = viewCacheGet("evBooked");
+    if (c && c.list) { EVB = c; renderEvBooked(); stampNote("evbList", true); }
+    api("evBooked", {}).then(function (r) {
+      stampNote("evbList", false);
+      var same = c && JSON.stringify({ list: r.list, teachers: r.teachers }) === JSON.stringify({ list: c.list, teachers: c.teachers });
+      EVB = r; viewCacheSet("evBooked", { list: r.list, teachers: r.teachers });
+      if (!same) renderEvBooked();
+    }).catch(function (e) {
+      stampNote("evbList", false);
+      if (c && c.list) showMsg("⚠ تعذّر تحديث التقييمات المحجوزة، والمعروض آخر نسخة محفوظة: " + e.message, false);
+      else $("evbList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>";
+    });
   }
   function renderEvBooked() {
     var now = Date.now(), wait = EVB.list.filter(function (x) { return x.report !== "sent" && !x.cancelled; });
@@ -4218,9 +4240,21 @@
   // تقييمات الطلاب الجدد وتوزيعهم
   var EV = null;
   function loadEvals() {
-    $("evList").innerHTML = '<div class="loading">جارٍ التحميل…</div>';
-    api("evals", {}).then(function (r) { EV = r; renderEvals(); })
-      .catch(function (e) { $("evList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+    var c = viewCacheGet("evals");
+    if (c && c.evals) { EV = c; renderEvals(); stampNote("evList", true); }
+    else $("evList").innerHTML = '<div class="loading">جارٍ التحميل…</div>';
+    api("evals", {}).then(function (r) {
+      stampNote("evList", false);
+      var same = c && JSON.stringify({ evals: r.evals, teachers: r.teachers }) === JSON.stringify({ evals: c.evals, teachers: c.teachers });
+      EV = r; viewCacheSet("evals", { evals: r.evals, teachers: r.teachers });
+      var busy = document.activeElement && $("evList").contains(document.activeElement);   // لا نمسح ما يكتبه المدير الآن
+      if (!same && !busy) renderEvals();
+      else if (!same) showMsg("⟳ وصلت بيانات أحدث للتقييمات، وستظهر عند فتح التبويب مرة أخرى.", true);
+    }).catch(function (e) {
+      stampNote("evList", false);
+      if (c && c.evals) showMsg("⚠ تعذّر تحديث التقييمات، والمعروض آخر نسخة محفوظة: " + e.message, false);
+      else $("evList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>";
+    });
   }
   function renderEvals() {
     var f = $("evFilter").value;
