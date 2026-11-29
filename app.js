@@ -102,6 +102,39 @@
     var days = norm(u.days);
     return variants(wd).some(function (v) { return days.indexOf(v) !== -1; });
   }
+  // آخر مجالس الشهر: كل الفروع عدا القرآن والدورات الموقوتة (السيرة والخط والنحو للمبتدئين)
+  var MEND_SKIP = /قران|سيره|(^|\s)(ال)?خط(\s|$)|مبتد|موقوت/;   // تُطبَّق على النص بعد norm
+  function monthEndable(u) { return NX && u && !MEND_SKIP.test(norm(u.cat || "")); }
+  function isMonthEnd(u, key) {
+    if (!monthEndable(u) || !D || !D.dates) return false;
+    var i = dateIdx(key); if (i === -1) return false;
+    var later = D.dates.slice(i + 1), ev = dayEvents(key);
+    if (ev) {
+      var any = D.dates.some(function (d) { return (D.schedule[d.key] || []).some(function (e) { return e.unitKey === u.key; }); });
+      if (any) return !later.some(function (d) { return (D.schedule[d.key] || []).some(function (e) { return e.unitKey === u.key; }); });
+    }
+    if (!u.days) return false;
+    var days = norm(u.days);
+    return !later.some(function (d) { return variants(d.weekday).some(function (v) { return days.indexOf(v) !== -1; }); });
+  }
+  // أول مجلس في الشهر الجديد: من الكالندر، وإلا من «أيام الدرس»
+  function nextFirstDate(u) {
+    if (D.nextFirst && D.nextFirst[u.key]) return D.nextFirst[u.key];
+    if (!u.days || !D.dates.length) return "";
+    var wd = {}; D.dates.forEach(function (d) { var p = d.key.split("-"); wd[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] = d.weekday; });
+    var p0 = D.dates[0].key.split("-"), y = +p0[0], m = +p0[1], days = norm(u.days);
+    if (m === 12) { y++; m = 1; } else m++;
+    for (var dd = 1; dd <= 14; dd++) {
+      var w = wd[new Date(y, m - 1, dd).getDay()];
+      if (w && variants(w).some(function (v) { return days.indexOf(v) !== -1; })) return y + "-" + ("0" + m).slice(-2) + "-" + ("0" + dd).slice(-2);
+    }
+    return "";
+  }
+  function monthEndText(u) {
+    var mn = String(D.month || "").trim().split(/\s+/)[0], nk = nextFirstDate(u), wd = "";
+    if (nk) { var p = nk.split("-"), M = {}; D.dates.forEach(function (d) { var q = d.key.split("-"); M[new Date(+q[0], +q[1] - 1, +q[2]).getDay()] = d.weekday; }); wd = M[new Date(+p[0], +p[1] - 1, +p[2]).getDay()] || ""; }
+    return "وبهذا نختم مجالس شهر " + mn + "، ونلتقي إن شاء الله في أول مجالس الشهر الجديد" + (nk ? " يوم " + (wd ? wd + " " : "") + fmtDate(nk) : "") + ".";
+  }
   function unitRecorded(u, key) {
     var i = dateIdx(key);
     return i !== -1 && u.members.some(function (m) { return m.cells[i] && m.cells[i][1]; });
@@ -214,6 +247,8 @@
     $("rPerfLbl").textContent = NX ? "تفصيل الأداء (اختياري)" : (u.type === "group" ? "أداء الطلاب في المجلس" : "أداء الطالب في المجلس");
     if (NX) $("rLevelLbl").innerHTML = (u.type === "group" ? "أداء الطلاب" : "أداء الطالب") + ' <span class="req">*</span>';
     $("rIndWrap").hidden = u.type !== "group";
+    if (NX && !$("mEndWrap")) $("reportBox").querySelector("h2").insertAdjacentHTML("afterend", '<div class="field" id="mEndWrap" hidden><label class="chks" style="color:inherit"><input type="checkbox" id="mEnd"> آخر مجلس في هذا الشهر، فتُضاف إلى أول التقرير جملة:</label><div class="note" id="mEndTxt"></div></div>');
+    if ($("mEndWrap")) { $("mEndWrap").hidden = !monthEndable(u); $("mEnd").checked = isMonthEnd(u, dateKey); $("mEndTxt").textContent = monthEndable(u) ? "«" + monthEndText(u) + "»" : ""; }
     renderLast();
     renderFinished(u);
 
@@ -491,7 +526,7 @@
         D.lastReports = D.lastReports || {};
         D.lastReports[u.key] = { date: key, studied: data.report.studied, performance: data.report.performance, notes: data.report.notes, homework: data.report.homework, individual: data.report.individual, other: data.report.other, verses: data.report.verses, difficulty: data.report.difficulty, level: data.report.level };
       }
-      lastSaved = { unit: u, date: key, report: data.report, members: data.members, status: status };
+      lastSaved = { unit: u, date: key, report: data.report, members: data.members, status: status, monthEnd: $("mEndWrap") && !$("mEndWrap").hidden && $("mEnd").checked ? monthEndText(u) : "" };
       if (data.report && data.report.images) { repImgs = []; renderImgs(); delete data.report.images; }
       renderUnits();
       $("save").textContent = "تم الحفظ ✓"; $("save").disabled = true;
@@ -525,6 +560,7 @@
     var lines = [];
     lines.push("*تقرير المجلس — " + weekdayOf(s.date) + " " + fmtDate(s.date) + "*");
     lines.push((u.type === "group" ? "*المجموعة:* " : "*الطالب:* ") + u.title);
+    if (s.monthEnd) { lines.push(""); lines.push("🗓️ " + s.monthEnd); }
     var absent = s.members.filter(function (m) { return m.status !== "done" && m.status !== "makeup"; });
     if (u.type === "group" && absent.length) {
       lines.push("*الغياب:* " + absent.map(function (m) { var st = stMeta(m.status); return m.name + " (" + st.label + ")"; }).join("، "));
@@ -1176,11 +1212,17 @@
       "<th>الدقائق</th><th>آخر حضور</th></tr></thead><tbody>" + body + "</tbody></table></div>";
   }
   function statsCards(t) {
+    // الغياب دون تنبيه بمدة: مدفوع في جدول المعلم، ومستبعد من المجالس والساعات المعروضة هنا
+    var ex = t.absentExcluded || {}, exS = Number(ex.sessions) || 0, exH = Number(ex.hours) || 0;
+    var exW = exS === 1 ? "مجلس" : exS === 2 ? "مجلسي" : exS <= 10 ? exS + " مجالس" : exS + " مجلسًا";
+    var exNote = !(exS || exH) ? "" : '<p class="note ex-note">ℹ️ ' + (exS
+      ? "هذا العدد لا يشمل " + exW + " غياب دون تنبيه من الطالب، وهي محسوبة في الأجر كما في جدولك."
+      : "عدد الساعات لا يشمل دقائق غياب دون تنبيه من الطلاب في المجموعات، وهي محسوبة في الأجر كما في جدولك.") + "</p>";
     return '<div class="cards">' + [
       kpi("المجالس", numf(t.sessions)), kpi("ساعات التدريس", numf(t.hours, 2)), kpi("التقييمات", numf(t.evaluations)),
       kpi("غياب دون تنبيه", numf(cnt(t, "absent"))), kpi("التأجيل", numf(cnt(t, "pTeacher") + cnt(t, "pStudent")), "من المعلم: " + cnt(t, "pTeacher") + " — من الطلاب: " + cnt(t, "pStudent")),
-      kpi("إجمالي الأجر", money(t.salary), t.bonus > 0 ? "منه حافز الإنترنت " + money(t.bonus) : (t.bonusLimit ? "يبقى لحافز الإنترنت " + sessionsWord(Math.max(t.bonusLimit - t.sessions, 0)) : ""), "hl")
-    ].join("") + "</div>";
+      kpi("إجمالي الأجر", money(t.salary), t.bonus > 0 ? "منه حافز الإنترنت " + money(t.bonus) : (t.bonusLimit ? "يبقى لحافز الإنترنت " + sessionsWord(Math.max(t.bonusLimit - t.sessions - exS, 0)) : ""), "hl")
+    ].join("") + "</div>" + exNote;
   }
 
   // المدير: إحصاءات طلاب معلم معيّن
@@ -3136,7 +3178,7 @@
     sp.insertAdjacentHTML("beforebegin", '<button type="button" class="tab" data-atab="accounts">الحسابات والصلاحيات</button>');
     $("adminView").insertAdjacentHTML("beforeend",
       '<div id="aAcc" hidden>' +
-      '<section class="card"><h2>الحسابات</h2><p class="note">كل من يدخل البورتال ببريده. المعلم يُضاف باسمه كما في تبويب «المعلمون» حرفًا بحرف. بعد الإضافة اضغط «دعوة» فيصله رابط يختار منه كلمة السر.</p>' +
+      '<section class="card"><h2>الحسابات</h2><p class="note">كل من يدخل البورتال ببريده. المعلم يُضاف باسمه كما في تبويب «المعلمون» حرفًا بحرف. بعد الإضافة اضغط «دعوة» فيصله رابط يختار منه كلمة السر. القائمة تتحدّث وحدها كل نصف دقيقة.</p>' +
       '<div class="actions" style="justify-content:flex-start;flex-wrap:wrap"><button type="button" class="primary" id="accNew">+ حساب جديد</button><button type="button" class="ghost" id="accSync">إضافة المعلمين من «المعلمون»</button><button type="button" class="ghost" id="accInvAll">دعوة كل من لم يختر كلمة سر</button></div>' +
       '<div class="msg" id="accMsg" hidden></div><div id="accForm" hidden></div><div id="accList"><div class="loading">جارٍ التحميل…</div></div></section>' +
       '<section class="card"><h2>صلاحيات المناصب</h2><p class="note">المدير يملك كل شيء دائمًا، والحسابات والصلاحيات وسجل التعديلات له وحده. المعلم يرى طلابه ومجالسه وحسابه فقط. يسري التعديل على الجميع خلال دقيقة.</p><div id="permBox"><div class="loading">جارٍ التحميل…</div></div><div class="msg" id="permMsg" hidden></div></section>' +
@@ -3638,6 +3680,26 @@
       if (t === "arch") $("aQ").focus();
     });
   });
+  // تحديث تلقائي للقوائم التي تتغير من خارج الصفحة (تفعيل الحسابات، طلبات المعلمين، التقييمات المحجوزة)
+  (function liveLists() {
+    if (!NX) return;
+    var busy = false;
+    var tick = function () {
+      if (busy || document.hidden) return;
+      var on = document.querySelector("[data-atab].on"), t = on && on.getAttribute("data-atab"), job = null;
+      if (t === "accounts" && $("aAcc") && !$("aAcc").hidden) job = api("accList", {}).then(function (r) { ACC = r; renderAcc(); });
+      else if (t === "requests" && $("aReq") && !$("aReq").hidden) {
+        var typing = [].some.call($("aReq").querySelectorAll("textarea"), function (x) { return x.value.trim() || x === document.activeElement; });
+        if (!typing) job = Promise.resolve(loadReqAdmin());
+      } else if (t === "evals" && $("evbList") && !$("aEvals").hidden) job = api("evBooked", {}).then(function (r) { EVB = r; renderEvBooked(); });
+      if (!job) return;
+      busy = true; var safe = setTimeout(function () { busy = false; }, 60000);
+      job.catch(function () {}).then(function () { clearTimeout(safe); busy = false; });
+    };
+    setInterval(tick, 30000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) tick(); });
+  })();
+
   // تقييمات الطلاب الجدد وتوزيعهم
   var EV = null;
   function loadEvals() {
