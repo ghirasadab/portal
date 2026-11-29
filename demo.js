@@ -163,7 +163,8 @@
             { from: "15:00", to: "15:45", mins: 45, title: DATA.units[0].title, kind: "session", unitKey: DATA.units[0].key },
             { from: "18:30", to: "19:00", mins: 30, title: "تقييم يوسف علي", kind: "eval", name: "يوسف علي" },
             { from: "19:00", to: "20:00", mins: 60, title: "مجلس مريم", kind: "session" }];
-          return ok(JSON.parse(JSON.stringify(Object.assign({ ok: true, admin: ADMIN_DEMO, schedule: sch }, DATA, ADMIN_DEMO ? { teacher: p.as } : {}))));
+          var nf = {}, nm = new Date(today.getFullYear(), today.getMonth() + 1, 6); nf[DATA.units[1].key] = key(nm);
+          return ok(JSON.parse(JSON.stringify(Object.assign({ ok: true, admin: ADMIN_DEMO, schedule: sch, nextFirst: nf }, DATA, ADMIN_DEMO ? { teacher: p.as } : {}))));
         }
         if (p.action === "stats") return ok({ ok: true, stats: { ok: true, name: p.as || "أ. معلم تجريبي", month: DATA.month, sessions: 46, hours: 34, evaluations: 2, salary: 2380, bonus: 0, bonusLimit: 60,
           counts: { done: 40, makeup: 4, absent: 2, pTeacher: 1, pStudent: 3 },
