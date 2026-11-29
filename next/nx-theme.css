@@ -119,3 +119,16 @@ body.is-admin .admin-tabs .tab { font-weight: 600; font-size: 15px; }
    حتى يقع جسم الكلمة «غراس الأدب» على خط منتصف كلام الهيدر نفسه. */
 .brand-logo img { height: 38px; width: auto; transform: translateY(-22%); }
 @media (max-width: 520px) { .brand-logo img { height: 32px; transform: translateY(-16%); } }
+
+/* تصغير القائمة الجانبية إلى أيقونات على الكمبيوتر (زر ☰، ويُحفظ الاختيار على الجهاز) */
+@media (min-width: 861px) {
+  body.is-admin #navBtn, body.is-teacher #navBtn { display: inline-grid; place-items: center; }
+  body.nav-mini.is-admin #adminView { grid-template-columns: 64px minmax(0, 1fr); }
+  body.nav-mini.is-teacher main.wrap { grid-template-columns: 64px minmax(0, 1fr); }
+  body.nav-mini.is-admin #adminView > .admin-tabs, body.nav-mini.is-teacher #tNav { padding: 8px 6px; overflow: visible; }
+  body.nav-mini .admin-tabs .nav-grp, body.nav-mini.is-admin .admin-tabs .date-sel, body.nav-mini.is-admin .admin-tabs .ghost { display: none; }
+  body.nav-mini.is-admin .admin-tabs .tab, body.nav-mini.is-teacher #tNav button { position: relative; font-size: 0; justify-content: center; padding: 10px 0; gap: 0; }
+  body.nav-mini.is-admin .admin-tabs .tab::before { width: 20px; height: 20px; }
+  body.nav-mini.is-teacher #tNav button::before { width: 19px; height: 19px; }
+  body.nav-mini .admin-tabs .tab .badge, body.nav-mini #tNav .badge { position: absolute; top: 3px; left: 5px; margin: 0; font-size: 10px; line-height: 15px; min-width: 15px; padding: 0 4px; text-align: center; }
+}
