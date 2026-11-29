@@ -126,7 +126,7 @@
       $("adminView").hidden = true;
       $("asBar").hidden = !d.admin;
       if (d.admin) fillAsSel();
-      $("loading").hidden = true; $("gate").hidden = true; $("app").hidden = false; $("myStats").hidden = true; $("myStatsBtn").hidden = false;
+      $("loading").hidden = true; $("gate").hidden = true; $("app").hidden = false; $("myStats").hidden = true; $("myStatsBtn").hidden = !!($("tNav") && !$("tNav").hidden);
       $("who").textContent = d.teacher;
       $("leaveNote").hidden = !d.onLeave;
       var ms = $("month");
@@ -3103,11 +3103,12 @@
     if (isSession() && tools && !$("logoutBtn")) tools.insertAdjacentHTML("beforeend", '<button type="button" class="icon-btn" id="logoutBtn" title="خروج" aria-label="خروج">⎋</button>');
     if ($("logoutBtn")) $("logoutBtn").onclick = logout;
     if (d.user && isSession() && d.adminHome) $("who").textContent = d.user === ROLE_AR[ROLE] ? d.user : d.user + " · " + ROLE_AR[ROLE];
-    if (d.adminHome) applyRoleTabs();
+    if (d.adminHome) { applyRoleTabs(); if ($("reqBadge") && canTab("requests")) loadReqAdmin(); }
+    teacherNav(d);
   }
   // تبويب ← مجموعة الصلاحيات
   var TAB_GROUP = { today: "overview", stats: "overview", pay: "salaries", money: "money", invoices: "money", payments: "money", evals: "evals", arch: "archive",
-    holidays: "holidays", students: "students", status: "students", waitlist: "waitlist", accounts: "_admin" };
+    holidays: "holidays", students: "students", status: "students", waitlist: "waitlist", requests: "requests", accounts: "_admin" };
   function canTab(t) {
     var g = TAB_GROUP[t];
     if (ROLE === "admin" || !ROLE) return true;
@@ -3250,11 +3251,185 @@
   }
 
 
+  /* ================= الدفعة الثالثة: طلابي وحسابي وطلباتي للمعلم، وطلبات المعلمين للإدارة (البورتال الجديد) ================= */
+  var REQ_TYPES = ["إجازة", "تعديل موعد مجلس", "اعتذار عن طالب", "طلب آخر"];
+  function stPill(s) { return '<span class="badge' + (s === "موافق عليه" ? " ok" : s === "مرفوض" ? " warn" : "") + '">' + esc(s) + "</span>"; }
+  function reqCard(x, admin) {
+    var rows = [["يخص", x.about], ["المدى", x.scope], ["التاريخ", x.date], ["الموعد الجديد المقترح", x.newTime], ["التفاصيل", x.details]];
+    return '<div class="req-item"><div class="req-h"><b>' + esc(x.type) + "</b>" + (admin ? " — " + esc(x.teacher) : "") + " " + stPill(x.state) +
+      '<span class="note"> رقم ' + esc(x.id) + " · <bdi>" + esc(x.time) + "</bdi></span></div>" +
+      rows.filter(function (r) { return String(r[1] || "").trim(); }).map(function (r) { return '<div class="ln"><b>' + r[0] + ":</b> " + esc(r[1]).replace(/\n/g, "<br>") + "</div>"; }).join("") +
+      (x.reply || x.replyTime ? '<div class="ln req-reply"><b>رد الإدارة' + (x.replyBy && admin ? " (" + esc(x.replyBy) + ")" : "") + ":</b> " + (esc(x.reply).replace(/\n/g, "<br>") || "—") + ' <span class="note"><bdi>' + esc(x.replyTime) + "</bdi></span></div>" : "") +
+      (admin && x.state === "بانتظار الرد" ? '<div class="req-act" data-id="' + esc(x.id) + '"><textarea rows="2" placeholder="رد للمعلم (مطلوب عند الرفض)"></textarea><div class="actions" style="justify-content:flex-start"><button type="button" class="primary" data-dec="ok">موافقة</button><button type="button" class="ghost" data-dec="no">رفض</button></div></div>' : "") +
+      "</div>";
+  }
+  (function buildTeacherPages() {
+    if (!NX) return;
+    document.head.insertAdjacentHTML("beforeend", "<style>.t-nav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.t-nav button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 16px;font:inherit;font-weight:700;color:var(--ink);cursor:pointer}.t-nav button.on{background:var(--green,#356854);color:#fff;border-color:transparent}" +
+      ".req-item{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:var(--card)}.req-h{margin-bottom:4px}.req-reply{background:var(--beige,#F5F0E1);border-radius:8px;padding:6px 8px;margin-top:6px}.req-act textarea{width:100%;box-sizing:border-box;font:inherit;margin-top:8px}" +
+      ".stu-row{border-bottom:1px solid var(--line);padding:10px 0}.stu-row .hist-box{margin-top:8px}.t-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}.kv dt{color:var(--muted)}.kv dd{margin:0;font-weight:600}.t-pw .field input,.t-req select,.t-req input,.t-req textarea{width:100%;box-sizing:border-box}</style>");
+    $("app").insertAdjacentHTML("beforebegin",
+      '<nav id="tNav" class="t-nav" hidden><button type="button" data-tv="app" class="on">مجالسي</button><button type="button" data-tv="tStu">طلابي</button><button type="button" data-tv="tAcc">حسابي</button><button type="button" data-tv="tReq">طلباتي</button></nav>' +
+      '<section id="tStu" hidden></section><section id="tAcc" hidden></section><section id="tReq" hidden></section>');
+    $("tNav").addEventListener("click", function (e) { var b = e.target.closest("[data-tv]"); if (b) tShow(b.getAttribute("data-tv")); });
+  })();
+  function teacherNav(d) {
+    if (!NX || !$("tNav")) return;
+    var on = isSession() && ROLE === "teacher" && !d.adminHome;
+    $("tNav").hidden = !on;
+    if (!on) return;
+    $("myStatsBtn").hidden = true;
+    var cur = document.querySelector("#tNav .on"), v = cur ? cur.getAttribute("data-tv") : "app";
+    if (v !== "app") tShow(v);   // التحديث وهو في صفحة أخرى يعيد تحميلها
+  }
+  function tShow(v) {
+    ["app", "myStats", "tStu", "tAcc", "tReq"].forEach(function (id) { $(id).hidden = id !== v; });
+    document.querySelectorAll("#tNav [data-tv]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-tv") === v); });
+    if (v === "tStu") loadTStu();
+    if (v === "tAcc") loadTAcc();
+    if (v === "tReq") loadTReq();
+  }
+  function curMonth() { return (D && D.month) || $("month").value || ""; }
+
+  // طلابي
+  var TSTU = [];
+  function loadTStu() {
+    var box = $("tStu");
+    box.innerHTML = '<section class="card"><h2>طلابي — ' + esc(curMonth()) + '</h2><div class="loading">جارٍ التحميل…</div></section>';
+    api("stats", { month: curMonth() }).then(function (r) {
+      var t = r.stats; TSTU = (t && t.list) || [];
+      if (!t.ok) { box.innerHTML = '<section class="card"><div class="note">⚠ ' + esc(t.error || "") + "</div></section>"; return; }
+      var lbl = { done: "حضر", makeup: "تعويض", absent: "غياب", pTeacher: "تأجيل منك", pStudent: "تأجيل منه" };
+      box.innerHTML = '<section class="card"><h2>طلابي — ' + esc(t.month) + '</h2><p class="note">طلابك هذا الشهر، وما سُجّل لكل منهم. اضغط «التقارير السابقة» لترى تقاريره عندك.</p>' +
+        (TSTU.length ? TSTU.map(function (s, i) {
+          var c = ["done", "makeup", "absent", "pTeacher", "pStudent"].filter(function (k) { return s[k]; }).map(function (k) { return lbl[k] + " " + s[k]; }).join(" · ");
+          return '<div class="stu-row"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b>' + esc(s.name) + '</b> <span class="note">' + esc(s.code || "") + "</span>" +
+            '<div class="note">' + (c || "لم يُسجَّل له مجلس بعد") + (s.minutes ? " · " + numf(s.minutes) + " دقيقة" : "") + (s.last ? " · آخر حضور " + esc(fmtDate(s.last)) : "") + "</div></div>" +
+            '<button type="button" class="link-btn" data-stu="' + i + '">التقارير السابقة</button></div><div class="hist-box" hidden></div></div>';
+        }).join("") : '<div class="note">لا طلاب في جدولك هذا الشهر.</div>') + "</section>";
+    }).catch(function (e) { box.innerHTML = '<section class="card"><div class="note">⚠ ' + esc(e.message) + "</div></section>"; });
+  }
+  $("tStu") && $("tStu").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-stu]"); if (!b) return;
+    var s = TSTU[+b.getAttribute("data-stu")], hb = b.closest(".stu-row").querySelector(".hist-box");
+    if (!hb.hidden) { hb.hidden = true; return; }
+    hb.hidden = false; hb.innerHTML = '<div class="loading">جارٍ التحميل…</div>';
+    api("stuReports", { code: s.code || "", name: s.code ? "" : s.name }).then(function (r) {
+      hb.innerHTML = r.reports.length ? r.reports.map(function (x) {
+        return '<div class="hist-item"><b>' + esc(fmtDate(x.date)) + "</b> — " + esc(x.status) + (x.unit && x.unit !== s.name ? ' <span class="note">(' + esc(x.unit) + ")</span>" : "") + reportHtml(x) + "</div>";
+      }).join("") : '<div class="note">لا تقارير محفوظة لهذا الطالب عندك بعد.</div>';
+    }).catch(function (e) { hb.innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+  });
+
+  // حسابي
+  function loadTAcc() {
+    var box = $("tAcc");
+    box.innerHTML = '<section class="card"><h2>حسابي — ' + esc(curMonth()) + '</h2><div class="loading">جارٍ التحميل…</div></section>';
+    Promise.all([api("stats", { month: curMonth() }), api("me", { month: curMonth() })]).then(function (rs) {
+      var t = rs[0].stats, me = rs[1].me, sal = rs[1].sal;
+      var adj = sal && (sal.extra || sal.deduct || sal.note || sal.paid) ?
+        '<dl class="kv">' + (sal.extra ? "<dt>حافز إضافي</dt><dd>+" + money(sal.extra) + "</dd>" : "") + (sal.deduct ? "<dt>خصم</dt><dd>−" + money(sal.deduct) + "</dd>" : "") +
+        (sal.note ? "<dt>السبب</dt><dd>" + esc(sal.note) + "</dd>" : "") + (t.ok ? "<dt>الصافي</dt><dd><b>" + money(Math.round((t.salary + (sal.extra || 0) - (sal.deduct || 0)) * 100) / 100) + "</b></dd>" : "") +
+        "<dt>القبض</dt><dd>" + (sal.paid ? "قُبض" + (sal.paidDate ? " في " + esc(sal.paidDate) : "") : "لم يُصرف بعد") + "</dd></dl>" : '<div class="note">لا حوافز إضافية ولا خصومات مسجّلة لهذا الشهر.</div>';
+      box.innerHTML = '<section class="card"><h2>حسابي — ' + esc(t.month || curMonth()) + "</h2>" + (t.ok ? statsCards(t) : '<div class="note">⚠ ' + esc(t.error || "") + "</div>") +
+        '<h3 style="margin:10px 0 6px">الحوافز والخصومات</h3>' + adj + "</section>" +
+        '<div class="t-grid"><section class="card"><h2>بياناتي</h2><dl class="kv"><dt>الاسم</dt><dd>' + esc(me.name) + "</dd><dt>البريد</dt><dd>" + esc(me.email) + "</dd>" +
+        (me.tags && me.tags.length ? "<dt>التخصصات</dt><dd>" + esc(me.tags.join("، ")) + "</dd>" : "") + '</dl><p class="note">لتعديل الاسم أو البريد تواصل مع الإدارة.</p></section>' +
+        '<section class="card t-pw"><h2>تغيير كلمة السر</h2><div class="field"><label for="pwOld">كلمة السر الحالية</label><input id="pwOld" type="password" autocomplete="current-password"></div>' +
+        '<div class="field"><label for="pwN1">كلمة السر الجديدة (8 أحرف على الأقل)</label><input id="pwN1" type="password" autocomplete="new-password"></div>' +
+        '<div class="field"><label for="pwN2">أعد كتابة كلمة السر الجديدة</label><input id="pwN2" type="password" autocomplete="new-password"></div>' +
+        '<div class="msg" id="pwMsg" hidden></div><div class="actions"><button type="button" class="primary" id="pwGo">تغيير كلمة السر</button></div></section></div>';
+      $("pwGo").onclick = function () {
+        var m = $("pwMsg"), b = this, say = function (t, bad) { m.hidden = false; m.className = "msg " + (bad ? "err" : "ok"); m.textContent = t; };
+        if ($("pwN1").value.length < 8) return say("⚠ كلمة السر الجديدة 8 أحرف على الأقل.", true);
+        if ($("pwN1").value !== $("pwN2").value) return say("⚠ كلمتا السر الجديدتان غير متطابقتين.", true);
+        b.disabled = true;
+        api("pwChange", { old: $("pwOld").value, password: $("pwN1").value }).then(function () {
+          say("✓ تغيّرت كلمة السر. استعملها في المرة القادمة."); ["pwOld", "pwN1", "pwN2"].forEach(function (id) { $(id).value = ""; });
+        }).catch(function (e) { say("⚠ " + e.message, true); }).then(function () { b.disabled = false; });
+      };
+    }).catch(function (e) { box.innerHTML = '<section class="card"><div class="note">⚠ ' + esc(e.message) + "</div></section>"; });
+  }
+
+  // طلباتي
+  function loadTReq() {
+    var box = $("tReq");
+    var units = (D && D.units) || [], names = [];
+    units.forEach(function (u) { u.members.forEach(function (m) { if (names.indexOf(m.name) === -1) names.push(m.name); }); });
+    var opt = function (a) { return a.map(function (x) { return "<option>" + esc(x) + "</option>"; }).join(""); };
+    box.innerHTML = '<div class="t-grid"><section class="card t-req"><h2>طلب جديد</h2>' +
+      '<div class="field"><label for="rqType">نوع الطلب</label><select id="rqType">' + opt(REQ_TYPES) + "</select></div>" +
+      '<div id="rqLeave"><div class="row2"><div class="field"><label for="rqFrom">من يوم</label><input id="rqFrom" type="date"></div><div class="field"><label for="rqTo">إلى يوم (اختياري)</label><input id="rqTo" type="date"></div></div></div>' +
+      '<div id="rqMove" hidden><div class="field"><label for="rqUnit">المجلس</label><select id="rqUnit"><option value="">اختر المجلس</option>' + opt(units.map(function (u) { return u.title; })) + "</select></div>" +
+      '<div class="field"><label>التعديل</label><div class="seg" id="rqScope"><button type="button" data-v="مرة واحدة" class="on">مرة واحدة</button><button type="button" data-v="تعديل دائم">تعديل دائم</button></div></div>' +
+      '<div class="field" id="rqDateW"><label for="rqDate">تاريخ المجلس الذي سيتغيّر</label><input id="rqDate" type="date"></div>' +
+      '<div class="field"><label for="rqNew">الموعد الجديد المقترح</label><input id="rqNew" type="text" placeholder="مثال: الخميس 3 ديسمبر الساعة 6م"></div></div>' +
+      '<div id="rqStu" hidden><div class="field"><label for="rqStuSel">الطالب</label><select id="rqStuSel"><option value="">اختر الطالب</option>' + opt(names) + "</select></div></div>" +
+      '<div class="field"><label for="rqDet" id="rqDetL">التفاصيل (اختياري)</label><textarea id="rqDet" rows="3"></textarea></div>' +
+      '<div class="msg" id="rqMsg" hidden></div><div class="actions"><button type="button" class="primary" id="rqGo">إرسال إلى الإدارة</button></div>' +
+      '<p class="note">يصل الطلب إلى الإدارة على البريد وفي البورتال، ويصلك الرد على بريدك وهنا.</p></section>' +
+      '<section class="card"><h2>طلباتي السابقة</h2><div id="rqList"><div class="loading">جارٍ التحميل…</div></div></section></div>';
+    function sync() {
+      var ty = $("rqType").value, once = segVal2("rqScope") === "مرة واحدة";
+      $("rqLeave").hidden = ty !== "إجازة"; $("rqMove").hidden = ty !== "تعديل موعد مجلس"; $("rqStu").hidden = ty !== "اعتذار عن طالب";
+      $("rqDateW").hidden = !once;
+      $("rqDetL").textContent = ty === "اعتذار عن طالب" ? "سبب الاعتذار" : ty === "طلب آخر" ? "تفاصيل الطلب" : "التفاصيل (اختياري)";
+    }
+    $("rqType").onchange = sync;
+    $("rqScope").onclick = function (e) { var b = e.target.closest("button"); if (b) { segSet("rqScope", b.getAttribute("data-v")); sync(); } };
+    sync();
+    $("rqGo").onclick = function () {
+      var ty = $("rqType").value, b = this, m = $("rqMsg"), say = function (t, bad) { m.hidden = false; m.className = "msg " + (bad ? "err" : "ok"); m.textContent = t; };
+      var p = { type: ty, details: $("rqDet").value };
+      if (ty === "إجازة") { p.from = $("rqFrom").value; p.to = $("rqTo").value; }
+      if (ty === "تعديل موعد مجلس") { p.about = $("rqUnit").value; p.scope = segVal2("rqScope"); p.date = $("rqDate").value; p.newTime = $("rqNew").value; }
+      if (ty === "اعتذار عن طالب") p.about = $("rqStuSel").value;
+      b.disabled = true;
+      api("reqSave", p).then(function () {
+        say("✓ وصل طلبك إلى الإدارة، وأُرسلت نسخة منه إلى بريدك.");
+        ["rqDet", "rqFrom", "rqTo", "rqDate", "rqNew"].forEach(function (id) { $(id).value = ""; });
+        loadReqMine();
+      }).catch(function (e) { say("⚠ " + e.message, true); }).then(function () { b.disabled = false; });
+    };
+    loadReqMine();
+  }
+  function loadReqMine() {
+    api("reqMine", {}).then(function (r) {
+      $("rqList").innerHTML = r.list.length ? r.list.map(function (x) { return reqCard(x, false); }).join("") : '<div class="note">لم ترسل طلبات بعد.</div>';
+    }).catch(function (e) { $("rqList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+  }
+
+  // الإدارة: طلبات المعلمين
+  (function buildReqTab() {
+    var tabs = document.querySelector(".admin-tabs"), ev = tabs && tabs.querySelector('[data-atab="evals"]');
+    if (!ev || !NX) return;
+    ev.insertAdjacentHTML("afterend", '<button type="button" class="tab" data-atab="requests">طلبات المعلمين <span class="badge warn" id="reqBadge" hidden></span></button>');
+    $("adminView").insertAdjacentHTML("beforeend", '<div id="aReq" hidden><section class="card"><h2>طلبات بانتظار الرد</h2><p class="note">الموافقة أو الرفض تصل إلى المعلم على بريده وفي «طلباتي». عند الرفض اكتب السبب.</p><div class="msg" id="reqMsg" hidden></div><div id="reqPend"><div class="loading">جارٍ التحميل…</div></div></section>' +
+      '<section class="card"><h2>طلبات رُدّ عليها</h2><div id="reqDone"></div></section></div>');
+    $("aReq").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-dec]"); if (!b) return;
+      var box = b.closest(".req-act"), dec = b.getAttribute("data-dec"), reply = box.querySelector("textarea").value.trim(), m = $("reqMsg");
+      if (dec === "no" && !reply) { m.hidden = false; m.className = "msg err"; m.textContent = "⚠ اكتب سبب الرفض في خانة الرد."; return; }
+      box.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
+      api("reqDecide", { id: box.getAttribute("data-id"), decision: dec, reply: reply }).then(function () {
+        m.hidden = false; m.className = "msg ok"; m.textContent = "✓ " + (dec === "ok" ? "تمت الموافقة" : "رُفض الطلب") + " وأُرسل الرد إلى المعلم."; loadReqAdmin();
+      }).catch(function (e) { m.hidden = false; m.className = "msg err"; m.textContent = "⚠ " + e.message; box.querySelectorAll("button").forEach(function (x) { x.disabled = false; }); });
+    });
+  })();
+  function loadReqAdmin() {
+    if (!$("aReq")) return;
+    api("reqList", {}).then(function (r) {
+      $("reqPend").innerHTML = r.pending.length ? r.pending.map(function (x) { return reqCard(x, true); }).join("") : '<div class="note">لا طلبات بانتظار الرد.</div>';
+      $("reqDone").innerHTML = r.done.length ? r.done.map(function (x) { return reqCard(x, true); }).join("") : '<div class="note">لا شيء بعد.</div>';
+      $("reqBadge").hidden = !r.pending.length; $("reqBadge").textContent = r.pending.length;
+    }).catch(function (e) { $("reqPend").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+  }
+
   document.querySelectorAll("[data-atab]").forEach(function (b) {
     b.addEventListener("click", function () {
       var t = b.getAttribute("data-atab");
       document.querySelectorAll("[data-atab]").forEach(function (x) { x.classList.toggle("on", x === b); });
-      var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts";
+      var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts" || t === "requests";
       $("aSum").hidden = own; $("aArch").hidden = t !== "arch"; $("aEvals").hidden = t !== "evals"; $("aInvoices").hidden = t !== "invoices"; $("aHol").hidden = t !== "holidays";
       if ($("aPay")) $("aPay").hidden = t !== "payments";
       if (t === "holidays") loadHolidays();
@@ -3267,6 +3442,8 @@
       if (t === "waitlist") loadWait();
       if ($("aAcc")) $("aAcc").hidden = t !== "accounts";
       if (t === "accounts") loadAccTab();
+      if ($("aReq")) $("aReq").hidden = t !== "requests";
+      if (t === "requests") loadReqAdmin();
       $("aMonth").hidden = own; $("aFresh").hidden = own;
       if (t === "evals") loadEvals();
       if (t === "invoices") { loadInvoices(); loadReady(); }

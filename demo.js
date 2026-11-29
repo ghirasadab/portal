@@ -94,6 +94,7 @@
     }
     throw new Error("عملية غير معروفة");
   };
+  var DEMO_REQ = null;
   window.PORTAL_DEMO = function (p) {
     return new Promise(function (ok) {
       setTimeout(function () {
@@ -163,6 +164,18 @@
         if (p.action === "evaluation") { DATA.evals = DATA.evals || {}; DATA.evals[p.date] = Number(p.count) || ""; return ok({ ok: true, saved: true, date: p.date, count: Number(p.count) || 0 }); }
         if (p.action === "addEval") { DATA.evals[p.date] = (Number(DATA.evals[p.date]) || 0) + 1; EVALS.unshift({ id: "ت." + Date.now(), date: p.date, teacher: "أ. معلم تجريبي", name: p.name, gender: p.gender, age: p.age, category: p.category, report: p.report, status: "جديد" }); return ok({ ok: true, saved: true, count: DATA.evals[p.date] }); }
         if (p.action === "history") return ok({ ok: true, reports: reports[p.unitKey] || [] });
+        // الدفعة الثالثة: حسابي وطلابي وطلباتي
+        if (p.action === "me") return ok({ ok: true, me: { name: "أ. معلم تجريبي", email: "teacher@example.com", role: "معلم", tags: ["أدب", "تأسيس"] }, sal: { paid: false, extra: 100, deduct: 50, note: "تأخر في تسجيل مجلسين" } });
+        if (p.action === "pwChange") return ok(p.old === "demo1234" ? { ok: true, done: true } : Promise.reject(new Error("كلمة السر الحالية غير صحيحة.")));
+        if (p.action === "stuReports") { var all = [].concat.apply([], Object.keys(reports).map(function (k) { return reports[k]; })); return ok({ ok: true, reports: all.slice(0, 5) }); }
+        if (p.action === "reqMine" || p.action === "reqList") { DEMO_REQ = DEMO_REQ || []; return ok(p.action === "reqMine" ? { ok: true, list: DEMO_REQ.slice().reverse() } : { ok: true, pending: DEMO_REQ.filter(function (x) { return x.state === "بانتظار الرد"; }), done: DEMO_REQ.filter(function (x) { return x.state !== "بانتظار الرد"; }) }); }
+        if (p.action === "reqSave") {
+          DEMO_REQ = DEMO_REQ || [];
+          if (!p.type || (p.type === "إجازة" && !p.from) || (p.type === "اعتذار عن طالب" && !String(p.details || "").trim())) return ok(Promise.reject(new Error("أكمل بيانات الطلب.")));
+          var rq = { id: String(DEMO_REQ.length + 1), time: key(today) + " 06:00", teacher: "أ. معلم تجريبي", type: p.type, about: p.about || "", scope: p.scope || "", date: p.type === "إجازة" ? p.from + (p.to && p.to !== p.from ? " إلى " + p.to : "") : (p.scope === "مرة واحدة" ? p.date : ""), newTime: p.newTime || "", details: p.details || "", state: "بانتظار الرد", reply: "", replyTime: "", replyBy: "" };
+          DEMO_REQ.push(rq); return ok({ ok: true, saved: true, req: rq });
+        }
+        if (p.action === "reqDecide") { var rr = (DEMO_REQ || []).filter(function (x) { return x.id === p.id; })[0]; rr.state = p.decision === "ok" ? "موافق عليه" : "مرفوض"; rr.reply = p.reply || ""; rr.replyTime = key(today) + " 06:05"; rr.replyBy = "المدير"; return ok({ ok: true, saved: true, req: rr }); }
         if (p.action === "save") {
           var colors = {}; DATA.statuses.forEach(function (s) { colors[s.key] = s; });
           var out = {};
