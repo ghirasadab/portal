@@ -279,16 +279,25 @@
 
         <div id="reportBox" class="report" hidden>
           <h2>تقرير المجلس</h2>
-          <div class="field"><label for="rStudied">ما درسناه</label><textarea id="rStudied" rows="3"></textarea></div>
-          <div class="field"><label for="rPerf" id="rPerfLbl">أداء الطالب في المجلس</label><textarea id="rPerf" rows="2"></textarea></div>
+          <div class="row2 rep-top nx-only">
+            <div class="field"><label for="rVerses">عدد الأبيات <span class="req">*</span></label><input id="rVerses" type="text" inputmode="numeric" placeholder="صفر إن لم يُدرس شعر"></div>
+            <div class="field"><label>صعوبة الأبيات <small class="admin-only">(للإدارة فقط)</small></label><div class="seg" id="rDiff"><button type="button" data-v="سهل">سهل</button><button type="button" data-v="متوسط" class="on">متوسط</button><button type="button" data-v="عالٍ">عالٍ</button></div></div>
+          </div>
+          <div class="field"><label for="rStudied" id="rStudiedLbl">ما دُرس في المجلس (الأدب) <span class="req">*</span></label><textarea id="rStudied" rows="3"></textarea></div>
+          <div class="field nx-only"><label for="rOther">ما دُرس في المجلس (غير الأدب)</label><textarea id="rOther" rows="2" placeholder="اختياري: نحو، إملاء، قصة…"></textarea></div>
+          <div class="field nx-only"><label id="rLevelLbl">أداء الطالب <span class="req">*</span></label><div class="seg" id="rLevel"><button type="button" data-v="جيد">جيد</button><button type="button" data-v="متوسط">متوسط</button><button type="button" data-v="ضعيف">ضعيف</button></div></div>
+          <div class="field"><label for="rPerf" id="rPerfLbl">تفصيل الأداء (اختياري)</label><textarea id="rPerf" rows="2"></textarea></div>
           <div class="field"><label for="rNotes">ملاحظات أو تنبيهات</label><textarea id="rNotes" rows="2"></textarea></div>
           <div class="field"><label for="rHome">التكليف (الواجب)</label><textarea id="rHome" rows="3"></textarea></div>
           <div class="field" id="rIndWrap" hidden><label for="rInd">ملاحظات عن طالب بعينه (اختياري)</label><textarea id="rInd" rows="2" placeholder="مثال: سلمى: تحتاج إلى مراجعة درس الأمس."></textarea></div>
-          <div class="note">يُحفظ التقرير في أرشيف الطالب، ثم تُرسله إلى مجموعة الأسرة على واتساب، وترفق صور الواجب والتسجيل الصوتي من واتساب نفسه.</div>
+          <div class="note old-only">يُحفظ التقرير في أرشيف الطالب، ثم تُرسله إلى مجموعة الأسرة على واتساب، وترفق صور الواجب والتسجيل الصوتي من واتساب نفسه.</div>
+          <div class="note nx-only">لا يُسجَّل المجلس إلا مع تقريره: يُحفظ في أرشيف الطالب ويُفتح واتساب بنص التقرير لترسله إلى مجموعة الأسرة. أرفق الصور والتسجيل الصوتي من واتساب نفسه. صعوبة الأبيات لا تظهر في الرسالة.</div>
         </div>
 
         <div class="confirm" id="confirm" hidden></div>
+        <div class="note req-hint" id="reqHint" hidden></div>
         <div class="actions">
+          <button type="button" class="ghost" id="saveNoWa" hidden>حفظ دون إرسال (للإدارة)</button>
           <button type="button" class="primary" id="save">حفظ</button>
         </div>
         <div class="send" id="sendBox" hidden>
@@ -304,7 +313,7 @@
 <script>window.PORTAL_LOGIN = true;</script>
 <script src="/config.js?v=202610210000"></script>
 <script src="/demo.js?v=202611180200"></script>
-<script src="/app.js?v=202611290600"></script>
+<script src="/app.js?v=202611290700"></script>
 <script src="shell.js?v=202611221900"></script>
 </body>
 </html>

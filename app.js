@@ -3,6 +3,9 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
+  // البورتال الجديد (/next/): الدخول بالحساب وتقرير المجلس الإلزامي. البوابة القديمة (الجذر) تبقى كما كانت حتى التعميم.
+  var NX = !!window.PORTAL_LOGIN;
+  if (NX) document.documentElement.classList.add("nx");
   var TOKEN_KEY = "ga-portal-token";
   var D = null;            // بيانات الشهر من الخادم
   var dateKey = "";        // اليوم المختار
@@ -207,7 +210,9 @@
     parents = parents.filter(function (p, i) { return parents.indexOf(p) === i; });
     $("uMeta").textContent = [u.days ? "أيام الدرس: " + u.days : "", parents.length ? "ولي الأمر: " + parents.join("، ") : ""].filter(Boolean).join(" — ");
     $("dateLabel").textContent = weekdayOf(dateKey) + " " + fmtDate(dateKey);
-    $("rPerfLbl").textContent = u.type === "group" ? "أداء الطلاب في المجلس" : "أداء الطالب في المجلس";
+    if (!NX) $("rStudiedLbl").textContent = "ما درسناه";
+    $("rPerfLbl").textContent = NX ? "تفصيل الأداء (اختياري)" : (u.type === "group" ? "أداء الطلاب في المجلس" : "أداء الطالب في المجلس");
+    if (NX) $("rLevelLbl").innerHTML = (u.type === "group" ? "أداء الطلاب" : "أداء الطالب") + ' <span class="req">*</span>';
     $("rIndWrap").hidden = u.type !== "group";
     renderLast();
     renderFinished(u);
@@ -229,7 +234,8 @@
     }
 
     if (!keepInputs) {
-      ["rStudied", "rPerf", "rNotes", "rHome", "rInd"].forEach(function (k) { $(k).value = ""; });
+      ["rStudied", "rPerf", "rNotes", "rHome", "rInd", "rOther", "rVerses"].forEach(function (k) { $(k).value = ""; });
+      segSet("rLevel", ""); segSet("rDiff", "متوسط");
       // الحالة الافتراضية: المسجّلة إن وُجدت، وإلا "حضر"
       var known = cur.map(function (c) { return c[1]; }).filter(function (s) { return s && stMeta(s); });
       status = known.length ? known[0] : "done";
@@ -312,7 +318,7 @@
     $("lastBody").innerHTML = reportHtml(r);
   }
   function reportHtml(r) {
-    var rows = [["ما درسناه", r.studied], ["الأداء", r.performance], ["ملاحظات", r.notes], ["التكليف", r.homework], ["ملاحظات فردية", r.individual]];
+    var rows = [["عدد الأبيات", r.verses !== "" && r.verses != null ? r.verses + (r.difficulty ? " (" + r.difficulty + ")" : "") : ""], ["ما درسناه", r.studied], ["غير الأدب", r.other], ["الأداء", [r.level, r.performance].filter(function (x) { return String(x || "").trim(); }).join(" — ")], ["ملاحظات", r.notes], ["التكليف", r.homework], ["ملاحظات فردية", r.individual]];
     return rows.filter(function (x) { return String(x[1] || "").trim(); })
       .map(function (x) { return '<div class="ln"><b>' + x[0] + ":</b> " + esc(x[1]).replace(/\n/g, "<br>") + "</div>"; }).join("");
   }
@@ -369,9 +375,36 @@
     armed = false; pendingOverwrite = false;
     $("confirm").hidden = true;
     $("save").classList.remove("confirming");
-    $("save").disabled = false;
     var held = status === "done" || status === "makeup";
-    $("save").textContent = held ? "حفظ المجلس والتقرير" : "حفظ";
+    if (!NX) { $("save").disabled = false; $("save").textContent = held ? "حفظ المجلس والتقرير" : "حفظ"; return; }
+    var miss = held && unit ? reqMissing() : [];
+    $("save").disabled = miss.length > 0;
+    $("save").className = held ? "wa" : "primary";
+    $("save").textContent = held ? "تسجيل المجلس وإرسال التقرير عبر واتساب" : "حفظ";
+    $("reqHint").hidden = !miss.length;
+    $("reqHint").textContent = miss.length ? "يعمل زر الإرسال بعد ملء: " + miss.join("، ") + "." : "";
+    $("saveNoWa").hidden = !(held && D && D.admin);
+    $("saveNoWa").disabled = false;
+  }
+  // تقرير المجلس الذي حضره الطالب: الخانات الإلزامية
+  function segVal2(id) { var b = $(id).querySelector("button.on"); return b ? b.getAttribute("data-v") : ""; }
+  function segSet(id, v) { $(id).querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x.getAttribute("data-v") === v); }); }
+  function reqMissing() {
+    var miss = [], group = unit.type === "group", st = stMeta(status);
+    if (st && st.minutes) {
+      if (group) {
+        var badM = [].some.call(document.querySelectorAll("#members .mrow"), function (r) {
+          var s = status === "absent" ? "absent" : r.querySelector("select").value, ms = stMeta(s);
+          return ms && ms.minutes && !(Number(digits(r.querySelector("input").value)) > 0);
+        });
+        if (badM) miss.push("مدة كل طالب");
+      } else if (!(Number(digits($("minutes").value)) > 0)) miss.push("مدة المجلس");
+    }
+    var v = digits($("rVerses").value);
+    if (v === "" || !(Number(v) >= 0) || Number(v) !== Math.floor(Number(v))) miss.push("عدد الأبيات (رقم)");
+    if (!$("rStudied").value.trim()) miss.push("ما دُرس في الأدب");
+    if (!segVal2("rLevel")) miss.push(group ? "أداء الطلاب" : "أداء الطالب");
+    return miss;
   }
 
   /* ---------------- الحفظ ---------------- */
@@ -401,18 +434,20 @@
     }
     var report = held ? {
       studied: $("rStudied").value, performance: $("rPerf").value, notes: $("rNotes").value,
-      homework: $("rHome").value, individual: group ? $("rInd").value : ""
+      homework: $("rHome").value, individual: group ? $("rInd").value : "",
+      other: $("rOther").value, verses: digits($("rVerses").value), difficulty: segVal2("rDiff"), level: segVal2("rLevel")
     } : null;
     return { members: members, report: report };
   }
 
-  function save(overwrite) {
+  var waWin = null;
+  function save(overwrite, noWa) {
     if (saving || !unit) return;
     clearMsg();
     var data;
     try { data = collect(); } catch (e) { return showMsg("⚠ " + e.message, false); }
     var held = status === "done" || status === "makeup";
-    var empty = held && !["studied", "performance", "notes", "homework"].some(function (k) { return String(data.report[k] || "").trim(); });
+    var empty = !NX && held && !["studied", "performance", "notes", "homework"].some(function (k) { return String(data.report[k] || "").trim(); });
     if (empty && !armed && !overwrite) {
       armed = true;
       $("confirm").hidden = false;
@@ -420,6 +455,12 @@
       $("save").classList.add("confirming"); $("save").textContent = "حفظ دون تقرير";
       return;
     }
+    if (NX && held && !noWa) {
+      var miss = reqMissing();
+      if (miss.length) return showMsg("⚠ أكمل: " + miss.join("، ") + ".", false);
+      // تُفتح نافذة واتساب الآن (مع الضغطة نفسها) ويوضع فيها النص بعد نجاح الحفظ، كي لا يمنعها المتصفح
+      try { waWin = window.open("", "_blank"); } catch (e) { waWin = null; }
+    } else waWin = null;
     saving = true;
     $("save").disabled = true; $("save").textContent = "جارٍ الحفظ…";
     var u = unit, key = dateKey;
@@ -429,6 +470,7 @@
     }).then(function (res) {
       saving = false;
       if (res.conflict) {
+        if (waWin) { try { waWin.close(); } catch (x) {} waWin = null; }
         resetSave();
         armed = true;
         $("confirm").hidden = false;
@@ -442,7 +484,7 @@
       u.members.forEach(function (m) { if (res.cells[m.col] && i !== -1) m.cells[i] = res.cells[m.col]; });
       if (res.reportSaved) {
         D.lastReports = D.lastReports || {};
-        D.lastReports[u.key] = { date: key, studied: data.report.studied, performance: data.report.performance, notes: data.report.notes, homework: data.report.homework, individual: data.report.individual };
+        D.lastReports[u.key] = { date: key, studied: data.report.studied, performance: data.report.performance, notes: data.report.notes, homework: data.report.homework, individual: data.report.individual, other: data.report.other, verses: data.report.verses, difficulty: data.report.difficulty, level: data.report.level };
       }
       lastSaved = { unit: u, date: key, report: data.report, members: data.members, status: status };
       renderUnits();
@@ -450,11 +492,18 @@
       $("confirm").hidden = true;
       $("existing").hidden = true;
       $("sendBox").hidden = false;
-      $("savedLine").textContent = res.reportSaved ? "✓ سُجّل المجلس في جدولك، وحُفظ التقرير في الأرشيف." : "✓ سُجّل المجلس في جدولك.";
-      var hasReport = data.report && ["studied", "performance", "notes", "homework", "individual"].some(function (k) { return String(data.report[k] || "").trim(); });
+      var hasReport = !!res.reportSaved;
+      var opened = false;
+      if (waWin && hasReport) { try { waWin.location.href = "https://wa.me/?text=" + encodeURIComponent(waText()); opened = true; } catch (x) {} }
+      else if (waWin) { try { waWin.close(); } catch (x) {} }
+      waWin = null;
+      $("savedLine").textContent = !hasReport ? "✓ سُجّل المجلس في جدولك." :
+        opened ? "✓ سُجّل المجلس، وحُفظ التقرير، وفُتح واتساب بنصه. اختر مجموعة الأسرة واضغط إرسال." : "✓ سُجّل المجلس وحُفظ التقرير. اضغط «إرسال التقرير إلى واتساب».";
       $("wa").hidden = !hasReport; $("copy").hidden = !hasReport;
-      if (hasReport) $("wa").focus();
+      $("wa").textContent = opened ? "فتح واتساب مرة أخرى" : "إرسال التقرير إلى واتساب";
+      if (hasReport && !opened) $("wa").focus();
     }).catch(function (e) {
+      if (waWin) { try { waWin.close(); } catch (x) {} waWin = null; }
       saving = false; resetSave();
       showMsg("⚠ " + (e.message || e), false);
     });
@@ -472,8 +521,10 @@
       lines.push("*الغياب:* " + absent.map(function (m) { var st = stMeta(m.status); return m.name + " (" + st.label + ")"; }).join("، "));
     }
     function sec(icon, title, txt) { if (String(txt || "").trim()) { lines.push(""); lines.push(icon + " *" + title + ":*"); lines.push(String(txt).trim()); } }
-    sec("📖", "ما درسناه", r.studied);
-    sec("⭐", u.type === "group" ? "أداء الطلاب" : "أداء الطالب", r.performance);
+    if (String(r.verses || "") !== "") { lines.push(""); lines.push("📜 *عدد الأبيات:* " + r.verses); }
+    sec("📖", "ما دُرس في المجلس (الأدب)", r.studied);
+    sec("📚", "ما دُرس في المجلس (غير الأدب)", r.other);
+    sec("⭐", u.type === "group" ? "أداء الطلاب" : "أداء الطالب", [r.level, r.performance].filter(function (x) { return String(x || "").trim(); }).join("\n"));
     sec("⚠️", "ملاحظات وتنبيهات", r.notes);
     sec("📝", "التكليف", r.homework);
     sec("👤", "ملاحظات فردية", r.individual);
@@ -549,7 +600,16 @@
   document.querySelectorAll("[data-min]").forEach(function (b) {
     b.addEventListener("click", function () { $("minutes").value = b.getAttribute("data-min"); resetSave(); });
   });
-  ["minutes", "rStudied", "rPerf", "rNotes", "rHome", "rInd"].forEach(function (k) {
+  ["rLevel", "rDiff"].forEach(function (id) {
+    $(id).addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      segSet(id, b.getAttribute("data-v"));
+      if (!saving && $("save").disabled && lastSaved) $("sendBox").hidden = true;
+      resetSave();
+    });
+  });
+  $("saveNoWa").addEventListener("click", function () { save(pendingOverwrite, true); });
+  ["minutes", "rStudied", "rPerf", "rNotes", "rHome", "rInd", "rOther", "rVerses"].forEach(function (k) {
     $(k).addEventListener("input", function () { if (!saving && $("save").disabled && lastSaved) { $("sendBox").hidden = true; } resetSave(); });
   });
   $("save").addEventListener("click", function () { save(pendingOverwrite); });
@@ -2882,6 +2942,8 @@
   }
   (function accStyle() {
     document.head.insertAdjacentHTML("beforeend", "<style>" +
+      "html:not(.nx) .nx-only,html.nx .old-only{display:none!important}.req{color:var(--orange,#E65100)}.admin-only{font-weight:400;color:var(--muted)}.req-hint{color:#9A5B00;margin:8px 0 0}#save.wa{width:100%}#save:disabled{opacity:.5;cursor:not-allowed}" +
+      ".rep-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px}@media(max-width:520px){.rep-top{grid-template-columns:1fr}}" +
       ".login{max-width:420px;margin:28px auto;text-align:start}.login h1{text-align:center}.login .field{margin-bottom:12px}.login input{width:100%;box-sizing:border-box}" +
       ".login .lk{background:none;border:0;color:var(--green);text-decoration:underline;cursor:pointer;font:inherit;padding:6px 0}.login .actions{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}" +
       ".field>label{font-weight:700;color:var(--green)}" +
