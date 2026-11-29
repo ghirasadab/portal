@@ -4881,7 +4881,7 @@
       jobs.push(api("evgList", {}).then(function (r) { HM.evg = r.list.filter(function (x) { return x.status === "open"; }).map(function (x) { return { n: x.name, p: x.props.length }; }); }));
     }
     if (canG("requests")) jobs.push(api("reqList", {}).then(function (r) { HM.req = r.pending.length; }));
-    if (canG("mreports")) jobs.push(api("mrAdmin", {}).then(function (r) { HM.mr = { month: r.month, deadline: r.deadline, t: (r.teachers || []).map(function (x) { return { n: x.teacher, s: x.status, late: x.late, off: x.offline }; }) }; }));
+    if (canG("mreports")) jobs.push(api("mrAdmin", { part: "teachers" }).then(function (r) { HM.mr = { month: r.month, deadline: r.deadline, t: (r.teachers || []).map(function (x) { return { n: x.teacher, s: x.status, late: x.late, off: x.offline }; }) }; }));
     Promise.all(jobs.map(function (p) { return p.catch(function () {}); })).then(function () { viewCacheSet("aHome", HM); renderAHome(false); });
   }
   function renderAHome(stale) {
