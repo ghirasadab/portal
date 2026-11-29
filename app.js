@@ -1214,9 +1214,10 @@
   function statsCards(t) {
     // الغياب دون تنبيه بمدة: مدفوع في جدول المعلم، ومستبعد من المجالس والساعات المعروضة هنا
     var ex = t.absentExcluded || {}, exS = Number(ex.sessions) || 0, exH = Number(ex.hours) || 0;
+    var exW = exS === 1 ? "مجلس" : exS === 2 ? "مجلسي" : exS <= 10 ? exS + " مجالس" : exS + " مجلسًا";
     var exNote = !(exS || exH) ? "" : '<p class="note ex-note">ℹ️ ' + (exS
-      ? "لا تشمل المجالس والساعات أعلاه " + sessionsWord(exS) + " غياب دون تنبيه (" + numf(exH, 2) + " ساعة)، وهي محسوبة في الأجر كما في جدولك."
-      : "لا تشمل الساعات أعلاه " + numf(exH, 2) + " ساعة من غياب دون تنبيه في المجموعات، وهي محسوبة في الأجر كما في جدولك.") + "</p>";
+      ? "هذا العدد لا يشمل " + exW + " غياب دون تنبيه من الطالب، وهي محسوبة في الأجر كما في جدولك."
+      : "عدد الساعات لا يشمل دقائق غياب دون تنبيه من الطلاب في المجموعات، وهي محسوبة في الأجر كما في جدولك.") + "</p>";
     return '<div class="cards">' + [
       kpi("المجالس", numf(t.sessions)), kpi("ساعات التدريس", numf(t.hours, 2)), kpi("التقييمات", numf(t.evaluations)),
       kpi("غياب دون تنبيه", numf(cnt(t, "absent"))), kpi("التأجيل", numf(cnt(t, "pTeacher") + cnt(t, "pStudent")), "من المعلم: " + cnt(t, "pTeacher") + " — من الطلاب: " + cnt(t, "pStudent")),
