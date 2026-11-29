@@ -3365,16 +3365,18 @@
     document.body.classList.toggle("is-teacher", on);
     if (!on) return;
     $("myStatsBtn").hidden = true;
+    evgBadgeLoad();
     var cur = document.querySelector("#tNav .on"), v = cur ? cur.getAttribute("data-tv") : "app";
     if (v !== "app") tShow(v);   // التحديث وهو في صفحة أخرى يعيد تحميلها
   }
   function tShow(v) {
-    ["app", "myStats", "tEval", "tStu", "tMr", "tAcc", "tReq"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
+    ["app", "myStats", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
     document.querySelectorAll("#tNav [data-tv]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-tv") === v); });
     if (v === "tStu") loadTStu();
     if (v === "tAcc") loadTAcc();
     if (v === "tReq") loadTReq();
     if (v === "tEval") loadTEval();
+    if (v === "tEvg") loadTEvg();
     if (v === "tMr") loadTMr();
   }
   function curMonth() { return (D && D.month) || $("month").value || ""; }
@@ -3645,6 +3647,102 @@
     e.stopImmediatePropagation(); e.preventDefault();
     TEV_WANT = ev.getAttribute("data-eval"); tShow("tEval");
   }, true);
+
+  /* ---------- طلاب يبحثون عن مجموعة (المعلم) ----------
+   * ترسل الإدارة تقرير تقييم طالب أدب، فيقترح المعلم مجموعة عنده أو مجلسًا جديدًا بموعده، وتختار الإدارة بعد الاتفاق مع الأسرة. */
+  var TEVG = [];
+  (function buildEvgPage() {
+    if (!NX || !$("tNav")) return;
+    $("tNav").querySelector('[data-tv="tEval"]').insertAdjacentHTML("afterend", '<button type="button" data-tv="tEvg">طلاب يبحثون عن مجموعة <span class="badge warn" id="evgBadge" hidden></span></button>');
+    $("tStu").insertAdjacentHTML("beforebegin", '<section id="tEvg" hidden></section>');
+    $("tEvg").addEventListener("click", evgTeacherClick);
+    $("tEvg").addEventListener("change", function (e) {
+      var f = e.target.closest(".evg-f"); if (!f) return;
+      if (e.target.classList.contains("evg-kind")) evgKindUI(f);
+      if (e.target.classList.contains("evg-grp")) { var o = e.target.selectedOptions[0]; if (o && o.getAttribute("data-days")) f.querySelector(".evg-days").value = o.getAttribute("data-days"); }
+    });
+  })();
+  function evgBadge(list) {
+    var b = $("evgBadge"); if (!b) return;
+    var n = (list || []).filter(function (x) { return x.open && !x.mine; }).length;
+    b.textContent = n; b.hidden = !n;
+  }
+  function evgBadgeLoad() { if ($("evgBadge")) api("evgMine", {}).then(function (r) { evgBadge(r.list); }).catch(function () {}); }
+  function evgMyGroups() {
+    return ((D && D.units) || []).filter(function (u) { return u.type === "group"; })
+      .sort(function (a, b) { return (/أدب/.test(b.cat) ? 1 : 0) - (/أدب/.test(a.cat) ? 1 : 0); });
+  }
+  function loadTEvg() {
+    var box = $("tEvg");
+    box.innerHTML = '<section class="card"><h2>طلاب يبحثون عن مجموعة</h2><div class="loading">جارٍ التحميل…</div></section>';
+    api("evgMine", {}).then(function (r) { TEVG = r.list || []; evgBadge(TEVG); evgTeacherRender(); })
+      .catch(function (e) { box.innerHTML = '<section class="card"><h2>طلاب يبحثون عن مجموعة</h2><div class="note">⚠ ' + esc(e.message) + "</div></section>"; });
+  }
+  function evgPropTxt(p) {
+    return (p.kind === "group" ? "ينضم إلى مجموعة: " + p.group + (p.days ? " — " + p.days : "") : "مجلس جديد: " + [p.days, p.time].filter(Boolean).join("، ")) + (p.note ? " (" + p.note + ")" : "");
+  }
+  function evgFormHtml(x, p) {
+    var gs = evgMyGroups(), kind = p ? p.kind : (gs.length ? "group" : "new");
+    return '<div class="evb-form evg-f" data-id="' + esc(x.id) + '">' +
+      '<div class="field"><label>اقتراحك</label><select class="evg-kind"><option value="group"' + (kind === "group" ? " selected" : "") + ">ينضم إلى مجموعة عندي</option>" +
+      '<option value="new"' + (kind === "new" ? " selected" : "") + ">مجلس جديد في وقت متاح عندي</option></select></div>" +
+      '<div class="evg-gw"><div class="field"><label>المجموعة</label><select class="evg-grp"><option value="">— اختر —</option>' +
+      gs.map(function (u) { var v = u.title; return '<option data-days="' + esc(u.days || "") + '"' + (p && p.group === v ? " selected" : "") + ">" + esc(v) + "</option>"; }).join("") +
+      "</select>" + (gs.length ? "" : '<div class="note">لا مجموعات في جدولك هذا الشهر.</div>') + "</div></div>" +
+      '<div class="row2"><div class="field"><label>الأيام</label><input class="evg-days" placeholder="مثال: الأحد والأربعاء" value="' + esc(p ? p.days : "") + '"></div>' +
+      '<div class="field evg-tw"><label>الساعة (بتوقيت القاهرة)</label><input class="evg-time" placeholder="مثال: 5:00 م" value="' + esc(p ? p.time : "") + '"></div></div>' +
+      '<div class="field"><label>ملاحظة للإدارة (اختياري)</label><input class="evg-note" maxlength="300" placeholder="مثال: مستوى المجموعة قريب منه" value="' + esc(p ? p.note : "") + '"></div>' +
+      '<div class="ev-acts"><button type="button" class="primary small" data-evgreply="' + esc(x.id) + '">' + (p ? "حفظ التعديل" : "إرسال الاقتراح للإدارة") + "</button>" +
+      (p ? '<button type="button" class="ghost small" data-evgcancel="1">تراجع</button>' : "") + "</div></div>";
+  }
+  function evgKindUI(f) {
+    var g = f.querySelector(".evg-kind").value === "group";
+    f.querySelector(".evg-gw").hidden = !g;
+    f.querySelector(".evg-tw").querySelector("label").textContent = g ? "الساعة (اختياري)" : "الساعة (بتوقيت القاهرة)";
+  }
+  function evgTeacherRender() {
+    var open = TEVG.filter(function (x) { return x.open; }), picked = TEVG.filter(function (x) { return x.picked; });
+    var card = function (x) {
+      return '<div class="ev-row" style="display:block" data-evgi="' + esc(x.id) + '"><div><b>' + esc(x.name) + "</b> " +
+        (x.mine ? '<span class="ev-pill">أرسلت اقتراحك</span>' : '<span class="ev-pill warn">ينتظر اقتراحك</span>') +
+        '<div class="note">' + esc([x.age, x.gender, x.evaluator ? "قيّمه " + x.evaluator : ""].filter(Boolean).join(" · ")) + "</div>" +
+        (x.note ? '<div class="note">ملاحظة الإدارة: ' + esc(x.note) + "</div>" : "") +
+        '<details style="margin:6px 0"><summary class="link-btn">تقرير التقييم</summary><div class="rep" style="white-space:pre-wrap">' + esc(x.report || "") + "</div></details></div>" +
+        '<div class="evg-slot">' + (x.mine ? '<div class="note"><b>اقتراحك:</b> ' + esc(evgPropTxt(x.mine)) + "</div>" +
+          '<div class="ev-acts" style="margin-top:4px"><button type="button" class="link-btn" data-evgedit="' + esc(x.id) + '">تعديل الاقتراح</button>' +
+          '<button type="button" class="link-btn" style="color:#b3261e" data-evgwithdraw="' + esc(x.id) + '">سحب الاقتراح</button></div>' : evgFormHtml(x, null)) + "</div></div>";
+    };
+    $("tEvg").innerHTML = '<section class="card"><h2>طلاب يبحثون عن مجموعة</h2><p class="note">طلاب أدب قيّمناهم ونبحث لهم عن مجموعة. إن كانت عندك مجموعة تناسب أحدهم، أو وقت لمجلس جديد، فأرسل اقتراحك، وتتفق الإدارة مع الأسرة ثم تبلغك إن اختير.</p>' +
+      (open.length ? open.map(card).join("") : '<div class="note">لا طلاب يبحثون عن مجموعة الآن.</div>') + "</section>" +
+      (picked.length ? '<section class="card"><h2>اختيرت اقتراحاتك</h2>' + picked.map(function (x) {
+        return '<div class="ev-row"><div><b>' + esc(x.name) + '</b> <span class="ev-pill">اختارت الإدارة اقتراحك</span><div class="note">' + esc(x.mine ? evgPropTxt(x.mine) : "") + '</div><div class="note">ستضيفه الإدارة إلى جدولك.</div></div></div>';
+      }).join("") + "</section>" : "");
+    $("tEvg").querySelectorAll(".evg-f").forEach(evgKindUI);
+  }
+  function evgTeacherClick(e) {
+    var ed = e.target.closest("[data-evgedit]");
+    if (ed) { var x = TEVG.filter(function (y) { return y.id === ed.getAttribute("data-evgedit"); })[0]; var slot = ed.closest("[data-evgi]").querySelector(".evg-slot");
+      slot.innerHTML = evgFormHtml(x, x.mine); evgKindUI(slot.querySelector(".evg-f")); return; }
+    if (e.target.closest("[data-evgcancel]")) return evgTeacherRender();
+    var wd = e.target.closest("[data-evgwithdraw]");
+    if (wd) {
+      wd.disabled = true;
+      api("evgReply", { id: wd.getAttribute("data-evgwithdraw"), withdraw: true }).then(function () {
+        TEVG.forEach(function (y) { if (y.id === wd.getAttribute("data-evgwithdraw")) y.mine = null; }); evgBadge(TEVG); evgTeacherRender(); showMsg("✓ سُحب اقتراحك.", true);
+      }).catch(function (e2) { wd.disabled = false; showMsg("⚠ " + e2.message, false); });
+      return;
+    }
+    var sv = e.target.closest("[data-evgreply]"); if (!sv) return;
+    var f = sv.closest(".evg-f"), q = function (c) { return f.querySelector(c).value.trim(); }, id = sv.getAttribute("data-evgreply");
+    var p = { id: id, kind: q(".evg-kind"), group: q(".evg-kind") === "group" ? q(".evg-grp") : "", days: q(".evg-days"), time: q(".evg-time"), note: q(".evg-note") };
+    if (p.kind === "group" && !p.group) return showMsg("⚠ اختر المجموعة، أو اختر «مجلس جديد».", false);
+    if (p.kind === "new" && (!p.days || !p.time)) return showMsg("⚠ اكتب الأيام والساعة المقترحة للمجلس الجديد.", false);
+    var old = sv.textContent; sv.disabled = true; sv.textContent = "جارٍ الإرسال…";
+    api("evgReply", p).then(function (r) {
+      TEVG.forEach(function (y) { if (y.id === id) y.mine = r.mine; }); evgBadge(TEVG); evgTeacherRender();
+      showMsg("✓ وصل اقتراحك إلى الإدارة. ستبلغك إن اختير بعد الاتفاق مع الأسرة.", true);
+    }).catch(function (e2) { sv.disabled = false; sv.textContent = old; showMsg("⚠ " + e2.message, false); });
+  }
 
   // ---------- الإدارة: التقييمات المحجوزة ----------
   var EVB = null;
@@ -4246,7 +4344,7 @@
       if ($("aMr")) $("aMr").hidden = t !== "mreports";
       if (t === "mreports") loadMrAdmin(AMR && AMR.month);
       $("aMonth").hidden = own; $("aFresh").hidden = own;
-      if (t === "evals") { loadEvals(); loadEvBooked(); }
+      if (t === "evals") { loadEvals(); loadEvBooked(); loadEvg(); }
       if (t === "invoices") { loadInvoices(); loadReady(); }
       document.querySelectorAll("[data-sec]").forEach(function (x) { x.hidden = x.getAttribute("data-sec") !== t; });
       if (t === "arch") $("aQ").focus();
@@ -4300,7 +4398,7 @@
         (x.age ? ' <span class="badge">' + esc(x.age) + "</span>" : "") + ' <span class="badge">' + esc(x.category) + "</span>" +
         ' <span class="badge' + (x.status === "جديد" ? " warn" : "") + '">' + esc(x.status) + (x.assigned ? ": " + esc(x.assigned) : "") + "</span></div>" +
         '<div class="note">قيّمه ' + esc(x.teacher) + " — " + esc(fmtDate(x.date)) + "</div>" +
-        '<div class="rep">' + esc(x.report) + "</div>" +
+        '<div class="rep">' + esc(x.report) + "</div>" + evgLine(x) +
         '<div class="asg"><select class="date-sel evT">' + opts(x.assigned) + '</select><input class="evN" placeholder="ملاحظة (اختياري)" value="' + esc(x.assignNote || "") + '" style="flex:1;min-width:120px">' +
         (x.status !== "وُزّع" ? '<button type="button" class="primary small" data-reg="1">➕ تسجيله وإضافته إلى معلم</button>' : "") +
         '<button type="button" class="ghost small" data-ev="وُزّع">توزيع فقط</button><button type="button" class="ghost small" data-ev="لم يلتحق">لم يلتحق</button>' +
@@ -4430,6 +4528,133 @@
     }).catch(function (e) { btn.disabled = false; btn.textContent = "تسجيل الطالب وإضافته"; showMsg("⚠ " + e.message, false); });
     }, function () { btn.disabled = false; btn.textContent = "تسجيل الطالب وإضافته"; });
   }
+
+  /* ---------- طلاب يبحثون عن مجموعة (الإدارة: المدير وخدمة العملاء) ---------- */
+  var EVG = null, EVG_BY = {};
+  (function buildEvgCard() {
+    if (!NX || !$("aEvals")) return;
+    var host = $("evbCard");
+    var html = '<section class="card" id="evgCard"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">طلاب يبحثون عن مجموعة</h2>' +
+      '<button type="button" class="ghost small" id="evgTeachBtn">نوع معلمي الأدب</button></div>' +
+      '<p class="note">من تقييم أي طالب أدب اضغط «اطلب اقتراح مجموعة»، فيصل تقريره إلى معلمي الأدب من نوعه، بلا اسم ولي الأمر ولا هاتفه. تظهر اقتراحاتهم هنا، فتتفق مع ولي الأمر ثم تختار اقتراحًا فيُغلق الطلب ويُبلَّغ المعلم.</p>' +
+      '<div id="evgTeach" hidden></div><div id="evgForm"></div><div id="evgList"><div class="loading">جارٍ التحميل…</div></div></section>';
+    if (host) host.insertAdjacentHTML("afterend", html); else $("aEvals").insertAdjacentHTML("afterbegin", html);
+    $("evgCard").addEventListener("click", evgAdminClick);
+  })();
+  function loadEvg() {
+    if (!$("evgList")) return;
+    api("evgList", {}).then(function (r) {
+      EVG = r; EVG_BY = {}; r.list.forEach(function (x) { EVG_BY[x.id] = x; });
+      evgAdminRender();
+      if (EV && !($("evList").contains(document.activeElement))) renderEvals();
+    }).catch(function (e) { $("evgList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+  }
+  // سطر الحالة وزر الطلب داخل بطاقة التقييم
+  function evgLine(x) {
+    if (x.category !== "أدب") return "";
+    var r = EVG_BY[x.id];
+    if (r && r.status === "open") return '<div class="note" style="margin:6px 0">📣 أُرسل إلى ' + r.to.length + " من المعلمين · " + (r.props.length ? "<b>" + r.props.length + " اقتراح</b>" : "لا اقتراحات بعد") +
+      ' <button type="button" class="link-btn" data-evgshow="' + esc(x.id) + '">عرض الاقتراحات</button></div>';
+    if (r && r.chosen) return '<div class="note" style="margin:6px 0">✓ اختير اقتراح ' + esc(r.chosen.teacher) + ": " + esc(evgPropTxt(r.chosen)) + "</div>";
+    if (!EVG || x.status !== "جديد") return "";
+    return '<div style="margin:6px 0"><button type="button" class="ghost small" data-evgask="' + esc(x.id) + '">📣 اطلب اقتراح مجموعة من معلمي الأدب</button></div>';
+  }
+  function evgSexKey(g) { return g === "ذكر" ? "m" : g === "أنثى" ? "f" : ""; }
+  function evgAskHtml(x) {
+    var r = EVG_BY[x.id], sent = r && r.status === "open" ? r.to : [], sk = evgSexKey(x.gender), T = EVG.teach || {};
+    var fit = [], other = [];
+    EVG.teachers.forEach(function (n) { if (sent.indexOf(n) !== -1) return; var s = T[n] || {}; (s.adab && s.g === sk ? fit : other).push(n); });
+    var box = function (n, on) { var s = T[n] || {}; return '<label class="chk" style="display:inline-flex;margin:3px 10px 3px 0"><input type="checkbox" class="evg-to" style="width:auto" value="' + esc(n) + '"' + (on ? " checked" : "") + "> " + esc(n) +
+      (s.g ? "" : ' <span class="note">(لم يُحدَّد نوعه)</span>') + "</label>"; };
+    return '<div class="evb-form"><b>اطلب اقتراح مجموعة للطالب: ' + esc(x.name) + "</b>" +
+      '<div class="note">' + esc([x.age, x.gender].filter(Boolean).join(" · ")) + (sent.length ? " · أُرسل من قبل إلى: " + esc(sent.join("، ")) : "") + "</div>" +
+      '<div style="margin:10px 0 4px"><b>معلمو الأدب من نوعه</b><div>' + (fit.length ? fit.map(function (n) { return box(n, true); }).join("") : '<span class="note">لا أحد. حدّد نوع المعلمين من «نوع معلمي الأدب».</span>') + "</div></div>" +
+      (other.length ? '<details><summary class="link-btn">معلمون آخرون</summary><div>' + other.map(function (n) { return box(n, false); }).join("") + "</div></details>" : "") +
+      '<div class="field"><label>ملاحظة للمعلمين (اختياري)</label><input id="evgNote" maxlength="500" placeholder="مثال: الأسرة تفضّل المساء بعد 6"></div>' +
+      '<p class="note">يصل إلى كل معلم بريد فيه تقرير التقييم والسن والنوع، دون اسم ولي الأمر ولا هاتفه ولا «ملاحظات للإدارة».</p>' +
+      '<div class="ev-acts"><button type="button" class="primary small" data-evgsend="' + esc(x.id) + '">إرسال للمعلمين</button><button type="button" class="ghost small" data-evgclose="1">إلغاء</button></div></div>';
+  }
+  function evgAdminRender() {
+    var open = EVG.list.filter(function (x) { return x.status === "open"; }), done = EVG.list.filter(function (x) { return x.status !== "open"; }).slice(0, 10);
+    var item = function (x) {
+      var waiting = x.to.filter(function (n) { return !x.props.some(function (p) { return p.teacher === n; }); });
+      return '<div class="ev-row" style="display:block" id="evg-' + esc(x.id) + '"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b>' + esc(x.name) + "</b> " +
+        '<span class="ev-pill' + (x.props.length ? "" : " mut") + '">' + (x.props.length ? x.props.length + " اقتراح" : "لا اقتراحات بعد") + "</span>" +
+        '<div class="note">' + esc([x.age, x.gender].filter(Boolean).join(" · ")) + " · أرسله " + esc(x.by) + " " + esc(x.at) + "</div>" + (x.note ? '<div class="note">ملاحظتك: ' + esc(x.note) + "</div>" : "") + "</div>" +
+        '<div class="ev-acts" style="margin:0;flex-direction:column;align-items:flex-end;gap:4px"><button type="button" class="link-btn" data-evgmore="' + esc(x.id) + '">إرسال لمعلمين آخرين</button>' +
+        '<button type="button" class="link-btn" style="color:#b3261e" data-evgend="' + esc(x.id) + '">إغلاق الطلب بلا اختيار</button></div></div>' +
+        x.props.map(function (p) {
+          return '<div class="evb-form" style="margin:6px 0;padding:8px 12px"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b>' + esc(p.teacher) + "</b>" +
+            '<div>' + esc(evgPropTxt(p)) + '</div><div class="note">' + esc(p.at) + "</div></div>" +
+            '<button type="button" class="primary small" style="width:auto" data-evgpick="' + esc(x.id) + '" data-t="' + esc(p.teacher) + '">اختيار هذا الاقتراح</button></div></div>';
+        }).join("") +
+        (waiting.length ? '<div class="note">لم يرد بعد: ' + esc(waiting.join("، ")) + "</div>" : "") + "</div>";
+    };
+    var itemDone = function (x) {
+      return '<div class="ev-row"><div><b>' + esc(x.name) + "</b> " + (x.chosen ? '<span class="ev-pill">اختير ' + esc(x.chosen.teacher) + "</span>" : '<span class="ev-pill mut">أُغلق بلا اختيار</span>') +
+        (x.chosen ? '<div class="note">' + esc(evgPropTxt(x.chosen)) + "</div>" : "") + '<div class="note">' + esc(x.closedBy) + " " + esc(x.closedAt) + "</div></div>" +
+        '<button type="button" class="link-btn" data-evgmore="' + esc(x.id) + '">إرسال مرة أخرى</button></div>';
+    };
+    $("evgList").innerHTML = (open.length ? open.map(item).join("") : '<div class="note">لا طلبات مفتوحة.</div>') +
+      (done.length ? '<h3 style="margin:14px 0 4px;font-size:15px">طلبات أُغلقت</h3>' + done.map(itemDone).join("") : "");
+  }
+  function evgTeachHtml() {
+    var T = EVG.teach || {};
+    return '<div class="evb-form"><b>نوع معلمي الأدب</b><p class="note">يُختار المعلمون تلقائيًا لكل طالب بحسب هذا الجدول: معلمو الأدب من نوع الطالب نفسه. ويمكنك تعديل الاختيار قبل كل إرسال.</p>' +
+      EVG.teachers.map(function (n) { var s = T[n] || {};
+        return '<div class="min-row evg-tr" data-n="' + esc(n) + '" style="gap:10px;flex-wrap:wrap;margin:4px 0"><span style="min-width:150px">' + esc(n) + "</span>" +
+          '<select class="date-sel evg-g"><option value="">— النوع —</option><option value="m"' + (s.g === "m" ? " selected" : "") + '>معلم</option><option value="f"' + (s.g === "f" ? " selected" : "") + ">معلمة</option></select>" +
+          '<label class="chk"><input type="checkbox" class="evg-a" style="width:auto"' + (s.adab ? " checked" : "") + "> يدرّس الأدب</label></div>"; }).join("") +
+      '<div class="ev-acts"><button type="button" class="primary small" data-evgteachsave="1">حفظ</button><button type="button" class="ghost small" data-evgteachclose="1">إغلاق</button></div></div>';
+  }
+  function evgOpenAsk(x) { $("evgForm").innerHTML = evgAskHtml(x); $("evgForm").scrollIntoView({ block: "nearest" }); }
+  function evgAdminClick(e) {
+    if (e.target.id === "evgTeachBtn") { if (!EVG) return; var tb = $("evgTeach"); tb.hidden = !tb.hidden; if (!tb.hidden) tb.innerHTML = evgTeachHtml(); return; }
+    if (e.target.closest("[data-evgteachclose]")) { $("evgTeach").hidden = true; return; }
+    var ts = e.target.closest("[data-evgteachsave]");
+    if (ts) {
+      var map = {}; $("evgTeach").querySelectorAll(".evg-tr").forEach(function (r) { map[r.getAttribute("data-n")] = { g: r.querySelector(".evg-g").value, adab: r.querySelector(".evg-a").checked }; });
+      ts.disabled = true;
+      api("evgTeach", { map: map }).then(function (r) { EVG.teach = r.teach; $("evgTeach").hidden = true; showMsg("✓ حُفظ نوع معلمي الأدب.", true); })
+        .catch(function (e2) { ts.disabled = false; showMsg("⚠ " + e2.message, false); });
+      return;
+    }
+    if (e.target.closest("[data-evgclose]")) { $("evgForm").innerHTML = ""; return; }
+    var mo = e.target.closest("[data-evgmore]");
+    if (mo) { var r0 = EVG_BY[mo.getAttribute("data-evgmore")]; if (r0) evgOpenAsk({ id: r0.id, name: r0.name, age: r0.age, gender: r0.gender }); return; }
+    var sd = e.target.closest("[data-evgsend]");
+    if (sd) {
+      var to = []; $("evgForm").querySelectorAll(".evg-to:checked").forEach(function (c) { to.push(c.value); });
+      if (!to.length) return showMsg("⚠ اختر معلمًا واحدًا على الأقل.", false);
+      sd.disabled = true; sd.textContent = "جارٍ الإرسال…";
+      api("evgSend", { id: sd.getAttribute("data-evgsend"), to: to, note: $("evgNote") ? $("evgNote").value.trim() : "" }).then(function (r) {
+        $("evgForm").innerHTML = ""; loadEvg();
+        showMsg("✓ أُرسل الطلب إلى " + r.sent + " من المعلمين" + (r.mailed < r.sent ? ".\n⚠ لم يصل البريد إلى " + (r.sent - r.mailed) + " منهم (لا بريد مسجَّل)، لكنهم يرونه في البورتال." : "، ووصلهم بريد."), r.mailed === r.sent);
+      }).catch(function (e2) { sd.disabled = false; sd.textContent = "إرسال للمعلمين"; showMsg("⚠ " + e2.message, false); });
+      return;
+    }
+    var pk = e.target.closest("[data-evgpick]");
+    if (pk) {
+      pk.disabled = true; pk.textContent = "جارٍ الحفظ…";
+      api("evgPick", { id: pk.getAttribute("data-evgpick"), teacher: pk.getAttribute("data-t") }).then(function (r) {
+        loadEvg(); showMsg("✓ اختير اقتراح " + pk.getAttribute("data-t") + "، وأُغلق الطلب عند باقي المعلمين" + (r.mailed ? "، وأُبلغ المعلم بالبريد." : ".\n⚠ لم يُرسل البريد للمعلم (لا بريد مسجَّل له).") +
+          "\nأضِف الطالب إلى جدوله من «➕ تسجيله وإضافته إلى معلم».", r.mailed);
+      }).catch(function (e2) { pk.disabled = false; pk.textContent = "اختيار هذا الاقتراح"; showMsg("⚠ " + e2.message, false); });
+      return;
+    }
+    var en = e.target.closest("[data-evgend]");
+    if (en) {
+      en.disabled = true;
+      api("evgClose", { id: en.getAttribute("data-evgend") }).then(function () { loadEvg(); showMsg("✓ أُغلق الطلب.", true); })
+        .catch(function (e2) { en.disabled = false; showMsg("⚠ " + e2.message, false); });
+    }
+  }
+  $("evList") && $("evList").addEventListener("click", function (e) {
+    var ak = e.target.closest("[data-evgask]");
+    if (ak) { var x = EV.evals.filter(function (y) { return y.id === ak.getAttribute("data-evgask"); })[0]; if (x && EVG) evgOpenAsk(x); return; }
+    var sh = e.target.closest("[data-evgshow]");
+    if (sh) { var el = document.getElementById("evg-" + sh.getAttribute("data-evgshow")); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  });
 
   function archSearch() {
     var q = $("aQ").value.trim();
