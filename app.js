@@ -3136,7 +3136,7 @@
     sp.insertAdjacentHTML("beforebegin", '<button type="button" class="tab" data-atab="accounts">الحسابات والصلاحيات</button>');
     $("adminView").insertAdjacentHTML("beforeend",
       '<div id="aAcc" hidden>' +
-      '<section class="card"><h2>الحسابات</h2><p class="note">كل من يدخل البورتال ببريده. المعلم يُضاف باسمه كما في تبويب «المعلمون» حرفًا بحرف. بعد الإضافة اضغط «دعوة» فيصله رابط يختار منه كلمة السر.</p>' +
+      '<section class="card"><h2>الحسابات</h2><p class="note">كل من يدخل البورتال ببريده. المعلم يُضاف باسمه كما في تبويب «المعلمون» حرفًا بحرف. بعد الإضافة اضغط «دعوة» فيصله رابط يختار منه كلمة السر. القائمة تتحدّث وحدها كل نصف دقيقة.</p>' +
       '<div class="actions" style="justify-content:flex-start;flex-wrap:wrap"><button type="button" class="primary" id="accNew">+ حساب جديد</button><button type="button" class="ghost" id="accSync">إضافة المعلمين من «المعلمون»</button><button type="button" class="ghost" id="accInvAll">دعوة كل من لم يختر كلمة سر</button></div>' +
       '<div class="msg" id="accMsg" hidden></div><div id="accForm" hidden></div><div id="accList"><div class="loading">جارٍ التحميل…</div></div></section>' +
       '<section class="card"><h2>صلاحيات المناصب</h2><p class="note">المدير يملك كل شيء دائمًا، والحسابات والصلاحيات وسجل التعديلات له وحده. المعلم يرى طلابه ومجالسه وحسابه فقط. يسري التعديل على الجميع خلال دقيقة.</p><div id="permBox"><div class="loading">جارٍ التحميل…</div></div><div class="msg" id="permMsg" hidden></div></section>' +
@@ -3638,6 +3638,26 @@
       if (t === "arch") $("aQ").focus();
     });
   });
+  // تحديث تلقائي للقوائم التي تتغير من خارج الصفحة (تفعيل الحسابات، طلبات المعلمين، التقييمات المحجوزة)
+  (function liveLists() {
+    if (!NX) return;
+    var busy = false;
+    var tick = function () {
+      if (busy || document.hidden) return;
+      var on = document.querySelector("[data-atab].on"), t = on && on.getAttribute("data-atab"), job = null;
+      if (t === "accounts" && $("aAcc") && !$("aAcc").hidden) job = api("accList", {}).then(function (r) { ACC = r; renderAcc(); });
+      else if (t === "requests" && $("aReq") && !$("aReq").hidden) {
+        var typing = [].some.call($("aReq").querySelectorAll("textarea"), function (x) { return x.value.trim() || x === document.activeElement; });
+        if (!typing) job = Promise.resolve(loadReqAdmin());
+      } else if (t === "evals" && $("evbList") && !$("aEvals").hidden) job = api("evBooked", {}).then(function (r) { EVB = r; renderEvBooked(); });
+      if (!job) return;
+      busy = true; var safe = setTimeout(function () { busy = false; }, 60000);
+      job.catch(function () {}).then(function () { clearTimeout(safe); busy = false; });
+    };
+    setInterval(tick, 30000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) tick(); });
+  })();
+
   // تقييمات الطلاب الجدد وتوزيعهم
   var EV = null;
   function loadEvals() {
