@@ -3066,6 +3066,8 @@
       ".rep-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px}@media(max-width:520px){.rep-top{grid-template-columns:1fr}}" +
       ".login{max-width:420px;margin:28px auto;text-align:start}.login h1{text-align:center}.login .field{margin-bottom:12px}.login input{width:100%;box-sizing:border-box}" +
       ".login .lk{background:none;border:0;color:var(--green);text-decoration:underline;cursor:pointer;font:inherit;padding:6px 0}.login .actions{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}" +
+      ".login .lg-google{display:flex;flex-direction:column;align-items:center;gap:8px;margin:6px 0 4px;min-height:44px}.login .lg-google .msg{width:100%;box-sizing:border-box}" +
+      ".login .lg-or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin:14px 0}.login .lg-or:before,.login .lg-or:after{content:'';flex:1;border-top:1px solid var(--line)}" +
       ".field>label{font-weight:700;color:var(--green)}" +
       "#aAcc .acc-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 4px;border-top:1px dashed var(--line)}#aAcc .acc-row small{color:var(--muted)}" +
       "#aAcc .tagc{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 9px;margin:2px 0 0 4px;background:var(--beige);color:var(--green);border:1px solid var(--line)}" +
@@ -3090,6 +3092,7 @@
     var p = new URLSearchParams(location.search), setE = p.get("set"), setC = p.get("code");
     if (setE && setC) return showSetPw(setE, setC);
     g.innerHTML = '<h1>الدخول إلى بورتال غراس</h1>' + (note ? '<div class="msg err">' + esc(note) + "</div>" : "") +
+      (window.PORTAL_GOOGLE_ID && !window.PORTAL_DEMO ? '<div id="lgG" class="lg-google"><div id="lgGBtn"></div><div class="msg" id="lgGM" hidden></div></div><div class="lg-or"><span>أو بالبريد وكلمة السر</span></div>' : "") +
       '<form id="lgF"><div class="field"><label for="lgE">البريد الإلكتروني</label><input id="lgE" type="email" autocomplete="username" dir="ltr" required></div>' +
       '<div class="field"><label for="lgP">كلمة السر</label><input id="lgP" type="password" autocomplete="current-password" dir="ltr" required></div>' +
       '<div class="msg" id="lgM" hidden></div><div class="actions"><button type="button" class="lk" id="lgForgot">نسيت كلمة السر</button><button type="submit" class="primary" id="lgGo">دخول</button></div></form>';
@@ -3107,7 +3110,37 @@
       api("pwForgot", { email: em }).then(function () { lgMsg("إن كان البريد مسجّلًا عندنا فستصلك رسالة فيها رابط لاختيار كلمة سر جديدة خلال دقائق."); })
         .catch(function (x) { lgMsg("⚠ " + x.message, true); });
     };
+    googleButton();
     setTimeout(function () { $("lgE").focus(); }, 50);
+  }
+  // زر «الدخول بحساب جوجل»: مكتبة جوجل الرسمية تعطينا بطاقة هوية موقّعة، والخادم يتحقق منها عند جوجل
+  var gsiLoad = null;
+  function googleButton() {
+    var box = $("lgGBtn"); if (!box) return;
+    if (!gsiLoad) gsiLoad = new Promise(function (ok, no) {
+      if (window.google && google.accounts && google.accounts.id) return ok();
+      var sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.async = true;
+      sc.onload = function () { ok(); }; sc.onerror = function () { gsiLoad = null; no(); };
+      document.head.appendChild(sc);
+    });
+    gsiLoad.then(function () {
+      if (!$("lgGBtn")) return;
+      google.accounts.id.initialize({ client_id: window.PORTAL_GOOGLE_ID, callback: googleDone, ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true });
+      var w = Math.min(380, Math.max(220, ($("lgG").clientWidth || 320)));
+      google.accounts.id.renderButton($("lgGBtn"), { type: "standard", theme: document.documentElement.classList.contains("ga-dark") ? "filled_black" : "outline", size: "large", text: "signin_with", shape: "pill", logo_alignment: "center", locale: "ar", width: w });
+    }).catch(function () { var g = $("lgG"); if (g) { g.hidden = true; var o = document.querySelector("#gate .lg-or"); if (o) o.hidden = true; } });
+  }
+  function gEmail(cred) {   // للبحث عن الجهاز المحفوظ فقط؛ التحقق الحقيقي في الخادم
+    try { var b = cred.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return String(JSON.parse(decodeURIComponent(escape(atob(b + "===".slice((b.length + 3) % 4))))).email || "").toLowerCase(); } catch (e) { return ""; }
+  }
+  function googleDone(resp) {
+    var m = $("lgGM"), cred = resp && resp.credential; if (!cred) return;
+    var em = gEmail(cred);
+    if (m) { m.hidden = false; m.className = "msg ok"; m.textContent = "جارٍ الدخول…"; }
+    api("googleLogin", { credential: cred, device: devGet(em) }).then(function (r) {
+      if (r.needCode) return showCode(r, em);
+      enterWith(r.session);
+    }).catch(function (x) { if (m) { m.hidden = false; m.className = "msg err"; m.textContent = "⚠ " + x.message; } });
   }
   function lgMsg(t, bad) { var m = $("lgM"); if (!m) return; m.hidden = !t; m.className = "msg " + (bad ? "err" : "ok"); m.textContent = t; }
   function showCode(r, email) {

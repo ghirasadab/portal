@@ -1,2 +1,4 @@
 // عنوان الواجهة الخلفية (تطبيق الويب في Apps Script).
 window.PORTAL_API = "https://script.google.com/macros/s/AKfycbz_QkR8KfWQhhJNJZBVhUAnAemhYj87oOUsdN8J4RqxQQ4I9ZeOQa5g9gGvwHe5ELM/exec";
+// معرّف تطبيق «الدخول بحساب جوجل» (Client ID، ليس سرًّا). اتركه فارغًا لإخفاء الزر.
+window.PORTAL_GOOGLE_ID = "1095137300971-tv8reffejsbqtgoiq37bga9f2sq7r5cf.apps.googleusercontent.com";
