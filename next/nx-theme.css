@@ -111,6 +111,6 @@ body.is-admin .admin-tabs .tab { font-weight: 600; font-size: 15px; }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi .v { font-size: 22px; }
 }
-/* الشعار: نسخة محلية مستديرة تظهر بوضوح على الشريط الأخضر */
-.brand-logo img { height: 44px; width: 44px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255,255,255,.18); }
-@media (max-width: 520px) { .brand-logo img { height: 38px; width: 38px; } }
+/* الشعار: نسخة بيضاء شفافة محلية تظهر بوضوح على الشريط الأخضر */
+.brand-logo img { height: 42px; width: auto; }
+@media (max-width: 520px) { .brand-logo img { height: 34px; } }
