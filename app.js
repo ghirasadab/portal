@@ -20,6 +20,11 @@
   var API_MAX = 3, apiBusy = 0, apiWait = [];
   var API_READ = /^(ping|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin)$/;
   var API_LONG = /^(evalRegister|paySave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall)$/;
+  // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
+  // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
+  // القراءات الثقيلة والحفظ والعمليات الطويلة على مهلتها القديمة.
+  var API_GAP = 250, API_FIRST = 12000, apiNextAt = 0;
+  var API_HEAVY = /^(search|history|invoiceData|invoiceList|famFin|payInit|payDue|payStatus|stuReports|evalPreview)$/;
   function api(action, payload) {
     payload = payload || {};
     payload.action = action;
@@ -39,8 +44,9 @@
   function apiNext() {
     while (apiBusy < API_MAX && apiWait.length) {
       apiBusy++;
-      var job = apiWait.shift();
-      Promise.resolve().then(job);
+      var job = apiWait.shift(), now = Date.now(), at = Math.max(now, apiNextAt);
+      apiNextAt = at + API_GAP;
+      if (at > now) setTimeout(job, at - now); else Promise.resolve().then(job);
     }
   }
   function apiDone() { apiBusy--; apiNext(); }
@@ -120,7 +126,8 @@
     };
     var ctrl = window.AbortController ? new AbortController() : null;
     var isLong = API_LONG.test(action);   // التسجيل والإضافة إلى جداول المعلمين قد تستغرق دقيقة
-    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, isLong ? 150000 : 45000);
+    var firstShort = !isLong && meta.at === 1 && API_READ.test(action) && !API_HEAVY.test(action);
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, isLong ? 150000 : firstShort ? API_FIRST : 45000);
     return fetch(PERF.url(), {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
