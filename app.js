@@ -4951,8 +4951,8 @@
     return h;
   }
   // ---------- التقييم المبدئي وتعديل السن ----------
-  var PF_PCTS = ["100%", "90%", "80%", "70%", "60%", "50%", "40%", "30%", "20%", "10%", "0%"], PF_LVS = ["ممتاز", "جيد جدًا", "جيد", "يحتاج متابعة"],
-    PF_LZS = ["ملتزم دائمًا", "يتأخر أحيانًا", "يتأخر كثيرًا أو يغيب"], PF_INTER = ["متفاعل جدًا", "متفاعل", "قليل التفاعل"], PF_CUR = null;
+  var PF_LVS = ["ممتاز", "جيد جدًا", "جيد", "يحتاج متابعة"],
+    PF_INTER = ["متفاعل جدًا", "متفاعل", "قليل التفاعل"], PF_CUR = null;
   (function pfIniStyles() {
     document.head.insertAdjacentHTML("beforeend", "<style>a.pf-edit{font-size:12.5px;color:var(--green);cursor:pointer;text-decoration:underline;margin-inline-start:6px}" +
       ".pf-st{display:inline-block;border-radius:999px;padding:1px 10px;font-size:12px;font-weight:700;background:var(--mint);color:var(--green)}.pf-st.w{background:#fff3cd;color:#8a5a00}.pf-st.b{background:#fde8e6;color:#a1261b}" +
@@ -4962,18 +4962,16 @@
   function pfSel(id, opts, val, ph) { return '<select id="' + id + '"><option value="">' + ph + "</option>" + opts.map(function (o) { return "<option" + (o === val ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select>"; }
   function pfSkillSel(id, val) { var o = ""; for (var i = 1; i <= 10; i++) o += "<option" + (String(i) === String(val) ? " selected" : "") + ">" + i + "</option>"; return '<select id="' + id + '"><option value="">—</option>' + o + "</select>"; }
   function pfIniHtml(r) {
-    var i = r.ini, admin = r.viewer !== "teacher" && r.viewer !== "cs", h = '<section class="card" id="pfIni" data-code="' + esc(r.code) + '"><h3>التقييم المبدئي</h3>';
+    var i = r.ini, h = '<section class="card" id="pfIni" data-code="' + esc(r.code) + '"><h3>التقييم المبدئي</h3>';
     if (!i) h += '<div class="note">لم يُسجَّل تقييم مبدئي لهذا الطالب بعد.</div>';
     else {
       var cls = i.status === "معتمد" ? "" : i.status === "أُعيد للمعلم" ? " b" : " w";
-      h += '<p style="margin:0 0 6px"><span class="pf-st' + cls + '">' + (i.status === "بانتظار المراجعة" ? "بانتظار اعتماد الإدارة" : esc(i.status)) + "</span> " +
+      h += '<p style="margin:0 0 6px"><span class="pf-st' + cls + '">' + (i.status === "معتمد" || i.status === "بانتظار المراجعة" ? "محفوظ" : esc(i.status)) + "</span> " +
         '<small class="note">كتبه ' + pfTeacherLink(i.teacher, i.full) + (i.saved ? "، " + esc(pfDate(String(i.saved).slice(0, 10))) : "") + "</small></p>" +
         (i.status === "أُعيد للمعلم" && i.note ? '<div class="pf-note"><b>ملاحظة الإدارة:</b> ' + esc(i.note).replace(/\n/g, "<br>") + "</div>" : "") +
-        '<div class="pf-kv"><div><span>المستوى</span><b>' + esc(i.lv || "—") + "</b></div><div><span>الحفظ</span><b>" + esc(i.hf || "—") + "</b></div><div><span>التكليفات</span><b>" + esc(i.tk || "—") + "</b></div><div><span>الالتزام</span><b>" + esc(i.lz || "—") + "</b></div></div>" +
-        (i.sum ? '<p class="pf-rep"><b>الخلاصة:</b> ' + esc(i.sum) + "</p>" : "") + (i.nx ? '<p class="pf-rep"><b>للمرحلة القادمة:</b> ' + esc(i.nx) + "</p>" : "");
+        '<div class="pf-kv"><div><span>المستوى</span><b>' + esc(i.lv || "—") + "</b></div></div>" +
+        (i.sum ? '<p class="pf-rep"><b>الخلاصة:</b> ' + esc(i.sum) + "</p>" : "");
     }
-    if (r.canDecide) h += '<div class="pf-form"><div class="wide"><label for="pfIniNote">ملاحظة للمعلم (مطلوبة عند الإعادة)</label><textarea id="pfIniNote" rows="2"></textarea></div></div>' +
-      '<p style="margin:8px 0 0"><button type="button" class="primary small" data-pfa="ok">اعتماد التقييم</button> <button type="button" class="ghost small" data-pfa="back">إعادته للمعلم</button></p>';
     if (r.canIni) h += '<p style="margin:10px 0 0"><button type="button" class="ghost small" data-pfa="ini-edit">' + (i ? "تعديل التقييم المبدئي" : "كتابة التقييم المبدئي") + "</button></p>";
     return h + '<div id="pfIniForm"></div><div id="pfIniMsg" class="note" role="status"></div></section>';
   }
@@ -4981,16 +4979,12 @@
     var i = r.ini || {}, admin = r.viewer === "admin" || r.viewer === "sub";
     return '<div class="pf-form">' +
       "<div><label>المستوى *</label>" + pfSel("pfiLv", PF_LVS, i.lv, "اختر") + "</div>" +
-      "<div><label>نسبة الحفظ *</label>" + pfSel("pfiHf", PF_PCTS, i.hf, "اختر") + "</div>" +
-      "<div><label>نسبة التكليفات *</label>" + pfSel("pfiTk", PF_PCTS, i.tk, "اختر") + "</div>" +
-      "<div><label>الالتزام بالمواعيد *</label>" + pfSel("pfiLz", PF_LZS, i.lz, "اختر") + "</div>" +
       "<div><label>التفاعل</label>" + pfSel("pfiLi", PF_INTER, i.li, "—") + "</div>" +
       "<div><label>القراءة</label>" + pfSkillSel("pfiRd", i.rd) + "</div><div><label>الكتابة</label>" + pfSkillSel("pfiWr", i.wr) + "</div>" +
       "<div><label>التحدث بالفصحى</label>" + pfSkillSel("pfiSp", i.sp) + "</div><div><label>الفهم</label>" + pfSkillSel("pfiUn", i.un) + "</div>" +
-      '<div class="wide"><label>خلاصة التقييم *</label><textarea id="pfiSum" rows="4">' + esc(i.sum || "") + "</textarea></div>" +
-      '<div class="wide"><label>للمرحلة القادمة</label><textarea id="pfiNx" rows="2">' + esc(i.nx || "") + "</textarea></div></div>" +
+      '<div class="wide"><label>خلاصة التقييم (اختياري)</label><textarea id="pfiSum" rows="4">' + esc(i.sum || "") + "</textarea></div></div>" +
       '<p style="margin:8px 0 0">' + (admin ? "" : '<button type="button" class="ghost small" data-pfa="ini-draft">حفظ مسودة</button> ') +
-      '<button type="button" class="primary small" data-pfa="ini-send">' + (admin ? "حفظ واعتماد" : "إرسال للاعتماد") + "</button></p>";
+      '<button type="button" class="primary small" data-pfa="ini-send">' + "حفظ التقييم" + "</button></p>";
   }
   function pfRerender(r) {
     var inn = document.querySelector("#pfWrap .pf-in"); if (!inn) return;
@@ -5013,22 +5007,11 @@
     var done = function (r) { if (seq0 !== PF_SEQ) return; pfRerender(r); var m = $("pfIniMsg"); if (m) m.textContent = "✓ تم الحفظ."; };
     if (act === "age-save") { api("pfAge", { code: code, age: pfVal("pfAgeIn") }).then(done, fail); return; }
     if (act === "ini-draft" || act === "ini-send") {
-      api("pfIniSave", { code: code, draft: act === "ini-draft", p: { lv: pfVal("pfiLv"), hf: pfVal("pfiHf"), tk: pfVal("pfiTk"), lz: pfVal("pfiLz"), li: pfVal("pfiLi"),
-        rd: pfVal("pfiRd"), wr: pfVal("pfiWr"), sp: pfVal("pfiSp"), un: pfVal("pfiUn"), sum: pfVal("pfiSum"), nx: pfVal("pfiNx") } }).then(done, fail); return;
+      api("pfIniSave", { code: code, draft: act === "ini-draft", p: { lv: pfVal("pfiLv"), li: pfVal("pfiLi"),
+        rd: pfVal("pfiRd"), wr: pfVal("pfiWr"), sp: pfVal("pfiSp"), un: pfVal("pfiUn"), sum: pfVal("pfiSum") } }).then(done, fail); return;
     }
-    if (act === "ok" || act === "back") { api("pfIniDecide", { code: code, ok: act === "ok", note: pfVal("pfIniNote") }).then(done, fail); }
   }, true);
-  // تقييمات مبدئية بانتظار الاعتماد: تظهر أعلى «الأرشيف» للإدارة
-  function pfIniPending() {
-    if (ROLE === "teacher" || !$("aResults")) return;
-    var box = $("pfIniBox");
-    if (!box) { $("aResults").insertAdjacentHTML("beforebegin", '<div id="pfIniBox"></div>'); box = $("pfIniBox"); }
-    api("pfIniList", {}).then(function (r) {
-      box.innerHTML = r.list.length ? '<div class="pf-note"><b>تقييمات مبدئية بانتظار الاعتماد (' + r.list.length + "):</b><br>" +
-        r.list.map(function (x) { return '<span class="pf-hit">' + pfStu(x.code, x.name) + ' <small class="note">' + pfTeacherLink(x.teacher) + "</small></span>"; }).join("") + "</div>" : "";
-    }).catch(function () {});
-  }
-  (function () { var t = document.querySelector('[data-atab="arch"]'); if (t) t.addEventListener("click", function () { setTimeout(pfIniPending, 50); }); })();
+
 
   function pfFamilyHtml(r) {
     var m = r.money, cur = m && m.usd ? " $" : " ج";
