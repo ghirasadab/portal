@@ -4913,6 +4913,9 @@
       '<div class="pf-note">' + (lines.length ? esc(lines.join("، ") + " منذ " + since + ".") + "<br>" : "") +
       "<b>آخر خلاصة (" + pfTeacherLink(l.teacher, l.full) + "، " + esc(l.month) + "):</b> " + esc(l.sum || "—").replace(/\n/g, "<br>") +
       (l.nx ? "<br><b>للشهر القادم:</b> " + esc(l.nx).replace(/\n/g, "<br>") : "") + "</div>" +
+      (list.length > 1 ? '<details style="margin-top:8px"><summary class="link-btn" style="font-weight:700">خلاصة كل شهر</summary>' + list.slice().reverse().map(function (x) {
+        return '<div class="pf-note"><b>' + esc(x.month) + "</b> (" + pfTeacherLink(x.teacher, x.full) + "): " + esc(x.sum || "—").replace(/\n/g, "<br>") + (x.nx ? "<br><b>للشهر القادم:</b> " + esc(x.nx).replace(/\n/g, "<br>") : "") + "</div>";
+      }).join("") + "</details>" : "") +
       (list.length < 3 ? '<p class="note" style="margin:8px 0 0">يظهر الرسم البياني للتطور حين تتجمع ثلاثة أشهر من التقارير.</p>' : "") + "</section>";
   }
   function pfMoveTxt(m) {
