@@ -4001,7 +4001,7 @@
       evTa("evWt", "ملاحظة على الكتابة (اختياري)", F.wrNote, "مثال: تحتاج التركيز على المدود") +
       evSel("evI", "تفاعله", EV_INTER, F.inter) + evTa("evIt", "وصف التفاعل (اختياري)", F.interNote) +
       '<div class="ev-sec">' + (tas ? "نقطة البداية" : "المجلس المناسب له") + "</div>" +
-      (tas ? evSel("evRl", "من أي مستوى يبدأ في القراءة", EV_LVL, F.rl) + evTa("evRt", "تحديد البداية في القراءة (اختياري)", F.rt, "مثال: من الشدة") +
+      (tas ? evSel("evRl", "من أي مستوى يبدأ في القراءة", EV_LVL.concat(["ينتقل إلى مجالس الأدب"]), F.rl) + evTa("evRt", "تحديد البداية في القراءة (اختياري)", F.rt, "مثال: من الشدة") +
           evSel("evPl", "من أي مستوى يبدأ في الشعر", EV_LVL.concat(["الشوقيات"]), F.pl) + evTa("evPt", "تحديد البداية في الشعر (اختياري)", F.pt, "مثال: آخر قصيدتين من المستوى الأول")
         : evSel("evGr", "مجموعة أم فردي", ["فردي", "مجموعة في نفس مستواه", "يصلح للاثنين"], F.grp) + evSel("evH", "هل لديك مجموعة تناسبه؟", ["لا", "نعم"], F.hasGroup || "لا", "—") +
           '<div id="evHgW"' + (F.hasGroup === "نعم" ? "" : " hidden") + ">" + evIn("evHg", "المجموعة المناسبة", F.groupName, "مثال: مجموعة سلمى ومريم") + "</div>" +
@@ -4291,6 +4291,7 @@
     $("aReq").addEventListener("click", function (e) {
       var b = e.target.closest("[data-dec]"); if (!b) return;
       var box = b.closest(".req-act"), dec = b.getAttribute("data-dec"), reply = box.querySelector("textarea").value.trim(), m = $("reqMsg");
+      if (dec === "ok" && !window.confirm("هل تؤكد الموافقة على طلب المعلم؟ سيُرسل الرد إلى المعلم بعد التأكيد.")) return;
       if (dec === "no" && !reply) { m.hidden = false; m.className = "msg err"; m.textContent = "⚠ اكتب سبب الرفض في خانة الرد."; return; }
       box.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
       api("reqDecide", { id: box.getAttribute("data-id"), decision: dec, reply: reply }).then(function () {
