@@ -27,9 +27,14 @@
     if (asTeacher && !payload.as) payload.as = asTeacher;
     if (window.PORTAL_DEMO) return window.PORTAL_DEMO(payload);
     if (PERF.on) payload.perf = 1;   // يطلب من الخادم أزمنته (وضع القياس فقط)
-    var meta = { t0: Date.now(), q: 0, at: 0 };
-    if (API_LONG.test(action)) return apiFetch(action, payload, meta);   // العمليات الطويلة لا تنتظر في الطابور ولا تحجزه
-    return new Promise(function (res, rej) { apiWait.push(function () { meta.q = Date.now() - meta.t0; apiOnce(action, payload, API_READ.test(action) ? 1 : 0, meta).then(res, rej); }); apiNext(); });
+    var meta = { t0: Date.now(), q: 0, at: 0, id: ++PERF.seq };
+    var pend = PERF.on ? (PERF.pend[meta.id] = { a: action, t: meta.t0, s: "q" }) : null;   // الطلبات الجارية الآن (للوحة القياس)
+    var clean = function () { delete PERF.pend[meta.id]; };
+    var out;
+    if (API_LONG.test(action)) { if (pend) pend.s = "run"; out = apiFetch(action, payload, meta); }   // العمليات الطويلة لا تنتظر في الطابور ولا تحجزه
+    else out = new Promise(function (res, rej) { apiWait.push(function () { meta.q = Date.now() - meta.t0; if (pend) { pend.s = "run"; pend.t2 = Date.now(); } apiOnce(action, payload, API_READ.test(action) ? 1 : 0, meta).then(res, rej); }); apiNext(); });
+    if (pend) out.then(clean, clean);
+    return out;
   }
   function apiNext() {
     while (apiBusy < API_MAX && apiWait.length) {
@@ -48,7 +53,7 @@
   // وضع القياس: يُفعَّل بفتح الرابط ?perf=1 ويُوقَف بـ ?perf=0. لا يعمل ولا يكلّف شيئًا ما دام متوقفًا.
   // يسجّل لكل طلب: انتظار الطابور، وزمن المتصفح، وزمن التنفيذ في الخادم (doPost)، وحالة كاش المصادقة وكاش الفتح.
   var PERF = (function () {
-    var P = { on: false, api: "", recs: [], cnt: { n: 0, to: 0, err: 0, net: 0, since: "" } };
+    var P = { on: false, api: "", seq: 0, pend: {}, recs: [], cnt: { n: 0, to: 0, err: 0, net: 0, since: "" } };
     var RK = "ga-perf", CK = "ga-perf-cnt", AK = "ga-perf-api";
     function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
     var m = location.search.match(/[?&]perf=(\d)/), ma = location.search.match(/[?&]perfapi=([^&]+)/);
@@ -151,7 +156,7 @@
   function perfOpen() {
     window.gaApi = api;
     if (window.gaPerfPanel) return window.gaPerfPanel();
-    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=1"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
+    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=2"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
   }
   document.addEventListener("keydown", function (e) { if (PERF.on && e.ctrlKey && e.altKey && (e.key === "p" || e.key === "P") && !window.gaPerfPanel) perfOpen(); });
   if (PERF.on) { window.gaApi = api; if (document.body) perfBadge(); else document.addEventListener("DOMContentLoaded", perfBadge); }
