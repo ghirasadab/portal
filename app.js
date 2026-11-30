@@ -391,6 +391,8 @@
     api("init", { month: month || "" }).then(function (d) {
       if (seq !== loadSeq) return;   // طلب أحدث بدأ بعده
       bgSpin(false);
+      // حساب الإدارة لا يُحفظ له جدول؛ ونمسح أي جدول قديم محفوظ لنفس الرمز (من فتح سابق بصفة معلم) حتى لا يظهر عند كل فتح
+      if (ck && (d.adminHome || d.admin)) { try { var pre = "ga-vc|" + initCacheKey("").replace(/cur$/, ""); Object.keys(localStorage).forEach(function (k) { if (k.indexOf(pre) === 0) localStorage.removeItem(k); }); } catch (x) {} }
       if (ck && !d.adminHome && !d.admin) { var ent = { at: Date.now(), d: d }; viewCacheSet(ck, ent); if (d.month && d.month !== (month || "")) viewCacheSet(initCacheKey(d.month), ent); if (!month) viewCacheSet(initCacheKey(d.month), ent); }
       if (shown && unit && !d.adminHome) {   // مجلس مفتوح: لا نمسح ما يكتبه المعلم
         D = d; accAfterLoad(d);
