@@ -179,11 +179,26 @@
     throw new Error("غير متاح في التجربة.");
   }
   // صفحة الطالب وصفحة الأسرة (وهمية)
+  var PF_INI_DEMO = null, PF_AGE = null;
   function DEMO_PF(p) {
     var names = { "أ. معلم تجريبي": "معلم تجريبي أحمد", "أ. معلمة تجريبية": "معلمة تجريبية سالم" };
     var viewer = ADMIN_DEMO && !p.as ? "admin" : "teacher";
     if (p.action === "pfNames") return { names: names };
     if (p.action === "pfFind") return { students: [{ code: "ط.9002", name: "طالبة أولى", parent: "أسرة تجريبية", fid: "س.0002", active: true }], families: [{ fid: "س.0002", name: "أسرة تجريبية", kids: ["طالبة أولى", "طالبة ثانية"] }] };
+    if (p.action === "pfIniList") return { list: PF_INI_DEMO && PF_INI_DEMO.status === "بانتظار المراجعة" ? [{ code: "ط.9002", name: "طالبة أولى", teacher: "أ. معلم تجريبي" }] : [] };
+    if (p.action === "pfAge") { PF_AGE = String(p.age || ""); return DEMO_PF({ action: "pfStudent", code: p.code, as: p.as }); }
+    if (p.action === "pfIniSave") {
+      var q = p.p || {}, adm = viewer === "admin";
+      if (!p.draft && (!q.lv || !q.hf || !q.tk || !q.lz || !String(q.sum || "").trim())) throw new Error("أكمل الخانات المطلوبة.");
+      PF_INI_DEMO = Object.assign({ teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], saved: "2026-11-30 17:00" }, q, { status: p.draft ? "مسودة" : adm ? "معتمد" : "بانتظار المراجعة" });
+      return DEMO_PF({ action: "pfStudent", code: p.code, as: p.as });
+    }
+    if (p.action === "pfIniDecide") {
+      if (viewer !== "admin") throw new Error("اعتماد التقييم المبدئي للمدير والمدير المساعد.");
+      if (!p.ok && !p.note) throw new Error("اكتب ملاحظة للمعلم عند إعادة التقييم.");
+      PF_INI_DEMO.status = p.ok ? "معتمد" : "أُعيد للمعلم"; PF_INI_DEMO.note = p.ok ? "" : p.note;
+      return DEMO_PF({ action: "pfStudent", code: p.code, as: p.as });
+    }
     if (p.action === "pfStudent") {
       var r = { viewer: viewer, code: p.code, name: p.code === "ط.9001" ? "طالب تجريبي أول" : "طالبة أولى", age: "9", active: true, firstSession: "2026-09-12", joined: "2026-09-10",
         teachers: [{ name: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"] }, { name: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"] }],
@@ -196,6 +211,12 @@
         r.moves = [{ date: "2026-09-10", kind: "تسجيل طالب جديد" }, { date: "2026-09-10", kind: "إضافة", to: "أ. معلمة تجريبية", toFull: names["أ. معلمة تجريبية"] },
           { date: "2026-10-03", kind: "نقل", from: "أ. معلمة تجريبية", fromFull: names["أ. معلمة تجريبية"], to: "أ. معلم تجريبي", toFull: names["أ. معلم تجريبي"] }, { date: "2026-10-20", kind: "إضافة", to: "أ. معلمة تجريبية", toFull: names["أ. معلمة تجريبية"] }]; }
       else r.origin = { kind: "move", date: "2026-10-03", from: "أ. معلمة تجريبية", fromFull: names["أ. معلمة تجريبية"], fromCat: "تأسيس", toCat: "أدب" };
+      if (PF_AGE !== null) r.age = PF_AGE;
+      r.canAge = true;
+      var ini = PF_INI_DEMO && !(viewer === "cs") ? Object.assign({}, PF_INI_DEMO) : null;
+      if (ini) { r.ini = ini; if (ini.status === "معتمد") r.progress.unshift({ month: "التقييم المبدئي", teacher: ini.teacher, full: ini.full, lv: ini.lv, hf: ini.hf, tk: ini.tk, lz: ini.lz, sum: ini.sum, nx: ini.nx, init: true }); }
+      r.canIni = viewer === "admin" || !ini || ini.status !== "معتمد";
+      r.canDecide = viewer === "admin" && !!ini && ini.status === "بانتظار المراجعة";
       return r;
     }
     if (p.action === "pfFamily") {
