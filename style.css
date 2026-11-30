@@ -211,6 +211,9 @@ html.ga-dark .tab.on { color: #0b2210; }
 .seg button.on { background: var(--green); color: #fff; border-color: var(--green); }
 .ev-item { border-top: 1px dashed var(--line); padding: 10px 0; }
 .ev-item .hd { font-weight: 700; }
+.ev-report-name { cursor: pointer; font-weight: 700; padding: 4px 2px; }
+.ev-report-name:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 4px; }
+.ev-report-body { margin-top: 8px; }
 .ev-item .rep { white-space: pre-wrap; font-size: 14px; margin: 6px 0; }
 .ev-item .asg { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .brand-logo img { display: block; height: 46px; width: auto; }

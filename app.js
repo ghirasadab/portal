@@ -5233,8 +5233,10 @@
     var f = $("evFilter").value;
     var list = EV.evals.filter(function (x) { return !f || x.status === f; });
     var opts = function (sel) { return '<option value="">— المعلم —</option>' + EV.teachers.map(function (n) { return "<option" + (n === sel ? " selected" : "") + ">" + esc(n) + "</option>"; }).join(""); };
+    var expanded = new Set(Array.from($("evList").querySelectorAll(".ev-item[open]"), function (el) { return el.dataset.id; }));
     $("evList").innerHTML = list.length ? list.map(function (x) {
-      return '<div class="ev-item" data-id="' + esc(x.id) + '"><div class="hd">' + esc(x.name) + ' <span class="badge">' + esc(x.gender) + "</span>" +
+      return '<details class="ev-item" data-id="' + esc(x.id) + '"' + (expanded.has(String(x.id)) ? " open" : "") + '>' +
+        '<summary class="ev-report-name">' + esc(x.name) + '</summary><div class="ev-report-body"><div class="hd"><span class="badge">' + esc(x.gender) + "</span>" +
         (x.age ? ' <span class="badge">' + esc(x.age) + "</span>" : "") + ' <span class="badge">' + esc(x.category) + "</span>" +
         ' <span class="badge' + (x.status === "جديد" ? " warn" : "") + '">' + esc(x.status) + (x.assigned ? ": " + esc(x.assigned) : "") + "</span></div>" +
         '<div class="note">قيّمه ' + pfTeacherLink(x.teacher) + " — " + esc(fmtDate(x.date)) + "</div>" +
@@ -5242,10 +5244,33 @@
         '<div class="asg"><select class="date-sel evT">' + opts(x.assigned) + '</select><input class="evN" placeholder="ملاحظة (اختياري)" value="' + esc(x.assignNote || "") + '" style="flex:1;min-width:120px">' +
         (x.status !== "وُزّع" ? '<button type="button" class="primary small" data-reg="1">➕ تسجيله وإضافته إلى معلم</button>' : "") +
         '<button type="button" class="ghost small" data-ev="وُزّع">توزيع فقط</button><button type="button" class="ghost small" data-ev="لم يلتحق">لم يلتحق</button>' +
-        (x.status !== "جديد" ? '<button type="button" class="ghost small" data-ev="جديد">إعادة إلى الجديد</button>' : "") + "</div></div>";
+        (x.status !== "جديد" ? '<button type="button" class="ghost small" data-ev="جديد">إعادة إلى الجديد</button>' : "") + "</div></div></details>";
     }).join("") : '<div class="note">لا توجد تقييمات في هذا التصنيف.</div>';
   }
   $("evFilter").addEventListener("change", function () { if (EV) renderEvals(); });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+      !/^(ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.key)) return;
+    var el = e.target;
+    if (!el.matches || el.isContentEditable || el.matches("input, textarea, select")) return;
+    var group = el.closest(".admin-tabs, .seg, #evList, [role=tablist]");
+    if (!group) return;
+    var reports = group.id === "evList", horizontal = e.key === "ArrowLeft" || e.key === "ArrowRight";
+    if (reports && horizontal) return;
+    var selector = reports ? ".ev-report-name" : "button";
+    if (!el.matches(selector)) return;
+    var controls = Array.from(group.querySelectorAll(selector)).filter(function (control) {
+      return !control.disabled && control.getAttribute("aria-disabled") !== "true" &&
+        !control.closest("[hidden]") && control.getClientRects().length && getComputedStyle(control).visibility === "visible";
+    });
+    var index = controls.indexOf(el);
+    if (index === -1 || controls.length < 2) return;
+    var step = e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 1;
+    if (horizontal && getComputedStyle(group).direction === "rtl") step = -step;
+    var next = controls[index + step];
+    if (next) { e.preventDefault(); next.focus(); }
+  });
 
   // نموذج تسجيل الطالب المقيَّم وإضافته إلى معلم
   var EVS = null;
@@ -5395,7 +5420,7 @@
     $("evList").closest("section").id = "evNewCard";
     EVSUB = subTabs("aEvals", [
       { k: "booked", label: "التقييمات المحجوزة", ids: ["evbCard"], load: loadEvBooked },
-      { k: "new", label: "طلبات التقييم الجديدة", ids: ["evNewCard"], load: function () { loadEvals(); loadEvg(); } },
+      { k: "new", label: "تقارير التقييمات المنتهية", ids: ["evNewCard"], load: function () { loadEvals(); loadEvg(); } },
       { k: "evg", label: "طلاب يبحثون عن مجموعة", ids: ["evgCard"], load: loadEvg }
     ], "booked");
   })();
