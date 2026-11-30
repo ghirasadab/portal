@@ -17,8 +17,8 @@
   /* ---------------- الاتصال بالخادم ---------------- */
   // الطلبات تمر في طابور: ثلاثة معًا على الأكثر، فلا تتزاحم عند فتح الصفحة الرئيسية.
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
-  var API_MAX = 3, apiBusy = 0, apiWait = [];
-  var API_READ = /^(ping|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin)$/;
+  var API_MAX = 3, apiBusy = 0, apiWait = [], apiWaitFg = [];
+  var API_READ = /^(ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin)$/;
   var API_LONG = /^(evalRegister|paySave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall)$/;
   // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
@@ -28,6 +28,10 @@
   var API_HEAVY = /^(search|history|invoiceData|stuReports)$/;
   // الطلب الذي لم يرد خلال 6 ث لا يظل يحجز خانة من الخانات الثلاث، فلا تقف بقية الطلبات خلفه (بحد أقصى 6 طلبات جارية فعلًا).
   var API_LEASE = 6000, API_ABS = 6, apiLive = 0;
+  // طلب بدأه المستخدم بنقرة (فتح تبويب مثلًا) يتقدّم على طلبات الخلفية المنتظرة، وله خانة رابعة محجوزة.
+  // وطلبات القراءة الخفيفة: محاولتان بمهلة 12 ث ثم ثالثة بمهلة 45 ث (فالضياع المتكرر لا يكلّف 57 ث).
+  var API_FG_MS = 1200, apiFgUntil = 0;
+  document.addEventListener("click", function () { apiFgUntil = Date.now() + API_FG_MS; }, true);
   function api(action, payload) {
     payload = payload || {};
     payload.action = action;
@@ -35,19 +39,32 @@
     if (asTeacher && !payload.as) payload.as = asTeacher;
     if (window.PORTAL_DEMO) return window.PORTAL_DEMO(payload);
     if (PERF.on) payload.perf = 1;   // يطلب من الخادم أزمنته (وضع القياس فقط)
-    var meta = { t0: Date.now(), q: 0, at: 0, id: ++PERF.seq };
-    var pend = PERF.on ? (PERF.pend[meta.id] = { a: action, t: meta.t0, s: "q" }) : null;   // الطلبات الجارية الآن (للوحة القياس)
+    var fg = Date.now() < apiFgUntil;
+    var meta = { t0: Date.now(), q: 0, at: 0, id: ++PERF.seq, fg: fg };
+    var pend = PERF.on ? (PERF.pend[meta.id] = { a: action, t: meta.t0, s: "q", fg: fg ? 1 : 0 }) : null;   // الطلبات الجارية الآن (للوحة القياس)
     var clean = function () { delete PERF.pend[meta.id]; };
     var out;
     if (API_LONG.test(action)) { if (pend) pend.s = "run"; out = apiFetch(action, payload, meta); }   // العمليات الطويلة لا تنتظر في الطابور ولا تحجزه
-    else out = new Promise(function (res, rej) { apiWait.push(function () { meta.q = Date.now() - meta.t0; if (pend) { pend.s = "run"; pend.t2 = Date.now(); } apiOnce(action, payload, API_READ.test(action) ? 1 : 0, meta).then(res, rej); }); apiNext(); });
+    else out = new Promise(function (res, rej) {
+      (fg ? apiWaitFg : apiWait).push(function () {
+        meta.q = Date.now() - meta.t0; if (pend) { pend.s = "run"; pend.t2 = Date.now(); }
+        apiOnce(action, payload, !API_READ.test(action) ? 0 : API_HEAVY.test(action) ? 1 : 2, meta).then(res, rej);
+      });
+      apiNext();
+    });
+    if (PERF.on) {
+      var fin = function (o) { PERF.call({ a: action, fin: o, at: meta.at, tot: Date.now() - meta.t0, q: meta.q, fg: fg ? 1 : 0, rid: meta.rid }); };
+      out.then(function () { fin("ok"); }, function (e) { fin(e && e.name === "AbortError" ? "to" : /مهلة|لم يصل رد/.test(String(e && e.message)) ? "to" : /تعذّر الاتصال/.test(String(e && e.message)) ? "net" : "err"); });
+    }
     if (pend) out.then(clean, clean);
     return out;
   }
   function apiNext() {
-    while (apiBusy < API_MAX && apiLive < API_ABS && apiWait.length) {
+    while (apiLive < API_ABS) {
+      var useFg = apiWaitFg.length && apiBusy < API_MAX + 1, useBg = !useFg && apiWait.length && apiBusy < API_MAX;
+      if (!useFg && !useBg) break;
       apiBusy++;
-      var job = apiWait.shift(), now = Date.now(), at = Math.max(now, apiNextAt);
+      var job = useFg ? apiWaitFg.shift() : apiWait.shift(), now = Date.now(), at = Math.max(now, apiNextAt);
       apiNextAt = at + API_GAP;
       if (at > now) setTimeout(job, at - now); else Promise.resolve().then(job);
     }
@@ -58,16 +75,19 @@
     apiLive++;
     var lease = setTimeout(function () { if (!rel) { rel = true; apiDone(); } }, API_LEASE);
     var done = function () { clearTimeout(lease); apiLive--; if (!rel) { rel = true; apiDone(); } else apiNext(); };
-    return apiFetch(action, payload, meta).then(function (r) { done(); return r; }, function (e) {
-      if (retries > 0 && e && e.retry) return apiFetch(action, payload, meta).then(function (r) { done(); return r; }, function (e2) { done(); throw e2; });
-      done(); throw e;
-    });
+    var attempt = function () {
+      return apiFetch(action, payload, meta).then(null, function (e) {
+        if (retries-- > 0 && e && e.retry) return attempt();
+        throw e;
+      });
+    };
+    return attempt().then(function (r) { done(); return r; }, function (e) { done(); throw e; });
   }
   // وضع القياس: يُفعَّل بفتح الرابط ?perf=1 ويُوقَف بـ ?perf=0. لا يعمل ولا يكلّف شيئًا ما دام متوقفًا.
   // يسجّل لكل طلب: انتظار الطابور، وزمن المتصفح، وزمن التنفيذ في الخادم (doPost)، وحالة كاش المصادقة وكاش الفتح.
   var PERF = (function () {
-    var P = { on: false, api: "", seq: 0, pend: {}, recs: [], cnt: { n: 0, to: 0, err: 0, net: 0, since: "" } };
-    var RK = "ga-perf", CK = "ga-perf-cnt", AK = "ga-perf-api";
+    var P = { cv: "2026-11-30-c2", calls: [], on: false, api: "", seq: 0, pend: {}, recs: [], cnt: { n: 0, to: 0, err: 0, net: 0, since: "" } };
+    var RK = "ga-perf", CK = "ga-perf-cnt", AK = "ga-perf-api", NK = "ga-perf-calls";
     function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
     var m = location.search.match(/[?&]perf=(\d)/), ma = location.search.match(/[?&]perfapi=([^&]+)/);
     if (m) { if (m[1] === "1") ls("ga-perf-on", "1"); else { ls("ga-perf-on", null); ls(RK, null); ls(CK, null); ls(AK, null); } }
@@ -78,6 +98,7 @@
       P.api = ls(AK) || "";
       try { P.recs = JSON.parse(ls(RK) || "[]"); } catch (e) { P.recs = []; }
       try { P.cnt = JSON.parse(ls(CK) || "") || P.cnt; } catch (e) {}
+      try { P.calls = JSON.parse(ls(NK) || "[]"); } catch (e) { P.calls = []; }
       if (!P.cnt.since) P.cnt.since = new Date().toISOString();
     }
     P.url = function () { return P.on && P.api ? P.api : window.PORTAL_API; };
@@ -91,7 +112,14 @@
       P.recs.push(r); if (P.recs.length > 300) P.recs = P.recs.slice(-300);
       ls(RK, JSON.stringify(P.recs)); ls(CK, JSON.stringify(c));
     };
-    P.reset = function () { P.recs = []; P.cnt = { n: 0, to: 0, err: 0, net: 0, since: new Date().toISOString() }; ls(RK, null); ls(CK, JSON.stringify(P.cnt)); };
+    // نتيجة الاستدعاء كله (بعد كل المحاولات): النهاية والزمن من دخول الطابور إلى النهاية، ولا تدخل في عدّ المحاولات
+    P.call = function (r) {
+      if (!P.on) return;
+      r.t = new Date().toISOString(); r.cv = P.cv;
+      P.calls.push(r); if (P.calls.length > 150) P.calls = P.calls.slice(-150);
+      ls(NK, JSON.stringify(P.calls));
+    };
+    P.reset = function () { P.calls = []; ls(NK, null); P.recs = []; P.cnt = { n: 0, to: 0, err: 0, net: 0, since: new Date().toISOString() }; ls(RK, null); ls(CK, JSON.stringify(P.cnt)); };
     P.setApi = function (u) { P.api = u || ""; ls(AK, u || null); };
     return P;
   })();
@@ -126,15 +154,21 @@
     var tH = 0, tJ = 0, srv = null;
     var perfRec = function (o, err) {
       if (!PERF.on) return;
-      var b = Date.now() - t0, r = { a: action, at: meta.at, q: meta.q, b: b, h: tH ? tH - t0 : null, j: tH && tJ ? tJ - tH : null, o: o };
+      var b = Date.now() - t0, r = { a: action, at: meta.at, tmo: tmo, st: t0 - meta.t0, cv: PERF.cv, rid: meta.rid, fg: meta.fg ? 1 : 0, q: meta.q, b: b, h: tH ? tH - t0 : null, j: tH && tJ ? tJ - tH : null, o: o };
       if (srv) { r.s = srv.ms; r.sa = srv.authMs; r.ap = srv.auth; r.ac = srv.acc; r.tr = srv.tr; r.ic = srv.ic; r.icm = srv.icMs; r.v = srv.build; if (srv.ms != null) r.gap = b - srv.ms; }
       if (err) r.n = String(err).slice(0, 80);
       PERF.rec(r);
     };
     var ctrl = window.AbortController ? new AbortController() : null;
     var isLong = API_LONG.test(action);   // التسجيل والإضافة إلى جداول المعلمين قد تستغرق دقيقة
-    var firstShort = !isLong && meta.at === 1 && API_READ.test(action) && !API_HEAVY.test(action);
-    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, isLong ? 150000 : firstShort ? API_FIRST : 45000);
+    var short = !isLong && meta.at <= 2 && API_READ.test(action) && !API_HEAVY.test(action);
+    var tmo = isLong ? 150000 : short ? API_FIRST : 45000;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, tmo);
+    if (PERF.on) {   // معرّف لكل محاولة يصل إلى الخادم، فيُطابَق مع تنفيذاته (ridCheck في لوحة القياس)
+      meta.rid = meta.rid ? meta.rid.replace(/\.\d+$/, "." + meta.at) : (Date.now().toString(36) + "-" + meta.id + "." + meta.at);
+      payload.rid = meta.rid;
+      var pe = PERF.pend[meta.id]; if (pe) { pe.at = meta.at; pe.ta = Date.now(); pe.rid = meta.rid; }
+    }
     return fetch(PERF.url(), {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -170,7 +204,7 @@
   function perfOpen() {
     window.gaApi = api;
     if (window.gaPerfPanel) return window.gaPerfPanel();
-    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=2"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
+    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=4"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
   }
   document.addEventListener("keydown", function (e) { if (PERF.on && e.ctrlKey && e.altKey && (e.key === "p" || e.key === "P") && !window.gaPerfPanel) perfOpen(); });
   if (PERF.on) { window.gaApi = api; if (document.body) perfBadge(); else document.addEventListener("DOMContentLoaded", perfBadge); }
@@ -933,7 +967,7 @@
     if (!canG("overview")) {   // منصب بلا إحصاءات: الرئيسية تعرض ما تسمح به صلاحياته فقط
       $("aLoading").hidden = true; $("aBody").hidden = false; $("aUpdated").textContent = "";
       if ($("aTodayCard")) $("aTodayCard").remove();
-    } else if (OV) { renderOverview(); if (!SAL) loadSal(); } else loadOverview(false);
+    } else if (OV) { renderOverview(); finLoad(finTab()); } else loadOverview(false);
     if (canG("money")) loadReady();
     loadAHome();
   }
@@ -944,7 +978,7 @@
     if (c && c.teachers) { OV = c; renderOverview(); $("aUpdated").textContent += " ⟳ جارٍ التحديث…"; }
     else { $("aLoading").hidden = false; $("aBody").hidden = true; }
     api("overview", { month: $("aMonth").value, fresh: !!fresh }).then(function (o) {
-      OV = o; SAL = null; EXP = null; viewCacheSet(ck, o); renderOverview(); loadSal();
+      OV = o; finReset(); viewCacheSet(ck, o); renderOverview(); finLoad(finTab());
     }).catch(function (e) { $("aLoading").hidden = true; if (c) $("aBody").hidden = false; showMsg("⚠ " + (e.message || e), false); });
   }
 
@@ -1035,24 +1069,59 @@
     return x || { paid: false, paidDate: "", extra: 0, deduct: 0, note: "" };
   }
   function netOf(o, t) { var x = salOf(o, t.name); return Math.round((t.salary + (x.extra || 0) - (x.deduct || 0)) * 100) / 100; }
-  function loadSal() {
-    var month = OV && OV.month;
-    if (!month) return;
-    loadCrs(month);
-    api("salList", { month: month }).then(function (res) {
-      if (!OV || OV.month !== month) return;
-      SAL = res; renderOverview();
-      return api("expList", { month: month });
-    }).then(function (res) {
-      if (!res || !OV || OV.month !== month) return;
-      EXP = res; renderExp();
-      return api("repGet", { month: month, relink: true });
-    }).then(function (res) {
-      if (!res || !OV || OV.month !== month) return;
-      if (res.report) { OV.money.report = res.report; renderOverview(); }
-      if (res.warning) showMsg("⚠ " + res.warning, false);
-    }).catch(function (e) { showMsg("⚠ تعذّر تحميل صرف الرواتب والمصروفات: " + (e.message || e), false); });
+  // الرواتب والمصروفات والتقرير المالي لا تُحمَّل مع الفتح العام: تُطلب عند فتح تبويب «الرواتب» (الأربعة) أو «المالية» (التقرير فقط).
+  // كل جزء له حالته وخطؤه داخل قسمه، ولا تظهر أرقام افتراضية على أنها مؤكدة قبل وصولها.
+  var FIN = { m: "", sal: "", exp: "", crs: "", rep: "", err: {}, warn: "" };   // "" لم يُطلب، load جارٍ، ok وصل، err تعذّر
+  function finTab() { var on = document.querySelector("[data-atab].on"); return on ? on.getAttribute("data-atab") : ""; }
+  function finReset() { SAL = null; EXP = null; CRS = null; FIN = { m: OV ? OV.month : "", sal: "", exp: "", crs: "", rep: "", err: {}, warn: "" }; }
+  function finLoad(tab) {
+    var o = OV; if (!o || (tab !== "pay" && tab !== "money")) return;
+    if (FIN.m !== o.month) finReset();
+    var need = tab === "pay" ? ["sal", "exp", "rep", "crs"] : ["rep"];
+    need.forEach(function (k) { if (FIN[k] === "" || FIN[k] === "err") finStart(k, o.month); });
+    finStatus();
   }
+  function finStart(k, month) {
+    FIN[k] = "load"; delete FIN.err[k]; if (k === "rep") FIN.warn = "";
+    var live = function () { return OV && OV.month === month && FIN.m === month; };
+    var fail = function (e) { if (!live()) return; FIN[k] = "err"; FIN.err[k] = (e && e.message) || String(e); finStatus(); if (k === "sal") { renderOverview(); } if (k === "exp") renderExp(); };
+    if (k === "sal") api("salList", { month: month }).then(function (res) { if (!live()) return; SAL = res; FIN.sal = "ok"; renderOverview(); finStatus(); }, fail);
+    else if (k === "exp") api("expList", { month: month }).then(function (res) { if (!live()) return; EXP = res; FIN.exp = "ok"; renderExp(); finStatus(); }, fail);
+    else if (k === "rep") api("repGet", { month: month, relink: true }).then(function (res) {
+      if (!live()) return;
+      FIN.rep = "ok"; if (res.warning) FIN.warn = res.warning;
+      if (res.report) { OV.money.report = res.report; renderOverview(); }
+      finStatus();
+    }, fail);
+    else if (k === "crs") loadCrs(month);
+  }
+  // سطر الحالة فوق جدول الرواتب وفوق الملخص المالي، وتعتيم الأرقام التي لم تُؤكَّد بعد
+  function finStatus() {
+    var retry = function (k) { return ' <button type="button" class="ghost small" data-finretry="' + k + '">إعادة المحاولة</button>'; };
+    var p = $("pState"), m = $("mState"), tab = finTab(), html = "";
+    if (FIN.sal === "load") html = "⟳ جارٍ تحميل القبض والحوافز والخصومات… الصافي والمقبوض يظهران بعد وصولها.";
+    else if (FIN.sal === "err") html = "⚠ تعذّر تحميل القبض والحوافز والخصومات (" + esc(FIN.err.sal) + ")." + retry("sal");
+    if (p) { p.innerHTML = html; p.hidden = !html; }
+    var h2 = "";
+    if (FIN.rep === "load") h2 = "⟳ جارٍ مطابقة أرقام الرواتب والمصروفات في «التقرير المالي»… الأرقام المعروضة من آخر قراءة.";
+    else if (FIN.rep === "err") h2 = "⚠ تعذّرت مطابقة أرقام الرواتب والمصروفات (" + esc(FIN.err.rep) + ")؛ الأرقام المعروضة من آخر قراءة وقد لا تشمل آخر تعديل." + retry("rep");
+    else if (FIN.warn) h2 = "⚠ " + esc(FIN.warn);
+    if (m) { m.innerHTML = h2; m.hidden = !h2; }
+    if ($("aMoney")) $("aMoney").classList.toggle("unconfirmed", FIN.rep === "load" || FIN.rep === "err");
+    if ($("xKpis")) $("xKpis").classList.toggle("unconfirmed", FIN.rep === "load" || FIN.rep === "err");
+    var pm = $("pMState"); if (pm) { pm.innerHTML = tab === "pay" ? h2 : ""; pm.hidden = !(tab === "pay" && h2); }
+  }
+  (function finUi() {
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-finretry]"); if (!b || !OV) return;
+      finStart(b.getAttribute("data-finretry"), OV.month); finStatus();
+    });
+    if ($("pKpis")) $("pKpis").insertAdjacentHTML("beforebegin", '<div class="note fin-state" id="pState" hidden></div><div class="note fin-state" id="pMState" hidden></div>');
+    if ($("aMoney")) $("aMoney").insertAdjacentHTML("beforebegin", '<div class="note fin-state" id="mState" hidden></div>');
+    var st = document.createElement("style");
+    st.textContent = ".fin-state{margin:6px 0;color:var(--muted)}.unconfirmed .kpi{opacity:.55}.unconfirmed .kpi .v{filter:blur(.4px)}";
+    document.head.appendChild(st);
+  })();
   // تحديث أرقام «التقرير المالي» بعد أي حفظ (الحافز والخصم والمصروفات تدخل فيه)
   function refreshRep() {
     var month = OV && OV.month; if (!month) return;
@@ -1088,7 +1157,7 @@
         money(t.beforeBonus) + "</td><td>" + (t.bonus ? money(t.bonus) : "—") + "</td><td><b>" + money(t.salary) + "</b></td>" +
         '<td><span class="sal-wrap plus" title="حافز إضافي"><b>+</b><input class="sal-in" data-sf="extra" inputmode="decimal" placeholder="حافز" value="' + (x.extra || "") + '" aria-label="حافز إضافي ' + esc(t.name) + '"' + dis + "></span></td>" +
         '<td><span class="sal-wrap minus" title="خصم"><b>−</b><input class="sal-in" data-sf="deduct" inputmode="decimal" placeholder="خصم" value="' + (x.deduct || "") + '" aria-label="خصم ' + esc(t.name) + '"' + dis + "></span></td>" +
-        '<td data-net><b>' + money(netOf(o, t)) + "</b></td>" +
+        '<td data-net><b>' + (ready ? money(netOf(o, t)) : "…") + "</b></td>" +
         '<td><input class="sal-note" data-sf="note" maxlength="200" placeholder="اختياري" value="' + esc(x.note || "") + '" aria-label="سبب ' + esc(t.name) + '"' + dis + "></td><td>" + note + "</td></tr>";
     }).join("") || '<tr><td colspan="13" class="note">لا يوجد معلمون في هذا التصنيف.</td></tr>';
     payTotals(o, rows, ok, got);
@@ -1100,15 +1169,16 @@
       tot.s += t.sessions; tot.h += t.hours; tot.e += t.evaluations; tot.a += t.beforeBonus || 0; tot.b += t.bonus; tot.p += t.salary;
       tot.x += x.extra || 0; tot.d += x.deduct || 0; tot.n += netOf(o, t);
     });
+    var sr = SAL && SAL.month === o.month;
     $("pTable").querySelector("tfoot").innerHTML = "<tr><td>الإجمالي (" + rows.length + ")</td><td></td><td>" + numf(tot.s) + "</td><td>" + numf(tot.h, 2) + "</td><td>" + numf(tot.e) + "</td><td>" +
-      money(tot.a) + "</td><td>" + money(tot.b) + "</td><td>" + money(tot.p) + "</td><td>" + (tot.x ? money(tot.x) : "") + "</td><td>" + (tot.d ? money(tot.d) : "") + "</td><td>" + money(tot.n) + "</td><td></td><td></td></tr>";
+      money(tot.a) + "</td><td>" + money(tot.b) + "</td><td>" + money(tot.p) + "</td><td>" + (!sr ? "…" : tot.x ? money(tot.x) : "") + "</td><td>" + (!sr ? "…" : tot.d ? money(tot.d) : "") + "</td><td>" + (sr ? money(tot.n) : "…") + "</td><td></td><td></td></tr>";
     var all = ok.reduce(function (a, t) { return a + netOf(o, t); }, 0), bon = got.reduce(function (a, t) { return a + t.bonus; }, 0);
     var paidList = ok.filter(function (t) { return salOf(o, t.name).paid; });
     var paidSum = paidList.reduce(function (a, t) { return a + netOf(o, t); }, 0);
     var hrs = ok.reduce(function (a, t) { return a + t.hours; }, 0), gross = ok.reduce(function (a, t) { return a + t.salary; }, 0);
     $("pKpis").innerHTML = [
-      kpi("إجمالي الرواتب (الصافي)", money(all), ok.length + " معلمًا"),
-      kpi("المقبوض", paidList.length + " من " + ok.length, "مجموعه " + money(paidSum) + " — المتبقي " + money(all - paidSum), paidList.length < ok.length ? "warn" : ""),
+      sr ? kpi("إجمالي الرواتب (الصافي)", money(all), ok.length + " معلمًا") : kpi("إجمالي الرواتب (الصافي)", "…", FIN.sal === "err" ? "تعذّر التحميل" : "جارٍ التحميل"),
+      sr ? kpi("المقبوض", paidList.length + " من " + ok.length, "مجموعه " + money(paidSum) + " — المتبقي " + money(all - paidSum), paidList.length < ok.length ? "warn" : "") : kpi("المقبوض", "…", FIN.sal === "err" ? "تعذّر التحميل" : "جارٍ التحميل"),
       kpi("حافز الإنترنت", got.length + " من " + ok.length, "مجموعه " + money(bon)),
       kpi("متوسط أجر الساعة", money(hrs ? (gross - bon) / hrs : 0), "دون الحافز")
     ].join("");
@@ -1251,10 +1321,15 @@
   })();
   function loadCrs(month) {
     if (!$("crCard")) return;
+    FIN.crs = "load";
     api("crsList", { month: month }).then(function (r) {
       if (!OV || OV.month !== month) return;
-      CRS = r; renderCrs();
-    }).catch(function (e) { $("crList").innerHTML = '<div class="note">⚠ ' + esc(e.message || e) + "</div>"; });
+      CRS = r; FIN.crs = "ok"; renderCrs();
+    }).catch(function (e) {
+      if (!OV || OV.month !== month) return;
+      FIN.crs = "err"; FIN.err.crs = (e && e.message) || String(e);
+      $("crList").innerHTML = '<div class="note">⚠ تعذّر تحميل رسوم الدورات (' + esc(e.message || e) + ') <button type="button" class="ghost small" data-finretry="crs">إعادة المحاولة</button></div>';
+    });
   }
   function renderCrs() {
     if (!$("crCard") || !CRS || !OV || CRS.month !== OV.month) return;
@@ -1267,7 +1342,10 @@
   function renderExp() {
     if (!$("xCard") || !OV) return;
     var ex = EXP && EXP.month === OV.month ? EXP : null;
-    if (!ex) { $("xList").innerHTML = '<div class="note">جارٍ التحميل…</div>'; $("xKpis").innerHTML = ""; return; }
+    if (!ex) {
+      $("xList").innerHTML = FIN.exp === "err" ? '<div class="note">⚠ تعذّر تحميل المصروفات (' + esc(FIN.err.exp) + ') <button type="button" class="ghost small" data-finretry="exp">إعادة المحاولة</button></div>' : '<div class="note">' + (FIN.exp === "load" ? "⟳ " : "") + "جارٍ التحميل…</div>";
+      $("xKpis").innerHTML = ""; return;
+    }
     var sum = {}, ded = 0;
     ex.rows.forEach(function (r) { sum[r.kind] = (sum[r.kind] || 0) + r.amount; if (r.kind === "موظف") ded += r.deduct; });
     var b = ex.base || {}, r0 = OV.money && OV.money.report;
@@ -1275,7 +1353,7 @@
       kpi("أجور العاملين", money((sum["موظف"] || 0) + (b.wages || 0)), ded ? "خصم الموظفين " + money(ded) : ""),
       kpi("إعلانات", money((sum["إعلانات"] || 0) + (b.ads || 0))),
       kpi("اشتراكات وخدمات ومصاريف أخرى", money((sum["اشتراكات وخدمات"] || 0) + (sum["مصاريف أخرى"] || 0) + (b.other || 0))),
-      kpi("إجمالي المصروفات", r0 ? money(r0.expenses) : "—", "رواتب المعلمين وحوافزهم وما سبق", "hl")
+      kpi("إجمالي المصروفات", r0 && FIN.rep === "ok" ? money(r0.expenses) : "…", FIN.rep === "err" ? "تعذّرت المطابقة" : FIN.rep === "load" ? "جارٍ التحديث" : "رواتب المعلمين وحوافزهم وما سبق", "hl")
     ].join("");
     var h = "";
     X_KINDS.forEach(function (k) {
@@ -4571,6 +4649,8 @@
       $("aMonth").hidden = own; $("aFresh").hidden = own;
       if (t === "evals") { if (EVSUB) EVSUB.reload(); else { loadEvals(); loadEvBooked(); loadEvg(); } }
       if (t === "today" && AD) loadAHome();
+      if (t === "pay" || t === "money") finLoad(t);
+      finStatus();
       if (t === "invoices") { loadInvoices(); loadReady(); }
       document.querySelectorAll("[data-sec]").forEach(function (x) { x.hidden = x.getAttribute("data-sec") !== t; });
       if (t === "arch") $("aQ").focus();
