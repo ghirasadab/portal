@@ -227,7 +227,7 @@
   function perfOpen() {
     window.gaApi = api;
     if (window.gaPerfPanel) return window.gaPerfPanel();
-    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=7"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
+    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=8"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
   }
   document.addEventListener("keydown", function (e) { if (PERF.on && e.ctrlKey && e.altKey && (e.key === "p" || e.key === "P") && !window.gaPerfPanel) perfOpen(); });
   if (PERF.on) { window.gaApi = api; if (document.body) perfBadge(); else document.addEventListener("DOMContentLoaded", perfBadge); }
