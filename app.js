@@ -3842,6 +3842,26 @@
   // نسخة محفوظة في المتصفح: تظهر القائمة فورًا من آخر فتح، ثم تتحدث من الخادم في الخلفية
   function viewCacheGet(k) { try { var v = localStorage.getItem("ga-vc|" + k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
   function viewCacheSet(k, v) { try { localStorage.setItem("ga-vc|" + k, JSON.stringify(v)); } catch (e) {} }
+  // أزرار أقسام داخل التبويب: يظهر قسم واحد، ولا يُحمَّل إلا عند فتحه. groups: [{k, label, ids, load}]
+  function subTabs(rootId, groups, def) {
+    var root = $(rootId); if (!root) return null;
+    var seg = document.createElement("div"); seg.className = "seg sm"; seg.id = rootId + "Seg";
+    seg.innerHTML = groups.map(function (g) { return '<button type="button" data-sk="' + g.k + '">' + g.label + "</button>"; }).join("");
+    root.insertBefore(seg, root.firstChild);
+    var cur = def || groups[0].k;
+    function show(k, noLoad) {
+      cur = k;
+      groups.forEach(function (g) {
+        var on = g.k === k;
+        [].forEach.call(seg.querySelectorAll("button"), function (b) { if (b.getAttribute("data-sk") === g.k) b.classList.toggle("on", on); });
+        g.ids.forEach(function (id) { var el = $(id); if (el) el.hidden = !on; });
+        if (on && !noLoad && g.load) g.load();
+      });
+    }
+    seg.addEventListener("click", function (e) { var b = e.target.closest("button[data-sk]"); if (b) show(b.getAttribute("data-sk")); });
+    show(cur, true);
+    return { show: show, reload: function () { show(cur); } };
+  }
   // قسم يظهر وحده أول ما يصل رده: آخر نسخة محفوظة فورًا ثم التحديث. fresh = تجاهل المحفوظ (بعد اعتماد أو حفظ)
   function secLoad(key, call, render, fail, fresh) {
     var c = fresh ? null : viewCacheGet(key);
@@ -4465,7 +4485,7 @@
       if ($("aMr")) $("aMr").hidden = t !== "mreports";
       if (t === "mreports") loadMrAdmin(AMR && AMR.month);
       $("aMonth").hidden = own; $("aFresh").hidden = own;
-      if (t === "evals") { loadEvals(); loadEvBooked(); loadEvg(); }
+      if (t === "evals") { if (EVSUB) EVSUB.reload(); else { loadEvals(); loadEvBooked(); loadEvg(); } }
       if (t === "today" && AD) loadAHome();
       if (t === "invoices") { loadInvoices(); loadReady(); }
       document.querySelectorAll("[data-sec]").forEach(function (x) { x.hidden = x.getAttribute("data-sec") !== t; });
@@ -4671,6 +4691,16 @@
       if (EV && !($("evList").contains(document.activeElement))) renderEvals();
     }).catch(function (e) { $("evgList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
   }
+  var EVSUB = null;
+  (function buildEvSub() {
+    if (!NX || !$("aEvals") || !$("evList")) return;
+    $("evList").closest("section").id = "evNewCard";
+    EVSUB = subTabs("aEvals", [
+      { k: "booked", label: "التقييمات المحجوزة", ids: ["evbCard"], load: loadEvBooked },
+      { k: "new", label: "طلبات التقييم الجديدة", ids: ["evNewCard"], load: function () { loadEvals(); loadEvg(); } },
+      { k: "evg", label: "طلاب يبحثون عن مجموعة", ids: ["evgCard"], load: loadEvg }
+    ], "booked");
+  })();
   // سطر الحالة وزر الطلب داخل بطاقة التقييم
   function evgLine(x) {
     if (x.category !== "أدب") return "";
@@ -4775,7 +4805,7 @@
     var ak = e.target.closest("[data-evgask]");
     if (ak) { var x = EV.evals.filter(function (y) { return y.id === ak.getAttribute("data-evgask"); })[0]; if (x && EVG) evgOpenAsk(x); return; }
     var sh = e.target.closest("[data-evgshow]");
-    if (sh) { var el = document.getElementById("evg-" + sh.getAttribute("data-evgshow")); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    if (sh) { if (EVSUB) EVSUB.show("evg", true); var el = document.getElementById("evg-" + sh.getAttribute("data-evgshow")); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }
   });
 
   /* ======================= الصفحة الرئيسية: ملخص الشهر فوق، وشغل اليوم تحته =======================
