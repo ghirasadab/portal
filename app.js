@@ -5233,7 +5233,7 @@
     if (!after || !NX) return;
     after.insertAdjacentHTML("afterend", '<button type="button" class="tab" data-atab="messages">رسائل المعلمين</button>');
     $("adminView").insertAdjacentHTML("beforeend", '<div id="aMsg" hidden><section class="card"><h2>رسالة إلى المعلمين</h2>' +
-      '<p class="note">تصل بالبريد باسم «غراس الأدب»، ويصل رد المعلم إلى بريدك. اكتب {الاسم} ليُوضع مكانها اسم كل معلم.</p><div class="msg" id="msgMsg" hidden></div>' +
+      '<p class="note">تصل بالبريد باسم «غراس الأدب»، ويصل رد المعلم إلى بريد غراس. اكتب {الاسم} ليُوضع مكانها اسم كل معلم.</p><div class="msg" id="msgMsg" hidden></div>' +
       '<div class="field"><label for="msgTpl">قالب</label><select id="msgTpl"><option value="">— بلا قالب —</option>' + MSG_TPL.map(function (x) { return '<option value="' + x.k + '">' + esc(x.l) + "</option>"; }).join("") + "</select></div>" +
       '<div class="field"><label for="msgSubj">العنوان</label><input id="msgSubj" maxlength="150"></div>' +
       '<div class="field"><label for="msgBody">الرسالة</label><textarea id="msgBody" rows="7" maxlength="5000"></textarea></div>' +
