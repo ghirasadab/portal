@@ -4194,7 +4194,7 @@
     after.insertAdjacentHTML("afterend", '<button type="button" class="tab" data-atab="mreports">التقارير الشهرية <span class="badge warn" id="mrBadge" hidden></span></button>');
     $("adminView").insertAdjacentHTML("beforeend", '<div id="aMr" hidden><section class="card"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">التقارير الشهرية</h2>' +
       '<select id="mrMonth" aria-label="الشهر"></select></div><p class="note" id="mrPeriod"></p><div class="msg" id="mrAMsg" hidden></div>' +
-      '<div class="seg" id="mrSeg" style="margin:10px 0 14px"><button type="button" class="on" data-mrsec="t">مراجعة تقارير المعلمين</button><button type="button" data-mrsec="f">ملفات الأسر</button></div>' +
+      '<div class="seg sm" id="mrSeg"><button type="button" class="on" data-mrsec="t">مراجعة تقارير المعلمين</button><button type="button" data-mrsec="f">ملفات الأسر</button></div>' +
       '<div id="mrTeachers"><div class="loading">جارٍ التحميل…</div></div></section>' +
       '<section class="card" id="mrRevBox" hidden></section>' +
       '<section class="card" id="mrSecF" hidden><h3 style="margin-top:0">ملفات الأسر</h3><p class="note">تُجمع تقارير أبناء كل أسرة المعتمدة في ملف واحد. أرسله لولي الأمر بعد اعتماد تقارير كل أبنائه.</p><div id="mrFams"></div>' +
