@@ -23,6 +23,15 @@
     }).sort(function (x, y) { return y.n - x.n; });
   }
 
+  function pending() {
+    var now = Date.now();
+    return Object.keys(P.pend || {}).map(function (k) { var r = P.pend[k]; return { a: r.a, s: r.s, wait: now - r.t, run: r.t2 ? now - r.t2 : 0 }; });
+  }
+  function pendText() {
+    var a = pending();
+    return a.length ? a.map(function (r) { return r.a + (r.s === "q" ? " (ينتظر في الطابور " + f(r.wait) + ")" : " (يعمل منذ " + f(r.run || r.wait) + ")"); }).join("، ") : "لا شيء";
+  }
+
   function report() {
     var c = P.cnt, L = [];
     L.push("تقرير قياس بوابة غراس — " + new Date().toLocaleString("ar-EG"));
@@ -30,6 +39,7 @@
     L.push("الخادم المستعمل: " + (P.api ? "اختبار " + P.api.slice(-14) : "الأساسي") + " | الإصدار: " + (build ? build.build + " (كاش الفتح: " + build.initCache + "، الدور: " + build.role + ")" : "لم يُفحص"));
     L.push("الجهاز: " + navigator.userAgent.slice(0, 90) + " | الشبكة: " + ((navigator.connection && (navigator.connection.effectiveType + " rtt=" + navigator.connection.rtt)) || "؟"));
     L.push("منذ " + c.since + ": إجمالي المحاولات " + c.n + "، مهلات " + c.to + " (" + (c.n ? (100 * c.to / c.n).toFixed(1) : 0) + "%)، انقطاع " + c.net + "، أخطاء خادم " + c.err);
+    L.push("طلبات جارية وقت التقرير: " + pendText());
     L.push("");
     L.push("الإجراء | عدد | مهلات | انتظار الطابور p50/p90 | زمن المتصفح p50/p90 | زمن doPost p50/p90 | الفرق p50 | تحليل الرد p50 | مصادقة بلا كاش | كاش الفتح");
     groups().forEach(function (g) {
@@ -73,7 +83,7 @@
     d.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>لوحة القياس</b><button data-a="x" style="margin-inline-start:auto">إغلاق</button></div>' +
       '<div style="margin:8px 0;font-size:12.5px">الخادم: <b>' + (P.api ? "اختبار …" + esc(P.api.slice(-14)) : "الأساسي") + "</b> · الإصدار: <b>" + esc(build ? build.build : "لم يُفحص") + "</b> · كاش الفتح: <b>" + esc(build ? build.initCache : "؟") + "</b><br>الواجهة من: <b>" + esc(hostInfo || "…") + "</b><br>المحاولات: <b>" + c.n + "</b> · مهلات: <b>" + c.to + "</b> (" + (c.n ? (100 * c.to / c.n).toFixed(1) : 0) + "%) · انقطاع: " + c.net + " · أخطاء: " + c.err + "</div>" +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button data-a="ping">ping ×5</button><button data-a="rep">تقرير للنسخ</button><button data-a="api">عنوان خادم الاختبار</button><button data-a="reset">تصفير</button><button data-a="off">إيقاف القياس</button></div>' +
-      '<div style="overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:12px" border="1" cellpadding="3"><tr><th>الإجراء</th><th>عدد</th><th>مهلات</th><th>طابور</th><th>متصفح</th><th>doPost</th><th>الفرق</th></tr>' + rows + "</table></div>" +
+      '<div style="font-size:12.5px;margin:4px 0">قيد التنفيذ الآن: <b>' + esc(pendText()) + '</b> <button data-a="ref">تحديث</button></div><div style="overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:12px" border="1" cellpadding="3"><tr><th>الإجراء</th><th>عدد</th><th>مهلات</th><th>طابور</th><th>متصفح</th><th>doPost</th><th>الفرق</th></tr>' + rows + "</table></div>" +
       '<textarea id="gaPerfT" readonly style="width:100%;height:140px;margin-top:8px;font:11px monospace;direction:ltr" hidden></textarea>';
   }
 
@@ -88,6 +98,7 @@
       else if (a === "ping") { e.target.disabled = true; e.target.textContent = "جارٍ…"; runPing(5).then(render); }
       else if (a === "rep") { var t = $("gaPerfT"); t.hidden = false; t.value = report(); t.focus(); t.select(); try { navigator.clipboard.writeText(t.value).catch(function () {}); } catch (x) {} }
       else if (a === "api") { var u = prompt("ألصق رابط نشر الاختبار (ينتهي بـ /exec). اتركه فارغًا للرجوع للأساسي:", P.api || ""); if (u !== null) { u = u.trim(); if (!u || /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) { P.setApi(u); build = null; location.reload(); } else alert("الرابط غير صالح."); } }
+      else if (a === "ref") render();
       else if (a === "reset") { P.reset(); render(); }
       else if (a === "off") { try { localStorage.removeItem("ga-perf-on"); } catch (x) {} location.reload(); }
     });
