@@ -18,7 +18,7 @@
   // الطلبات تمر في طابور: ثلاثة معًا على الأكثر، فلا تتزاحم عند فتح الصفحة الرئيسية.
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
   var API_MAX = 3, apiBusy = 0, apiWait = [], apiWaitFg = [];
-  var API_READ = /^(ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin)$/;
+  var API_READ = /^(ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats)$/;
   var API_LONG = /^(evalRegister|paySave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall)$/;
   // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
@@ -2919,7 +2919,7 @@
     $("ztActions").innerHTML = ""; $("ztFoot").textContent = ""; zDisarm();
     if (!t) return;
     var next = nextLbl(TCH.month);
-    $("ztInfo").innerHTML = "<b>" + esc(t.name) + '</b> <span class="badge">' + T_PILL[t.state] + "</span>" + (t.state === "stopping" ? "<br><small>يتوقف بعد قفل " + esc(t.stopAfter) + "</small>" : "") +
+    $("ztInfo").innerHTML = "<b>" + pfTeacherLink(t.name) + '</b> <span class="badge">' + T_PILL[t.state] + "</span>" + (t.state === "stopping" ? "<br><small>يتوقف بعد قفل " + esc(t.stopAfter) + "</small>" : "") +
       "<br><small>" + (t.students.length ? "طلابه الحاليون (" + t.students.length + "): " + esc(t.students.join("، ")) : "لا يوجد طلاب مسجَّلون لديه حاليًا.") + "</small>";
     var acts = { active: [["leave", "🏖️ تسجيل إجازة"], ["stop", "⏸️ إيقاف بنهاية الشهر"]], leave: [["endLeave", "✅ إنهاء الإجازة"], ["stop", "⏸️ إيقاف بنهاية الشهر"]],
       stopping: [["cancelStop", "↩️ إلغاء الإيقاف"]], stopped: [["resume", "▶️ إعادة التفعيل"]] }[t.state];
@@ -3435,6 +3435,12 @@
   function isSession() { return getToken().indexOf("S1.") === 0; }
   function setToken(t) { try { localStorage.setItem(TOKEN_KEY, t); } catch (e) { window.__tok = t; } }
   function logout() {
+    if ($("pfWrap")) {
+      ++PF_SEQ;
+      PF_STACK.length = 0;
+      $("pfWrap").remove();
+      document.body.style.overflow = "";
+    }
     try { localStorage.removeItem(TOKEN_KEY); } catch (e) { window.__tok = ""; }
     viewCacheClear();
     location.href = location.pathname;
@@ -4791,7 +4797,7 @@
    * اسم الطالب رابط يفتح صفحته، واسم ولي الأمر رابط يفتح صفحة أسرته (للإدارة فقط).
    * الصفحة تُفتح فوق التبويب الحالي وزر «رجوع» يعيد إليه، فلا تتغير التبويبات ولا أقسامها الفرعية.
    * البيانات تُجلب عند الضغط فقط (pfStudent / pfFamily)، فلا تؤثر في سرعة فتح البورتال. */
-  var PF_STACK = [], PF_NAMES = null;
+  var PF_STACK = [], PF_SEQ = 0;
   (function pfStyles() {
     document.head.insertAdjacentHTML("beforeend", "<style>" +
       "a.pf-link{color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:var(--orange,#E65100);text-underline-offset:4px;cursor:pointer}" +
@@ -4811,13 +4817,21 @@
   })();
   function pfStu(code, name) { return code ? '<a class="pf-link" data-pst="' + esc(code) + '">' + esc(name) + "</a>" : esc(name); }
   function pfFam(fid, name) { return fid && ROLE !== "teacher" ? '<a class="pf-link" data-pfm="' + esc(fid) + '">' + esc(name) + "</a>" : esc(name); }
+  function pfTeacherLink(name, full) {
+    return ROLE !== "teacher" && name
+      ? '<button type="button" class="link-btn pf-link" data-pft="' + esc(name) + '">' + esc(full || name) + "</button>"
+      : esc(full || name);
+  }
   document.addEventListener("click", function (e) {
-    var a = e.target.closest && e.target.closest("[data-pst],[data-pfm]"); if (!a) return;
+    var a = e.target.closest && e.target.closest("[data-pst],[data-pfm],[data-pft]"); if (!a) return;
     e.preventDefault(); e.stopPropagation();
-    if (a.hasAttribute("data-pst")) pfOpen("s", a.getAttribute("data-pst")); else pfOpen("f", a.getAttribute("data-pfm"));
+    if (a.hasAttribute("data-pst")) pfOpen("s", a.getAttribute("data-pst"));
+    else if (a.hasAttribute("data-pfm")) pfOpen("f", a.getAttribute("data-pfm"));
+    else pfOpen("t", a.getAttribute("data-pft"));
   }, true);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && $("pfWrap")) pfBack(); });
   function pfOpen(kind, id, back) {
+    var seq = ++PF_SEQ;
     if (!back) PF_STACK.push([kind, id]);
     var w = $("pfWrap");
     if (!w) {
@@ -4829,16 +4843,23 @@
     var inn = w.querySelector(".pf-in"), backTxt = PF_STACK.length > 1 ? "→ رجوع" : "→ رجوع إلى البورتال";
     inn.innerHTML = '<button type="button" class="pf-back">' + backTxt + '</button><section class="card"><div class="loading">جارٍ التحميل…</div></section>';
     w.scrollTop = 0;
-    var call = kind === "s" ? api("pfStudent", { code: id }) : api("pfFamily", { fid: id });
+    var call = kind === "s" ? api("pfStudent", { code: id })
+      : kind === "f" ? api("pfFamily", { fid: id }) : api("pfTeacher", { teacher: id });
     call.then(function (r) {
-      if (!$("pfWrap") || PF_STACK[PF_STACK.length - 1][1] !== id) return;
+      if (seq !== PF_SEQ) return;
       if (kind === "s") PF_CUR = r;
-      inn.innerHTML = '<button type="button" class="pf-back">' + backTxt + "</button>" + (kind === "s" ? pfStudentHtml(r) : pfFamilyHtml(r));
+      var html = kind === "s" ? pfStudentHtml(r) : kind === "f" ? pfFamilyHtml(r) : pfTeacherHtml(r);
+      inn.innerHTML = '<button type="button" class="pf-back">' + backTxt + "</button>" + html;
+      if (kind === "t") pfBindTeacher(inn, r, seq);
+      inn.querySelector(".pf-back").focus();
     }).catch(function (x) {
+      if (seq !== PF_SEQ) return;
       inn.innerHTML = '<button type="button" class="pf-back">' + backTxt + '</button><section class="card"><div class="note">⚠ ' + esc(x.message) + "</div></section>";
+      inn.querySelector(".pf-back").focus();
     });
   }
   function pfBack() {
+    ++PF_SEQ;
     PF_STACK.pop();
     if (PF_STACK.length) { var p = PF_STACK[PF_STACK.length - 1]; return pfOpen(p[0], p[1], true); }
     var w = $("pfWrap"); if (w) w.remove();
@@ -4849,7 +4870,7 @@
   function pfAge(a) { a = String(a || "").trim(); if (!a) return "—"; var n = Number(a.replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; })); return isNaN(n) ? a : n === 1 ? "سنة واحدة" : n === 2 ? "سنتان" : n <= 10 ? n + " سنوات" : n + " سنة"; }
   function pfCourse(c) {
     var cat = c.cat || (c.missing ? "تعذّر فتح جدوله" : "—");
-    return '<div class="pf-cr"><span>' + esc(cat) + (c.cat ? (c.group ? " (جماعي)" : " (فردي)") : "") + "</span><b>" + esc(c.full || c.teacher) + "</b>" + (c.days ? '<span class="note">' + esc(c.days) + "</span>" : "") + "</div>";
+    return '<div class="pf-cr"><span>' + esc(cat) + (c.cat ? (c.group ? " (جماعي)" : " (فردي)") : "") + "</span><b>" + pfTeacherLink(c.teacher, c.full) + "</b>" + (c.days ? '<span class="note">' + esc(c.days) + "</span>" : "") + "</div>";
   }
   // المستوى والنسب: سهم صاعد أو نازل مقارنة بالشهر السابق
   var PF_LV = ["يحتاج متابعة", "جيد", "جيد جدًا", "ممتاز"], PF_LZ = ["يتأخر كثيرًا أو يغيب", "يتأخر أحيانًا", "ملتزم دائمًا"];
@@ -4908,7 +4929,7 @@
       '<p class="pf-sub">' + esc(r.code) + (r.fid ? " · أسرة " + pfFam(r.fid, r.parent || r.fid) + " (" + esc(r.fid) + ")" : "") + "</p>" +
       '<div class="pf-kv"><div id="pfAgeBox"><span>السن عند الانضمام</span><b>' + esc(pfAge(r.age)) + "</b>" + (r.canAge ? ' <a class="pf-edit" data-pfa="age">تعديل</a>' : "") + "</div><div><span>أول مجلس</span><b>" + first + "</b></div>" +
       (cats.length ? "<div><span>يدرس الآن</span><b>" + esc(cats.join(" · ")) + "</b></div>" : "") +
-      (!teach && r.teachers.length ? "<div><span>المعلمون الآن</span><b>" + esc(r.teachers.map(function (t) { return t.full || t.name; }).join("، ")) + "</b></div>" : "") +
+      (!teach && r.teachers.length ? "<div><span>المعلمون الآن</span><b>" + r.teachers.map(function (t) { return pfTeacherLink(t.name, t.full); }).join("، ") + "</b></div>" : "") +
       (!teach && r.pkg ? "<div><span>الباقة الشهرية</span><b>" + esc(r.pkg) + " مجالس</b></div>" : "") + "</div>" +
       (r.courses.length && !teach ? '<div style="margin-top:8px">' + r.courses.map(pfCourse).join("") + "</div>" : "") +
       (teach ? '<div class="pf-origin">' + pfOriginTxt(r.origin) + "</div>" : "");
@@ -4973,8 +4994,8 @@
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("#pfWrap [data-pfa]"); if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    var act = b.getAttribute("data-pfa"), sec = $("pfIni"), code = sec ? sec.getAttribute("data-code") : (PF_CUR && PF_CUR.code), msg = $("pfIniMsg");
-    var fail = function (er) { b.disabled = false; if (msg) msg.textContent = "⚠ " + (er && er.message || er); else alert(er && er.message || er); };
+    var act = b.getAttribute("data-pfa"), sec = $("pfIni"), code = sec ? sec.getAttribute("data-code") : (PF_CUR && PF_CUR.code), msg = $("pfIniMsg"), seq0 = PF_SEQ;
+    var fail = function (er) { if (seq0 !== PF_SEQ) return; b.disabled = false; if (msg) msg.textContent = "⚠ " + (er && er.message || er); else alert(er && er.message || er); };
     if (act === "ini-edit") { $("pfIniForm").innerHTML = pfIniForm(PF_CUR); b.hidden = true; return; }
     if (act === "age") {
       var cur = String((PF_CUR && PF_CUR.age) || "").replace(/\D/g, "");
@@ -4982,7 +5003,7 @@
       b.hidden = true; return;
     }
     b.disabled = true; if (msg) msg.textContent = "جارٍ الحفظ…";
-    var done = function (r) { pfRerender(r); var m = $("pfIniMsg"); if (m) m.textContent = "✓ تم الحفظ."; };
+    var done = function (r) { if (seq0 !== PF_SEQ) return; pfRerender(r); var m = $("pfIniMsg"); if (m) m.textContent = "✓ تم الحفظ."; };
     if (act === "age-save") { api("pfAge", { code: code, age: pfVal("pfAgeIn") }).then(done, fail); return; }
     if (act === "ini-draft" || act === "ini-send") {
       api("pfIniSave", { code: code, draft: act === "ini-draft", p: { lv: pfVal("pfiLv"), hf: pfVal("pfiHf"), tk: pfVal("pfiTk"), lz: pfVal("pfiLz"), li: pfVal("pfiLi"),
@@ -5017,6 +5038,74 @@
     if (r.viewer === "cs") h += '<p class="note" style="text-align:center">تظهر هذه الصفحة لخدمة العملاء دون الواتساب والأرقام المالية.</p>';
     return h;
   }
+  function pfTeacherField(label, value) {
+    return "<div><span>" + esc(label) + "</span><b>" + (value || "—") + "</b></div>";
+  }
+  function pfTeacherHtml(r) {
+    var d = r.details, photo = "";
+    try {
+      var url = new URL(d.photo);
+      if (url.protocol === "https:" && !url.username && !url.password)
+        photo = '<img class="pf-teacher-photo" src="' + esc(url.href) + '" alt="صورة ' + esc(d.name) + '" referrerpolicy="no-referrer">';
+    } catch (e) {}
+    var h = '<section class="card"><header class="pf-teacher-head"><div class="pf-teacher-avatar">' + photo +
+      '<span' + (photo ? ' hidden' : '') + ' aria-hidden="true">' + esc(d.name.split(/\s+/).map(function (n) { return n[0]; }).slice(0, 2).join("")) +
+      '</span></div><div><h2 class="pf-h">' + esc(d.name) + '</h2><p class="pf-sub">' +
+      (r.onLeave ? "في إجازة" : r.active ? "معلم نشط" : "معلم غير نشط") + '</p></div></header><div class="pf-kv">' +
+      pfTeacherField("السن", d.age === null ? "" : esc(d.age + " سنة")) +
+      pfTeacherField("المؤهل", esc(d.qualification)) + pfTeacherField("الانضمام إلى غراس", esc(pfDate(d.joined))) +
+      pfTeacherField("رقم الهاتف", d.phone && '<bdi dir="ltr">' + esc(d.phone) + '</bdi>') +
+      pfTeacherField("البريد الإلكتروني", d.email && '<bdi dir="ltr">' + esc(d.email) + '</bdi>') + "</div>";
+    if (r.editable) {
+      var fields = [["name", "الاسم الكامل", "text", 150], ["birth", "تاريخ الميلاد", "date"], ["qualification", "المؤهل", "text", 250],
+        ["joined", "تاريخ الانضمام", "date"], ["photo", "رابط الصورة (HTTPS)", "url", 2000], ["phone", "رقم الهاتف", "tel", 32], ["email", "البريد الإلكتروني", "email", 254]];
+      h += '<details class="pf-teacher-edit"><summary class="link-btn">تعديل البيانات</summary><form class="pf-teacher-form"><div class="pf-teacher-fields">' +
+        fields.map(function (f) {
+          return '<label class="field"><span>' + esc(f[1]) + '</span><input name="' + f[0] + '" type="' + f[2] +
+            '" value="' + esc(d[f[0]]) + '"' + (f[3] ? ' maxlength="' + f[3] + '"' : "") + (f[0] === "name" ? " required" : "") + '></label>';
+        }).join("") + '</div><button class="primary" type="submit">حفظ البيانات</button><p class="note" role="status" data-pft-status></p></form></details>';
+    }
+    h += '</section><section class="card"><h3>الطلاب الحاليون (' + r.students.length + ')</h3>' +
+      (r.students.length ? '<ul class="pf-teacher-students">' + r.students.map(function (st) {
+        return "<li>" + pfStu(st.code, st.name) + ' <small class="note">' + esc(st.code) + "</small></li>";
+      }).join("") + "</ul>" : '<p class="note">لا يوجد طلاب نشطون مسجّلون لهذا المعلم.</p>') +
+      '</section><section class="card"><h3>ملخص الأداء · ' + esc(r.month) + '</h3><div data-pft-stats class="note" aria-live="polite">جارٍ تحميل الملخص…</div></section>';
+    return h;
+  }
+  function pfBindTeacher(inn, r, seq) {
+    var photo = inn.querySelector(".pf-teacher-photo");
+    function hidePhoto() { if (photo.nextElementSibling) photo.nextElementSibling.hidden = false; photo.remove(); }
+    if (photo) {
+      photo.addEventListener("error", hidePhoto, { once: true });
+      if (photo.complete && !photo.naturalWidth) hidePhoto();
+    }
+    var stats = inn.querySelector("[data-pft-stats]");
+    api("pfTeacherStats", { teacher: r.teacher }).then(function (s) {
+      if (seq !== PF_SEQ) return;
+      stats.innerHTML = s.available ? '<div class="pf-kv">' + pfTeacherField("المجالس", numf(s.sessions)) +
+        pfTeacherField("ساعات التدريس", numf(s.hours, 1)) + pfTeacherField("التقييمات", numf(s.evaluations)) +
+        '</div><small class="note">' + esc(s.month) + '</small>' : "ملخص الأداء غير متاح لهذا الشهر.";
+    }).catch(function () {
+      if (seq === PF_SEQ) stats.textContent = "تعذّر تحميل ملخص الأداء.";
+    });
+    var form = inn.querySelector(".pf-teacher-form");
+    if (!form) return;
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var button = form.querySelector('[type="submit"]'), status = form.querySelector("[data-pft-status]"), details = {};
+      if (button.disabled) return;
+      new FormData(form).forEach(function (v, k) { details[k] = v; });
+      button.disabled = true;
+      status.textContent = "جارٍ الحفظ…";
+      api("pfTeacherSave", { teacher: r.teacher, details: details }).then(function () {
+        if (seq === PF_SEQ) pfOpen("t", r.teacher, true);
+      }).catch(function (x) {
+        if (seq !== PF_SEQ) return;
+        button.disabled = false;
+        status.textContent = x.message;
+      });
+    });
+  }
   // نتائج الطلاب والأسر أعلى البحث في الأرشيف (والبحث العلوي يمر عليه)
   function pfFindHits(q) {
     if (ROLE === "teacher") return;
@@ -5033,8 +5122,7 @@
   // ---------- PDF تقرير الشهر كاملًا عند المعلم (بعد اعتماد الإدارة) ----------
   function pfTeacherFull() {
     var n = (typeof D !== "undefined" && D && D.teacher) || "";
-    if (PF_NAMES) return Promise.resolve(PF_NAMES[n] || n);
-    return api("pfNames", {}).then(function (r) { PF_NAMES = r.names || {}; return PF_NAMES[n] || n; }, function () { return n; });
+    return api("pfNames", {}).then(function (r) { return (r.names || {})[n] || n; }, function () { return n; });
   }
   function mrTeacherPdf(R, btn) {
     var old = btn.textContent; btn.disabled = true; btn.textContent = "جارٍ إنشاء الملف…";

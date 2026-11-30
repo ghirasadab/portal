@@ -1,7 +1,10 @@
 /* وضع العرض التجريبي: يعمل عند فتح البوابة بـ ?demo=1، ببيانات وهمية لا تتصل بأي شيت. */
 (function () {
-  if (!/[?&]demo=(1|admin)/.test(location.search)) return;
-  var ADMIN_DEMO = /[?&]demo=admin/.test(location.search);
+  if (!/[?&]demo=(1|admin|sub|cs)/.test(location.search)) return;
+  var ADMIN_DEMO = /[?&]demo=(admin|sub|cs)/.test(location.search);
+  var DEMO_ROLE = (/[?&]demo=(admin|sub|cs)/.exec(location.search) || [0, ""])[1];   // admin | sub | cs
+  var DEMO_PERMS = { sub: { overview: true, salaries: false, money: false, evals: true, archive: true, holidays: true, students: true, waitlist: true, requests: true, mreports: true },
+    cs: { overview: false, salaries: false, money: false, evals: true, archive: true, holidays: false, students: true, waitlist: true, requests: true, mreports: false } };
   var today = new Date(), y = today.getFullYear(), mo = today.getMonth();
   var months = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
   var wds = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -179,22 +182,37 @@
     throw new Error("غير متاح في التجربة.");
   }
   // صفحة الطالب وصفحة الأسرة (وهمية)
-  var PF_INI_DEMO = null, PF_AGE = null;
+  var PF_INI_DEMO = null, PF_AGE = null, PF_TD = {};
   function DEMO_PF(p) {
     var names = { "أ. معلم تجريبي": "معلم تجريبي أحمد", "أ. معلمة تجريبية": "معلمة تجريبية سالم" };
-    var viewer = ADMIN_DEMO && !p.as ? "admin" : "teacher";
+    var viewer = ADMIN_DEMO && !p.as ? DEMO_ROLE : "teacher";
+    if (p.action === "pfTeacher") {
+      if (viewer === "teacher") throw new Error("ملف المعلم للإدارة.");
+      var tn = p.teacher, nm = names[tn] || tn;
+      if (!PF_TD[tn]) PF_TD[tn] = tn === "أ. معلمة تجريبية" ? { name: nm, birth: "", age: null, qualification: "", joined: "", photo: "https://broken.invalid/x.png", phone: "", email: "" }
+        : { name: nm, birth: "1990-05-01", age: 36, qualification: "ليسانس لغة عربية", joined: "2024-02-10", photo: "", phone: "201012345678", email: "t@example.com" };
+      return { teacher: tn, details: PF_TD[tn], editable: viewer === "admin", active: true, onLeave: false, month: "نوفمبر 2026", students: [{ code: "ط.9001", name: "طالب تجريبي أول" }, { code: "ط.9002", name: "طالبة أولى" }] };
+    }
+    if (p.action === "pfTeacherStats") return { available: true, month: "نوفمبر 2026", sessions: 46, hours: 34, evaluations: 2 };
+    if (p.action === "pfTeacherSave") {
+      if (viewer !== "admin") throw new Error("تعديل ملف المعلم للمدير وحده.");
+      var d = p.details || {}; if (!String(d.name || "").trim()) throw new Error("الاسم مطلوب.");
+      if (d.phone) d.phone = String(d.phone).replace(/^'?\+/, "");
+      PF_TD[p.teacher] = Object.assign({}, PF_TD[p.teacher], d); names[p.teacher] = d.name; return { saved: true };
+    }
     if (p.action === "pfNames") return { names: names };
     if (p.action === "pfFind") return { students: [{ code: "ط.9002", name: "طالبة أولى", parent: "أسرة تجريبية", fid: "س.0002", active: true }], families: [{ fid: "س.0002", name: "أسرة تجريبية", kids: ["طالبة أولى", "طالبة ثانية"] }] };
     if (p.action === "pfIniList") return { list: PF_INI_DEMO && PF_INI_DEMO.status === "بانتظار المراجعة" ? [{ code: "ط.9002", name: "طالبة أولى", teacher: "أ. معلم تجريبي" }] : [] };
     if (p.action === "pfAge") { PF_AGE = String(p.age || ""); return DEMO_PF({ action: "pfStudent", code: p.code, as: p.as }); }
     if (p.action === "pfIniSave") {
-      var q = p.p || {}, adm = viewer === "admin";
+      var q = p.p || {}, adm = viewer === "admin" || viewer === "sub";
+      if (viewer === "cs") throw new Error("هذه العملية للمعلم والإدارة.");
       if (!p.draft && (!q.lv || !q.hf || !q.tk || !q.lz || !String(q.sum || "").trim())) throw new Error("أكمل الخانات المطلوبة.");
       PF_INI_DEMO = Object.assign({ teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], saved: "2026-11-30 17:00" }, q, { status: p.draft ? "مسودة" : adm ? "معتمد" : "بانتظار المراجعة" });
       return DEMO_PF({ action: "pfStudent", code: p.code, as: p.as });
     }
     if (p.action === "pfIniDecide") {
-      if (viewer !== "admin") throw new Error("اعتماد التقييم المبدئي للمدير والمدير المساعد.");
+      if (viewer !== "admin" && viewer !== "sub") throw new Error("اعتماد التقييم المبدئي للمدير والمدير المساعد.");
       if (!p.ok && !p.note) throw new Error("اكتب ملاحظة للمعلم عند إعادة التقييم.");
       PF_INI_DEMO.status = p.ok ? "معتمد" : "أُعيد للمعلم"; PF_INI_DEMO.note = p.ok ? "" : p.note;
       return DEMO_PF({ action: "pfStudent", code: p.code, as: p.as });
@@ -207,25 +225,29 @@
           { month: "أكتوبر 2026", teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], lv: "جيد", hf: "60%", tk: "70%", lz: "يتأخر أحيانًا", sum: "يحفظ جيدًا ويحتاج إلى ضبط الحركات.", nx: "" },
           { month: "نوفمبر 2026", teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], lv: "جيد جدًا", hf: "80%", tk: "70%", lz: "ملتزم دائمًا", sum: "تقدّم واضح في الإلقاء، ويحتاج إلى مراجعة الأبيات القديمة.", nx: "مراجعة لامية العرب كاملة." }],
         entry: { date: "2026-09-08", teacher: "أ. معلم تجريبي", report: "يقرأ قراءة جيدة مع أخطاء في الضبط، ويحفظ بسرعة، وخجول في الإلقاء.\nيُقترح له مجموعة الأدب المتوسطة." } };
-      if (viewer === "admin") { r.parent = "أسرة تجريبية"; r.fid = "س.0002"; r.pkg = 8;
+      if (viewer !== "teacher") { r.parent = "أسرة تجريبية"; r.fid = "س.0002"; }
+      if (viewer === "admin" || viewer === "sub") { r.pkg = 8;
         r.moves = [{ date: "2026-09-10", kind: "تسجيل طالب جديد" }, { date: "2026-09-10", kind: "إضافة", to: "أ. معلمة تجريبية", toFull: names["أ. معلمة تجريبية"] },
           { date: "2026-10-03", kind: "نقل", from: "أ. معلمة تجريبية", fromFull: names["أ. معلمة تجريبية"], to: "أ. معلم تجريبي", toFull: names["أ. معلم تجريبي"] }, { date: "2026-10-20", kind: "إضافة", to: "أ. معلمة تجريبية", toFull: names["أ. معلمة تجريبية"] }]; }
       else r.origin = { kind: "move", date: "2026-10-03", from: "أ. معلمة تجريبية", fromFull: names["أ. معلمة تجريبية"], fromCat: "تأسيس", toCat: "أدب" };
       if (PF_AGE !== null) r.age = PF_AGE;
-      r.canAge = true;
+      r.canAge = viewer !== "cs";
       var ini = PF_INI_DEMO && !(viewer === "cs") ? Object.assign({}, PF_INI_DEMO) : null;
       if (ini) { r.ini = ini; if (ini.status === "معتمد") r.progress.unshift({ month: "التقييم المبدئي", teacher: ini.teacher, full: ini.full, lv: ini.lv, hf: ini.hf, tk: ini.tk, lz: ini.lz, sum: ini.sum, nx: ini.nx, init: true }); }
-      r.canIni = viewer === "admin" || !ini || ini.status !== "معتمد";
-      r.canDecide = viewer === "admin" && !!ini && ini.status === "بانتظار المراجعة";
+      r.canIni = viewer === "admin" || viewer === "sub" || (viewer === "teacher" && (!ini || ini.status !== "معتمد"));
+      r.canDecide = (viewer === "admin" || viewer === "sub") && !!ini && ini.status === "بانتظار المراجعة";
       return r;
     }
     if (p.action === "pfFamily") {
       if (viewer === "teacher") throw new Error("صفحة الأسرة للإدارة.");
-      return { viewer: viewer, fid: p.fid, name: "أسرة تجريبية", joined: "2026-09-10", phone: "201012345678",
+      var fam = { viewer: viewer, fid: p.fid, name: "أسرة تجريبية", joined: "2026-09-10", phone: "201012345678",
         money: { remaining: 0, usd: false, lastPay: { date: "01/11/2026", amount: 1450 } },
         kids: [{ code: "ط.9002", name: "طالبة أولى", age: "9", active: true, pkg: 8, courses: [{ teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], cat: "مجموعة أدب", group: true, days: "الاثنين" }, { teacher: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"], cat: "قرآن", group: false, days: "السبت" }] },
           { code: "ط.9003", name: "طالبة ثانية", age: "7", active: true, pkg: 8, courses: [{ teacher: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"], cat: "تأسيس", group: false, days: "الأحد" }] },
           { code: "ط.9010", name: "طالب ثالث", age: "12", active: false, pkg: 0, courses: [], last: "أ. معلم تجريبي" }] };
+      if (viewer === "cs") delete fam.phone;
+      if (viewer === "cs" || viewer === "sub") delete fam.money;
+      return fam;
     }
     throw new Error("غير متاح في التجربة.");
   }
@@ -237,7 +259,7 @@
         if (/^mr[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_MR(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (/^evg[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_EVG(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (ADMIN_DEMO && !p.as) {
-          if (p.action === "init") return ok({ ok: true, admin: true, adminHome: true, today: key(today), todayWeekday: tw, months: [DATA.month],
+          if (p.action === "init") return ok({ ok: true, admin: true, adminHome: true, role: DEMO_ROLE, perms: DEMO_PERMS[DEMO_ROLE] || null, user: { admin: "المدير", sub: "المدير المساعد", cs: "خدمة العملاء" }[DEMO_ROLE], today: key(today), todayWeekday: tw, months: [DATA.month],
             teachers: [{ name: "أ. معلم تجريبي", allowWrite: true }, { name: "أ. معلمة تجريبية", allowWrite: true, onLeave: true }] });
           if (p.action === "overview") return ok({ ok: true, month: DATA.month, isCurrent: true, today: key(today), todayWeekday: tw, updated: key(today) + " 18:40",
             money: { label: DATA.month, financialMonth: DATA.month,
