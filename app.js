@@ -134,8 +134,18 @@
     P.openSet = function (rid, o) { if (!P.on) return; P.open[rid] = o; ls(OK, JSON.stringify(P.open)); };
     P.openDel = function (rid) { if (!P.on || !rid || !P.open[rid]) return; delete P.open[rid]; ls(OK, Object.keys(P.open).length ? JSON.stringify(P.open) : null); };
     P.setNw = function (n) { P.nw = n || ""; ls(WK, n || null); };
-    P.reset = function () { P.open = {}; ls(OK, null); P.calls = []; ls(NK, null); P.recs = []; P.cnt = { n: 0, to: 0, err: 0, net: 0, since: new Date().toISOString() }; ls(RK, null); ls(CK, JSON.stringify(P.cnt)); };
+    P.reset = function () { P.open = {}; P.marks = []; ls("ga-perf-marks", null); ls(OK, null); P.calls = []; ls(NK, null); P.recs = []; P.cnt = { n: 0, to: 0, err: 0, net: 0, since: new Date().toISOString() }; ls(RK, null); ls(CK, JSON.stringify(P.cnt)); };
     P.setApi = function (u) { P.api = u || ""; ls(AK, u || null); };
+    // علامات واجهة: ظهور الجدول (كاش أو خادم) وظهور البطاقات وزمن الحفظ. ms = من بدء تحميل الصفحة
+    P.marks = [];
+    if (P.on) { try { P.marks = JSON.parse(ls("ga-perf-marks") || "[]"); } catch (e) { P.marks = []; } }
+    P.mark = function (k, extra) {
+      if (!P.on) return;
+      var m = { k: k, ms: Math.round(window.performance && performance.now ? performance.now() : 0), t: new Date().toISOString(), nw: P.tag() };
+      if (extra) Object.keys(extra).forEach(function (x) { m[x] = extra[x]; });
+      P.marks.push(m); if (P.marks.length > 80) P.marks = P.marks.slice(-80);
+      ls("ga-perf-marks", JSON.stringify(P.marks));
+    };
     return P;
   })();
   window.gaPerf = PERF;
@@ -227,7 +237,7 @@
   function perfOpen() {
     window.gaApi = api;
     if (window.gaPerfPanel) return window.gaPerfPanel();
-    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=8"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
+    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=9"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
   }
   document.addEventListener("keydown", function (e) { if (PERF.on && e.ctrlKey && e.altKey && (e.key === "p" || e.key === "P") && !window.gaPerfPanel) perfOpen(); });
   if (PERF.on) { window.gaApi = api; if (document.body) perfBadge(); else document.addEventListener("DOMContentLoaded", perfBadge); }
@@ -341,25 +351,59 @@
 
   /* ---------------- التحميل ---------------- */
   // فتح البورتال: يعرض المعلم آخر نسخة محفوظة على جهازه فورًا، ثم يحدّثها من الخادم في الخلفية
-  function initCacheKey() { var t = getToken(), h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return "init|" + h; }
+  function initCacheKey(m) { var t = getToken(), h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return "init2|" + h + "|" + (m || "cur"); }
   function bgSpin(on) { var r = $("refresh"); if (r) r.classList.toggle("spin", !!on); }
+  // البيانات المعروضة مؤكَّدة من الخادم؟ النسخة المحفوظة على الجهاز تُعرض فورًا لكن الحفظ لا يعمل إلا بعد التأكيد
+  var dataOk = true, loadSeq = 0, confirmFail = false, staleArmed = false;
+  function fmtAge(at) {
+    var mins = Math.max(0, Math.round((Date.now() - at) / 60000)), d = new Date(at);
+    var rel = mins < 1 ? "الآن" : mins < 60 ? "قبل " + mins + " دقيقة" : mins < 1440 ? "قبل " + Math.round(mins / 60) + " ساعة" : "قبل " + Math.round(mins / 1440) + " يومًا";
+    return rel + " — " + d.toLocaleDateString("ar-EG", { day: "numeric", month: "long" }) + " " + d.toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" });
+  }
+  function staleBar(state, at, retry) {
+    var b = $("staleBar");
+    if (!b) {
+      if (!state || !$("app")) return;
+      b = document.createElement("div"); b.id = "staleBar"; b.setAttribute("role", "status");
+      b.style.cssText = "margin:8px 0;padding:9px 12px;border:1px solid #d8b24a;background:#fff8e1;color:#5c4400;border-radius:10px;font-size:14px;line-height:1.7";
+      $("app").insertAdjacentElement("afterbegin", b);
+      b.addEventListener("click", function (e) { if (e.target.closest("[data-stale-retry]") && b._retry) b._retry(); });
+    }
+    if (!state) { b.hidden = true; return; }
+    b.hidden = false; b._retry = retry || null;
+    b.innerHTML = state === "load"
+      ? "⏳ يُعرض آخر نسخة محفوظة من جدولك (" + esc(fmtAge(at)) + ")، وجارٍ تأكيدها من الخادم. يعمل الحفظ بعد التأكيد."
+      : "⚠ تعذّر تأكيد جدولك من الخادم. المعروض آخر نسخة (" + esc(fmtAge(at)) + ") والحفظ مقفول حتى التأكيد. <button type=\"button\" class=\"link-btn\" data-stale-retry=\"1\">أعد التأكيد</button>";
+  }
+  function setDataOk(v) {
+    dataOk = v; if (v) { confirmFail = false; staleArmed = false; staleBar(null); }
+    if (D && unit && !saving && !lastSaved && $("save")) { try { resetSave(); } catch (x) {} }
+  }
   function load(month, keepUnitKey) {
     $("loading").hidden = false;
-    var ck = (!month && !keepUnitKey && !asTeacher) ? initCacheKey() : "", shown = false;
+    var seq = ++loadSeq, ck = (!keepUnitKey && !asTeacher) ? initCacheKey(month || "") : "", shown = false, cat = 0;
+    dataOk = true; confirmFail = false;
     if (ck) {
       var c = viewCacheGet(ck);
-      if (c && !c.adminHome && !c.admin) { try { applyInit(c, "", false); shown = true; bgSpin(true); } catch (x) { shown = false; } }
+      if (c && c.d && !c.d.adminHome && !c.d.admin) { try { dataOk = false; applyInit(c.d, "", false); shown = true; cat = c.at || 0; staleBar("load", cat); bgSpin(true); PERF.mark("sched-cache", { age: Date.now() - cat }); } catch (x) { shown = false; dataOk = true; } }
     }
+    var again = function () { confirmFail = false; staleBar("load", cat); bgSpin(true); load(month, keepUnitKey); };
     api("init", { month: month || "" }).then(function (d) {
+      if (seq !== loadSeq) return;   // طلب أحدث بدأ بعده
       bgSpin(false);
-      if (ck && !d.adminHome && !d.admin) viewCacheSet(ck, d);
-      if (shown && unit && !d.adminHome) { D = d; accAfterLoad(d); renderUnits(); return; }   // مجلس مفتوح: لا نمسح ما يكتبه المعلم
-      applyInit(d, keepUnitKey, shown);
+      if (ck && !d.adminHome && !d.admin) { var ent = { at: Date.now(), d: d }; viewCacheSet(ck, ent); if (d.month && d.month !== (month || "")) viewCacheSet(initCacheKey(d.month), ent); if (!month) viewCacheSet(initCacheKey(d.month), ent); }
+      if (shown && unit && !d.adminHome) {   // مجلس مفتوح: لا نمسح ما يكتبه المعلم
+        D = d; accAfterLoad(d);
+        var u2 = D.units.filter(function (x) { return x.key === unit.key; })[0]; if (u2) unit = u2;
+        renderUnits(); setDataOk(true); PERF.mark("sched-server", { open: 1 }); return;
+      }
+      applyInit(d, keepUnitKey, shown); setDataOk(true); PERF.mark("sched-server", { again: shown ? 1 : 0 });
     }).catch(function (e) {
+      if (seq !== loadSeq) return;
       bgSpin(false);
       $("loading").hidden = true;
       var m = String(e.message || e);
-      if (shown && m.indexOf("AUTH:") !== 0) { showMsg("⚠ تعذّر التحديث الآن، والمعروض آخر نسخة محفوظة. اضغط «تحديث» بعد قليل.", false); return; }
+      if (shown && m.indexOf("AUTH:") !== 0) { dataOk = false; confirmFail = true; staleBar("fail", cat, again); return; }
       if (m.indexOf("AUTH:") === 0) {
         try { localStorage.removeItem(TOKEN_KEY); } catch (x) {}
         viewCacheClear();
@@ -624,13 +668,13 @@
   }
 
   function resetSave() {
-    armed = false; pendingOverwrite = false;
+    armed = false; pendingOverwrite = false; staleArmed = false;
     $("confirm").hidden = true;
     $("save").classList.remove("confirming");
     var held = status === "done" || status === "makeup";
-    if (!NX) { $("save").disabled = false; $("save").textContent = held ? "حفظ المجلس والتقرير" : "حفظ"; return; }
+    if (!NX) { $("save").disabled = !dataOk && !confirmFail; $("save").textContent = held ? "حفظ المجلس والتقرير" : "حفظ"; return; }
     var miss = held && unit ? reqMissing() : [];
-    $("save").disabled = miss.length > 0;
+    $("save").disabled = miss.length > 0 || (!dataOk && !confirmFail);
     $("save").className = held ? "wa" : "primary";
     $("save").textContent = held ? "تسجيل المجلس وإرسال التقرير عبر واتساب" : "حفظ";
     $("reqHint").hidden = !miss.length;
@@ -697,6 +741,16 @@
   function save(overwrite, noWa) {
     if (saving || !unit) return;
     clearMsg();
+    if (!dataOk) {   // النسخة المعروضة من الجهاز لم تُؤكَّد من الخادم بعد
+      if (!confirmFail) return showMsg("⚠ جارٍ تأكيد بيانات جدولك من الخادم، ويعمل الحفظ بعد التأكيد.", false);
+      if (!staleArmed) {
+        staleArmed = true;
+        $("confirm").hidden = false;
+        $("confirm").textContent = "⚠ تعذّر تأكيد جدولك من الخادم، وهذه نسخة قديمة. اضغط «حفظ» مرة أخرى للحفظ رغم ذلك، وسيكشف الخادم أي تسجيل سابق لنفس المجلس واليوم.";
+        $("save").classList.add("confirming"); $("save").textContent = "حفظ رغم النسخة القديمة";
+        return;
+      }
+    }
     var data;
     try { data = collect(); } catch (e) { return showMsg("⚠ " + e.message, false); }
     var held = status === "done" || status === "makeup";
@@ -714,9 +768,10 @@
       // تُفتح نافذة واتساب الآن (مع الضغطة نفسها) ويوضع فيها النص بعد نجاح الحفظ، كي لا يمنعها المتصفح
       try { waWin = window.open("", "_blank"); } catch (e) { waWin = null; }
     } else waWin = null;
-    saving = true;
+    saving = true; staleArmed = false;
     $("save").disabled = true; $("save").textContent = "جارٍ الحفظ…";
-    var u = unit, key = dateKey;
+    var u = unit, key = dateKey, t0 = Date.now();
+    var pi = dateIdx(key), pre = { recorded: unitRecorded(u, key), cells: JSON.stringify(u.members.map(function (m) { return pi !== -1 ? m.cells[pi] || null : null; })), held: held, hasReport: !!(held && data.report) };
     api("save", {
       month: D.month, date: key, unitKey: u.key, unitTitle: (u.type === "group" ? u.cat + ": " : "") + u.title,
       members: data.members, report: data.report, overwrite: !!overwrite || !$("existing").hidden
@@ -732,38 +787,87 @@
         pendingOverwrite = true;
         return;
       }
-      // تحديث الخانات محليًا
-      var i = dateIdx(key);
-      u.members.forEach(function (m) { if (res.cells[m.col] && i !== -1) m.cells[i] = res.cells[m.col]; });
-      if (res.reportSaved) {
-        D.lastReports = D.lastReports || {};
-        D.lastReports[u.key] = { date: key, studied: data.report.studied, performance: data.report.performance, notes: data.report.notes, homework: data.report.homework, individual: data.report.individual, other: data.report.other, verses: data.report.verses, difficulty: data.report.difficulty, level: data.report.level };
-      }
-      lastSaved = { unit: u, date: key, report: data.report, members: data.members, status: status, monthEnd: $("mEndWrap") && !$("mEndWrap").hidden && $("mEnd").checked ? monthEndText(u) : "" };
-      if (data.report && data.report.images) { repImgs = []; renderImgs(); delete data.report.images; }
-      renderUnits();
-      $("save").textContent = "تم الحفظ ✓"; $("save").disabled = true;
-      $("confirm").hidden = true;
-      $("existing").hidden = true;
-      $("sendBox").hidden = false;
-      var hasReport = !!res.reportSaved;
-      var opened = false;
-      if (waWin && hasReport) { try { waWin.location.href = "https://wa.me/?text=" + encodeURIComponent(waText()); opened = true; } catch (x) {} }
-      else if (waWin) { try { waWin.close(); } catch (x) {} }
-      waWin = null;
-      $("savedLine").textContent = !hasReport ? "✓ سُجّل المجلس في جدولك." :
-        opened ? "✓ سُجّل المجلس، وحُفظ التقرير، وفُتح واتساب بنصه. اختر مجموعة الأسرة واضغط إرسال." : "✓ سُجّل المجلس وحُفظ التقرير. اضغط «إرسال التقرير إلى واتساب».";
-      $("wa").hidden = !hasReport; $("copy").hidden = !hasReport;
-      $("wa").textContent = opened ? "فتح واتساب مرة أخرى" : "إرسال التقرير إلى واتساب";
-      if (hasReport && !opened) $("wa").focus();
-      var absMsg = NX ? absenceText() : "";
-      $("absBox").hidden = !absMsg;
-      if (absMsg) { $("absText").value = absMsg; $("savedLine").textContent = "✓ سُجّل المجلس في جدولك. يمكنك إرسال رسالة إلى ولي الأمر."; }
+      PERF.mark("save", { ms: Date.now() - t0, o: "ok" });
+      onSaved(res, u, key, data);
     }).catch(function (e) {
       if (waWin) { try { waWin.close(); } catch (x) {} waWin = null; }
-      saving = false; resetSave();
-      showMsg("⚠ " + (e.message || e), false);
+      saving = false;
+      var msg = String((e && e.message) || e);
+      // مهلة أو انقطاع بلا رد: قد يكون الحفظ تمّ فعلًا، فلا يُعاد التسجيل قبل التحقق من حالة المجلس
+      if (/لم يصل رد|لم يصل الرد|تعذّر الاتصال/.test(msg)) { PERF.mark("save", { ms: Date.now() - t0, o: "lost" }); return saveUnknown(u, key, data, pre, msg); }
+      PERF.mark("save", { ms: Date.now() - t0, o: "err" });
+      resetSave();
+      showMsg("⚠ " + msg, false);
     });
+  }
+  // ما بعد نجاح الحفظ (من الرد، أو من التحقق بعد ضياع الرد)
+  function onSaved(res, u, key, data) {
+    var i = dateIdx(key);
+    u.members.forEach(function (m) { if (res.cells[m.col] && i !== -1) m.cells[i] = res.cells[m.col]; });
+    if (res.reportSaved) {
+      D.lastReports = D.lastReports || {};
+      D.lastReports[u.key] = { date: key, studied: data.report.studied, performance: data.report.performance, notes: data.report.notes, homework: data.report.homework, individual: data.report.individual, other: data.report.other, verses: data.report.verses, difficulty: data.report.difficulty, level: data.report.level };
+    }
+    lastSaved = { unit: u, date: key, report: data.report, members: data.members, status: status, monthEnd: $("mEndWrap") && !$("mEndWrap").hidden && $("mEnd").checked ? monthEndText(u) : "" };
+    if (data.report && data.report.images) { repImgs = []; renderImgs(); delete data.report.images; }
+    renderUnits();
+    var chk = $("chkBox"); if (chk) chk.hidden = true;
+    $("save").textContent = "تم الحفظ ✓"; $("save").disabled = true;
+    $("confirm").hidden = true;
+    $("existing").hidden = true;
+    $("sendBox").hidden = false;
+    var hasReport = !!res.reportSaved;
+    var opened = false;
+    if (waWin && hasReport) { try { waWin.location.href = "https://wa.me/?text=" + encodeURIComponent(waText()); opened = true; } catch (x) {} }
+    else if (waWin) { try { waWin.close(); } catch (x) {} }
+    waWin = null;
+    $("savedLine").textContent = !hasReport ? "✓ سُجّل المجلس في جدولك." :
+      opened ? "✓ سُجّل المجلس، وحُفظ التقرير، وفُتح واتساب بنصه. اختر مجموعة الأسرة واضغط إرسال." : "✓ سُجّل المجلس وحُفظ التقرير. اضغط «إرسال التقرير إلى واتساب».";
+    $("wa").hidden = !hasReport; $("copy").hidden = !hasReport;
+    $("wa").textContent = opened ? "فتح واتساب مرة أخرى" : "إرسال التقرير إلى واتساب";
+    if (hasReport && !opened) $("wa").focus();
+    var absMsg = NX ? absenceText() : "";
+    $("absBox").hidden = !absMsg;
+    if (absMsg) { $("absText").value = absMsg; $("savedLine").textContent = "✓ سُجّل المجلس في جدولك. يمكنك إرسال رسالة إلى ولي الأمر."; }
+  }
+  // لم يصل رد الحفظ: يُغلق زر الحفظ ويُعرض زر «تحقق من حالة المجلس» الذي يقرأ الجدول من الخادم ويقارنه بما كان قبل الحفظ
+  function saveUnknown(u, key, data, pre, msg) {
+    var box = $("chkBox");
+    if (!box) {
+      box = document.createElement("div"); box.id = "chkBox"; box.className = "note";
+      box.style.cssText = "margin:10px 0;padding:10px 12px;border:1px solid #d8b24a;background:#fff8e1;color:#5c4400;border-radius:10px;line-height:1.8";
+      $("save").parentNode.insertBefore(box, $("save"));
+    }
+    $("save").disabled = true; $("save").className = "primary"; $("save").textContent = "تحقق من الحالة قبل إعادة الحفظ";
+    var show = function (html, canVerify) {
+      box.hidden = false;
+      box.innerHTML = html + (canVerify ? ' <button type="button" class="link-btn" data-chk="1">تحقق من حالة المجلس</button>' : "");
+    };
+    var verify = function () {
+      show("⏳ جارٍ قراءة جدولك من الخادم…", false);
+      api("init", { month: D.month }).then(function (d) {
+        var u2 = d.units.filter(function (x) { return x.key === u.key; })[0], di = -1;
+        d.dates.forEach(function (x, j) { if (x.key === key) di = j; });
+        if (!u2 || di === -1) { show("⚠ لم نجد هذا المجلس في الجدول المحدَّث. حدّث الصفحة ثم تحقق.", true); return; }
+        var recorded = u2.members.some(function (m) { return m.cells[di] && m.cells[di][1]; });
+        var cellsNow = JSON.stringify(u2.members.map(function (m) { return m.cells[di] || null; }));
+        var saved = recorded && (!pre.recorded || cellsNow !== pre.cells);
+        D = d; unit = u2; setDataOk(true); renderUnits();
+        if (saved) {
+          var rs = d.lastReports && d.lastReports[u2.key] && d.lastReports[u2.key].date === key;
+          var cells = {}; u2.members.forEach(function (m) { cells[m.col] = m.cells[di]; });
+          if (pre.hasReport && !rs) {
+            box.hidden = false; box.innerHTML = "✓ تحققنا: <b>سُجّل المجلس</b> في جدولك، لكن <b>التقرير لم يُحفظ</b>. اضغط «إعادة حفظ التقرير» (لن يتكرر تسجيل المجلس).";
+            resetSave(); pendingOverwrite = true; $("save").textContent = "إعادة حفظ التقرير";
+          } else { onSaved({ cells: cells, reportSaved: !!(pre.hasReport && rs) }, u2, key, data); box.hidden = false; box.innerHTML = "✓ تحققنا: <b>الحفظ تمّ</b> وإن لم يصل الرد. لا حاجة لإعادة التسجيل."; }
+        } else {
+          box.hidden = false; box.innerHTML = "✓ تحققنا: <b>المجلس لم يُسجَّل</b> في جدولك، فيمكنك إعادة الحفظ الآن.";
+          resetSave(); if (pre.recorded) pendingOverwrite = true;
+        }
+      }).catch(function (e) { show("⚠ تعذّر التحقق الآن: " + esc(String((e && e.message) || e)) + ". لا تُعد الحفظ قبل التحقق.", true); });
+    };
+    box.onclick = function (e) { if (e.target.closest("[data-chk]")) verify(); };
+    show("⚠ لم يصل رد الحفظ (" + esc(msg.split(" (")[0]) + "). <b>قد يكون المجلس سُجّل فعلًا</b>، فلا تُعد التسجيل قبل التحقق.", true);
   }
 
   /* ---------------- رسالة واتساب ---------------- */
@@ -5052,25 +5156,49 @@
 
   // ---------- المعلم ----------
   var THM = null;
+  // طلبات التنبيهات ثانوية: تنتظر حتى يفرغ المعلم من طلباته (نقرة أو حفظ أو طلب في الطابور) بحد أقصى 8 ث
+  function apiCalm(action, payload, maxWait) {
+    var t0 = Date.now();
+    return new Promise(function (res) {
+      (function chk() { if ((!apiWaitFg.length && Date.now() >= apiFgUntil && apiBusy < 2 && !saving) || Date.now() - t0 > (maxWait || 8000)) res(); else setTimeout(chk, 250); })();
+    }).then(function () { return api(action, payload); });
+  }
+  // رئيسية المعلم: كل قسم يظهر أول ما تصل بياناته، وخطؤه (مهلة أو انقطاع) يُعرض داخل القسم نفسه مع «أعد المحاولة»
+  function thmSave(me, ck) { if (THM !== me) return; me.at = Date.now(); viewCacheSet(ck, me); }
+  function tStats(me, ck) {
+    me.sErr = "";
+    if (!me.stats) renderTHome(false);
+    return api("stats", { month: me.month }).then(function (r) { me.stats = r.stats; me.sErr = ""; }, function (e) { me.sErr = String((e && e.message) || e).split(" (")[0]; })
+      .then(function () { if (THM !== me) return; thmSave(me, ck); renderTHome(false); PERF.mark(me.sErr ? "tstats-err" : "tstats"); });
+  }
+  function tAlerts(me, ck) {
+    me.alState = "load"; me.alErr = "";
+    if (me.ev !== undefined || me.stats) renderTHome(!!me.at);
+    var bad = 0, fail = function (e) { bad++; me.alErr = String((e && e.message) || e).split(" (")[0]; };
+    var jobs = [
+      apiCalm("evMine", {}).then(function (r) { me.ev = (r.list || []).map(function (x) { return { s: x.state, st: x.start, n: x.name }; }); }),
+      apiCalm("evgMine", {}).then(function (r) { me.evg = (r.list || []).filter(function (x) { return x.open && !x.mine; }).length; }),
+      apiCalm("mrMine", {}).then(function (r) { me.mr = r.months || []; })
+    ].map(function (p) { return p.catch(fail); });
+    return Promise.all(jobs).then(function () { if (THM !== me) return; me.alState = bad ? "err" : "ok"; thmSave(me, ck); renderTHome(false); PERF.mark(bad ? "talerts-err" : "talerts"); });
+  }
   function loadTHome() {
     var box = $("tHome"); if (!box || !D) return;
     if (!(isSession() && ROLE === "teacher")) { box.hidden = true; return; }
     box.hidden = false;
     var ck = "tHome|" + D.teacher + "|" + D.month, c = viewCacheGet(ck);
-    THM = c || { month: D.month };
+    var me = c || { month: D.month };
+    me.month = D.month; me.sErr = ""; me.alState = "load"; me.alErr = "";
+    THM = me;
     renderTHome(!!c);
-    var jobs = [
-      api("stats", { month: D.month }).then(function (r) { THM.stats = r.stats; }),
-      api("evMine", {}).then(function (r) { THM.ev = (r.list || []).map(function (x) { return { s: x.state, st: x.start, n: x.name }; }); }),
-      api("evgMine", {}).then(function (r) { THM.evg = (r.list || []).filter(function (x) { return x.open && !x.mine; }).length; }),
-      api("mrMine", {}).then(function (r) { THM.mr = r.months || []; })
-    ].map(function (p) { return p.catch(function () {}); });
-    Promise.all(jobs).then(function () { THM.month = D.month; viewCacheSet(ck, THM); renderTHome(false); });
+    THM.retry = function (what) { if (THM !== me) return; if (what === "s") tStats(me, ck); else tAlerts(me, ck); };
+    tStats(me, ck).then(function () { return tAlerts(me, ck); });
   }
   function renderTHome(stale) {
     var box = $("tHome"), t = THM.stats, h = '<div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><h2 style="margin:0">ملخص الشهر — ' + esc(THM.month || "") + "</h2>" +
-      (stale ? '<span class="note">⟳ جارٍ التحديث…</span>' : "") + "</div>";
-    if (!t) { box.innerHTML = h + '<div class="loading">جارٍ التحميل…</div>'; return; }
+      (stale ? '<span class="note">⟳ جارٍ التحديث… (آخر نسخة ' + esc(THM.at ? fmtAge(THM.at) : "") + ")</span>" : "") + "</div>";
+    var retryBtn = function (w) { return ' <button type="button" class="link-btn" data-tretry="' + w + '">أعد المحاولة</button>'; };
+    if (!t) { box.innerHTML = h + (THM.sErr ? '<div class="note">⚠ تعذّر تحميل ملخص الشهر (' + esc(THM.sErr) + ")." + retryBtn("s") + "</div>" : '<div class="loading">جارٍ التحميل…</div>'); return; }
     if (!t.ok) { box.innerHTML = h + '<div class="note">⚠ ' + esc(t.error || "") + "</div>"; return; }
     var segs = DZ_ST.map(function (s) { return { l: s[1], v: t.counts ? t.counts[s[0]] || 0 : 0, c: s[2] }; });
     var alerts = [], now = Date.now();
@@ -5084,14 +5212,17 @@
         m.late || left < 0 ? "فات آخر موعد (" + esc(fmtDate(m.deadline)) + ")" : "آخر موعد " + esc(fmtDate(m.deadline)) + (left <= 1 ? " — غدًا أو اليوم" : " — بعد " + left + " أيام"), "tMr", true, "data-tgo"));
     });
     recLockedAlerts().forEach(function (x) { alerts.push(x); });
+    var alHtml = alerts.length ? '<h3 style="margin:14px 0 2px;font-size:15.5px">يحتاج انتباهك</h3>' + alerts.join("") : "";
+    if (THM.alState === "load" && !alerts.length) alHtml = '<div class="note" style="margin-top:12px">⏳ جارٍ تحميل التنبيهات…</div>';
+    if (THM.alState === "err") alHtml += '<div class="note" style="margin-top:10px">⚠ تعذّر تحميل بعض التنبيهات' + (THM.alErr ? " (" + esc(THM.alErr) + ")" : "") + "." + retryBtn("a") + "</div>";
     box.innerHTML = h + '<div class="home-grid" style="margin:10px 0 0"><div>' + donut(segs, numf(t.sessions), "مجلسًا") + "</div><div>" +
       hk([["ساعات التدريس", numf(t.hours, 1)], ["التقييمات", numf(t.evaluations)], ["المرتب حتى الآن", money(t.salary)], [t.bonus > 0 ? "حافز الإنترنت" : "يبقى للحافز", t.bonus > 0 ? money(t.bonus) : (t.bonusLimit ? sessionsWord(Math.max(t.bonusLimit - t.sessions, 0)) : "—")]]) +
-      "</div></div>" + (alerts.length ? '<h3 style="margin:14px 0 2px;font-size:15.5px">يحتاج انتباهك</h3>' + alerts.join("") : "");
+      "</div></div>" + alHtml;
   }
   (function buildTHome() {
     if (!$("app")) return;
     $("app").insertAdjacentHTML("afterbegin", '<section class="card" id="tHome" hidden></section>');
-    $("tHome").addEventListener("click", function (e) { var g = e.target.closest("[data-tgo]"); if (g && typeof tShow === "function") tShow(g.getAttribute("data-tgo")); });
+    $("tHome").addEventListener("click", function (e) { var r = e.target.closest("[data-tretry]"); if (r && THM && THM.retry) { THM.retry(r.getAttribute("data-tretry")); return; } var g = e.target.closest("[data-tgo]"); if (g && typeof tShow === "function") tShow(g.getAttribute("data-tgo")); });
   })();
 
   // ---------- الإدارة ----------

@@ -104,6 +104,10 @@
     }
     L.push(""); L.push("زمن الاستدعاء كاملًا ونسبة الفشل بعد الإعادة (حسب الشبكة والإجراء):"); L.push(statsText());
     L.push(""); L.push("النتيجة النهائية لكل استدعاء (بعد كل المحاولات):"); L.push(callsText());
+    if ((P.marks || []).length) {
+      L.push(""); L.push("علامات الواجهة (ms من بدء تحميل الصفحة؛ sched-cache: ظهور الجدول من الكاش، sched-server: من الخادم، tstats/talerts: البطاقات والتنبيهات، save: زمن الحفظ ونتيجته):");
+      P.marks.slice(-40).forEach(function (m) { L.push(new Date(m.t).toLocaleTimeString("ar-EG") + " | " + m.k + " | " + f(m.ms) + (m.age != null ? " | عمر الكاش " + f(m.age) : "") + (m.o ? " | " + m.o : "") + (m.k === "save" ? " | زمن الحفظ " + f(m.ms) : "") + " | " + (m.nw || "")); });
+    }
     L.push(""); L.push("السجل الخام (آخر 120):"); L.push(JSON.stringify(P.recs.slice(-120)));
     return L.join("\n");
   }
