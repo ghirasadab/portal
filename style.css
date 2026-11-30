@@ -213,6 +213,8 @@ html.ga-dark .tab.on { color: #0b2210; }
 .ev-item .hd { font-weight: 700; }
 .ev-report-name { cursor: pointer; font-weight: 700; padding: 4px 2px; }
 .ev-report-name:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 4px; }
+.ev-report-name .ev-sum-cat { font-size: 12px; margin-inline-start: 6px; vertical-align: 1px; }
+.ev-report-name .ev-sum-t { font-weight: 400; font-size: 13.5px; color: var(--muted); margin-inline-start: 6px; }
 .ev-report-body { margin-top: 8px; }
 .ev-item .rep { white-space: pre-wrap; font-size: 14px; margin: 6px 0; }
 .ev-item .asg { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
