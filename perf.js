@@ -12,7 +12,7 @@
 
   function groups() {
     var g = {};
-    P.recs.forEach(function (r) { (g[r.a] = g[r.a] || []).push(r); });
+    P.recs.forEach(function (r) { if (r.o !== "left") (g[r.a] = g[r.a] || []).push(r); });
     return Object.keys(g).map(function (a) {
       var rs = g[a], col = function (k) { return rs.map(function (r) { return r[k]; }); };
       return { a: a, n: rs.length, to: rs.filter(function (r) { return r.o === "to"; }).length, bad: rs.filter(function (r) { return r.o === "err" || r.o === "net"; }).length,
@@ -39,6 +39,37 @@
       return new Date(c.t).toLocaleTimeString("ar-EG") + " | " + c.a + (c.fg ? " [نقرة]" : "") + " | النتيجة النهائية: " + (OUT[c.fin] || c.fin) + " | من دخول الطابور: " + f(c.tot) + " (طابور " + f(c.q) + ") | المحاولات: " + (ats.length ? ats.join("، ") : c.at);
     }).join("\n");
   }
+  // الجدول المطلوب: لكل شبكة وإجراء، زمن الاستدعاء كاملًا (من دخول الطابور حتى النهاية بعد الإعادات) ونسبة الفشل بعد الإعادة،
+  // بجانب زمن المحاولات الناجحة وحدها ونسبة فشل المحاولة الأولى.
+  function statsText() {
+    var cs = P.calls || [], key = {}, L = [];
+    cs.forEach(function (c) { var k = (c.nw || "—") + " | " + c.a; (key[k] = key[k] || []).push(c); });
+    Object.keys(key).sort().forEach(function (k) {
+      var arr = key[k], nw = k.split(" | ")[0], a = k.split(" | ")[1];
+      var okc = arr.filter(function (c) { return c.fin === "ok"; });
+      var at = P.recs.filter(function (r) { return r.a === a && (r.nw || "—") === nw && r.o !== "left"; });
+      var first = at.filter(function (r) { return r.at === 1; }), firstBad = first.filter(function (r) { return r.o !== "ok"; }).length;
+      var okAt = at.filter(function (r) { return r.o === "ok"; }).map(function (r) { return r.b; });
+      var allT = arr.map(function (c) { return c.tot; }), bad = arr.length - okc.length;
+      L.push(k + " | استدعاءات " + arr.length + " | الزمن كاملًا p50/p90: " + f(pct(allT, .5)) + "/" + f(pct(allT, .9)) + " | الناجحة وحدها: " + f(pct(okc.map(function (c) { return c.tot; }), .5)) + "/" + f(pct(okc.map(function (c) { return c.tot; }), .9)) +
+        " | فشل بعد الإعادة: " + bad + "/" + arr.length + " (" + (100 * bad / arr.length).toFixed(0) + "%) | فشل المحاولة الأولى: " + firstBad + "/" + first.length + " (" + (first.length ? (100 * firstBad / first.length).toFixed(0) : 0) + "%) | زمن المحاولة الناجحة p50/p90: " + f(pct(okAt, .5)) + "/" + f(pct(okAt, .9)));
+    });
+    var left = P.recs.filter(function (r) { return r.o === "left"; }).length;
+    if (left) L.push("محاولات قُطعت بإغلاق الصفحة أو إعادة تحميلها (لا تُعدّ مهلات): " + left);
+    return L.length ? L.join("\n") : "لا استدعاءات مسجلة بعد.";
+  }
+  var rounding = false;
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function runRound() {
+    if (rounding) return Promise.resolve();
+    rounding = true;
+    var seq = [], i;
+    for (i = 0; i < 10; i++) seq.push("ping");
+    for (i = 0; i < 5; i++) seq.push("invoiceList");
+    var p = Promise.resolve();
+    seq.forEach(function (a) { p = p.then(function () { return window.gaApi(a, {}).then(function () {}, function () {}); }).then(function () { return sleep(1500); }); });
+    return p.then(ridCheck).then(function () { rounding = false; }, function () { rounding = false; });
+  }
   function pending() {
     var now = Date.now();
     return Object.keys(P.pend || {}).map(function (k) { var r = P.pend[k]; return { a: r.a, s: r.s, wait: now - r.t, run: r.t2 ? now - r.t2 : 0, at: r.at || 1, ta: r.ta ? now - r.ta : 0, fg: r.fg }; });
@@ -59,6 +90,7 @@
     L.push("الخادم المستعمل: " + (P.api ? "اختبار " + P.api.slice(-14) : "الأساسي") + " | الإصدار: " + "واجهة " + (P.cv || "؟") + " | خادم " + (build ? build.build + " (كاش الفتح: " + build.initCache + "، الدور: " + build.role + ")" : "لم يُفحص — اضغط ping ×5") + (recVer() ? " | إصدار الخادم في السجلات: " + recVer() : ""));
     L.push("الجهاز: " + navigator.userAgent.slice(0, 90) + " | الشبكة: " + ((navigator.connection && (navigator.connection.effectiveType + " rtt=" + navigator.connection.rtt)) || "؟"));
     L.push("منذ " + c.since + ": إجمالي المحاولات " + c.n + "، مهلات " + c.to + " (" + (c.n ? (100 * c.to / c.n).toFixed(1) : 0) + "%)، انقطاع " + c.net + "، أخطاء خادم " + c.err);
+    L.push("الشبكة الموسومة: " + (P.nw || "غير مسماة") + " | الهدف: " + (P.api ? "اختبار …" + P.api.slice(-14) : "الأساسي"));
     L.push("طلبات جارية وقت التقرير: " + pendText());
     if (ridRows) { L.push("فحص المحاولات الضائعة مع الخادم:"); L.push(ridText()); }
     L.push("");
@@ -70,6 +102,7 @@
       L.push(""); L.push("ping (طلب خفيف بنفس الحساب): المتصفح | doPost | المصادقة | مسار المصادقة | كاش الحساب | قراءات المعلمين");
       pingRows.forEach(function (r, i) { L.push((i + 1) + ") " + f(r.b) + " | " + f(r.s) + " | " + f(r.sa) + " | " + (r.ap || "—") + " | " + (r.ac || "—") + " | " + (r.tr == null ? "—" : r.tr)); });
     }
+    L.push(""); L.push("زمن الاستدعاء كاملًا ونسبة الفشل بعد الإعادة (حسب الشبكة والإجراء):"); L.push(statsText());
     L.push(""); L.push("النتيجة النهائية لكل استدعاء (بعد كل المحاولات):"); L.push(callsText());
     L.push(""); L.push("السجل الخام (آخر 120):"); L.push(JSON.stringify(P.recs.slice(-120)));
     return L.join("\n");
@@ -118,7 +151,7 @@
     var rows = gs.map(function (g) { return "<tr><td>" + esc(g.a) + "</td><td>" + g.n + "</td><td>" + g.to + "</td><td>" + esc(g.tmos) + "</td><td>" + f(g.q50) + "/" + f(g.q90) + "</td><td>" + f(g.b50) + "/" + f(g.b90) + "</td><td>" + f(g.s50) + "/" + f(g.s90) + "</td><td>" + f(g.gap50) + "</td></tr>"; }).join("");
     d.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>لوحة القياس</b><button data-a="x" style="margin-inline-start:auto">إغلاق</button></div>' +
       '<div style="margin:8px 0;font-size:12.5px">الخادم: <b>' + (P.api ? "اختبار …" + esc(P.api.slice(-14)) : "الأساسي") + "</b> · الإصدار: <b>" + esc(build ? build.build : "لم يُفحص") + "</b> · كاش الفتح: <b>" + esc(build ? build.initCache : "؟") + "</b><br>الواجهة من: <b>" + esc(hostInfo || "…") + "</b><br>المحاولات: <b>" + c.n + "</b> · مهلات: <b>" + c.to + "</b> (" + (c.n ? (100 * c.to / c.n).toFixed(1) : 0) + "%) · انقطاع: " + c.net + " · أخطاء: " + c.err + "</div>" +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button data-a="ping">ping ×5</button><button data-a="rid">فحص الطلبات الضائعة</button><button data-a="rep">تقرير للنسخ</button><button data-a="api">عنوان خادم الاختبار</button><button data-a="reset">تصفير</button><button data-a="off">إيقاف القياس</button></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><input id="gaPerfNw" placeholder="اسم الشبكة (مثل: واي فاي البيت)" value="' + esc(P.nw || "") + '" style="flex:1;min-width:150px"><button data-a="round">جولة نظيفة (ping×10 + فواتير×5)</button><button data-a="ping">ping ×5</button><button data-a="rid">فحص الطلبات الضائعة</button><button data-a="rep">تقرير للنسخ</button><button data-a="api">عنوان خادم الاختبار</button><button data-a="reset">تصفير</button><button data-a="off">إيقاف القياس</button></div>' +
       '<div style="font-size:12.5px;margin:4px 0">قيد التنفيذ الآن: <b>' + esc(pendText()) + '</b> <button data-a="ref">تحديث</button></div><div style="overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:12px" border="1" cellpadding="3"><tr><th>الإجراء</th><th>عدد</th><th>مهلات</th><th>مهلة كل محاولة</th><th>طابور</th><th>متصفح</th><th>doPost</th><th>الفرق</th></tr>' + rows + "</table></div>" +
       '<textarea id="gaPerfT" readonly style="width:100%;height:140px;margin-top:8px;font:11px monospace;direction:ltr" hidden></textarea>';
   }
@@ -131,6 +164,7 @@
     d.addEventListener("click", function (e) {
       var a = e.target.getAttribute && e.target.getAttribute("data-a"); if (!a) return;
       if (a === "x") d.remove();
+      else if (a === "round") { var nwv = $("gaPerfNw"); P.setNw(nwv ? nwv.value.trim() : ""); e.target.disabled = true; e.target.textContent = "تعمل الجولة… لا تعيد تحميل الصفحة"; runRound().then(function () { render(); var t = $("gaPerfT"); if (t) { t.hidden = false; t.value = report(); } }); }
       else if (a === "ping") { e.target.disabled = true; e.target.textContent = "جارٍ…"; runPing(5).then(render); }
       else if (a === "rep") { var t = $("gaPerfT"); t.hidden = false; t.value = report(); t.focus(); t.select(); try { navigator.clipboard.writeText(t.value).catch(function () {}); } catch (x) {} }
       else if (a === "api") { var u = prompt("ألصق رابط نشر الاختبار (ينتهي بـ /exec). اتركه فارغًا للرجوع للأساسي:", P.api || ""); if (u !== null) { u = u.trim(); if (!u || /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) { P.setApi(u); build = null; location.reload(); } else alert("الرابط غير صالح."); } }

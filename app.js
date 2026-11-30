@@ -52,7 +52,7 @@
       });
       apiNext();
     });
-    if (PERF.on) {
+    if (PERF.on && action !== "ridCheck") {
       var fin = function (o) { PERF.call({ a: action, fin: o, at: meta.at, tot: Date.now() - meta.t0, q: meta.q, fg: fg ? 1 : 0, rid: meta.rid }); };
       out.then(function () { fin("ok"); }, function (e) { fin(e && e.name === "AbortError" ? "to" : /مهلة|لم يصل رد/.test(String(e && e.message)) ? "to" : /تعذّر الاتصال/.test(String(e && e.message)) ? "net" : "err"); });
     }
@@ -87,7 +87,7 @@
   // يسجّل لكل طلب: انتظار الطابور، وزمن المتصفح، وزمن التنفيذ في الخادم (doPost)، وحالة كاش المصادقة وكاش الفتح.
   var PERF = (function () {
     var P = { cv: "2026-11-30-c2", calls: [], on: false, api: "", seq: 0, pend: {}, recs: [], cnt: { n: 0, to: 0, err: 0, net: 0, since: "" } };
-    var RK = "ga-perf", CK = "ga-perf-cnt", AK = "ga-perf-api", NK = "ga-perf-calls";
+    var RK = "ga-perf", CK = "ga-perf-cnt", AK = "ga-perf-api", NK = "ga-perf-calls", OK = "ga-perf-open", WK = "ga-perf-nw";
     function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
     var m = location.search.match(/[?&]perf=(\d)/), ma = location.search.match(/[?&]perfapi=([^&]+)/);
     if (m) { if (m[1] === "1") ls("ga-perf-on", "1"); else { ls("ga-perf-on", null); ls(RK, null); ls(CK, null); ls(AK, null); } }
@@ -99,6 +99,9 @@
       try { P.recs = JSON.parse(ls(RK) || "[]"); } catch (e) { P.recs = []; }
       try { P.cnt = JSON.parse(ls(CK) || "") || P.cnt; } catch (e) {}
       try { P.calls = JSON.parse(ls(NK) || "[]"); } catch (e) { P.calls = []; }
+      P.nw = ls(WK) || "";
+      // محاولات سُجّلت قبل fetch ولم تنتهِ لأن الصفحة أُغلقت أو أُعيد تحميلها: تُحفظ بحالة «left» ولا تُعدّ مهلة
+      try { var lo = JSON.parse(ls(OK) || "{}"); Object.keys(lo).forEach(function (k) { var x = lo[k]; P.recs.push({ a: x.a, at: x.at, rid: k, cv: x.cv, u: x.u, o: "left", b: null, t: x.t, nw: x.nw }); }); ls(OK, null); } catch (e) {}
       if (!P.cnt.since) P.cnt.since = new Date().toISOString();
     }
     P.url = function () { return P.on && P.api ? P.api : window.PORTAL_API; };
@@ -106,7 +109,7 @@
     P.rec = function (r) {
       if (!P.on) return;
       var c = P.cnt; c.n++; if (r.o === "to") c.to++; else if (r.o === "net") c.net++; else if (r.o === "err") c.err++;
-      r.t = new Date().toISOString();
+      r.t = new Date().toISOString(); r.nw = P.nw; r.u = P.api ? P.api.slice(-14) : "main";
       r.on = navigator.onLine !== false ? 1 : 0;
       try { var cn = navigator.connection; if (cn) { r.net = cn.effectiveType || ""; r.rtt = cn.rtt; } } catch (e) {}
       P.recs.push(r); if (P.recs.length > 300) P.recs = P.recs.slice(-300);
@@ -115,11 +118,15 @@
     // نتيجة الاستدعاء كله (بعد كل المحاولات): النهاية والزمن من دخول الطابور إلى النهاية، ولا تدخل في عدّ المحاولات
     P.call = function (r) {
       if (!P.on) return;
-      r.t = new Date().toISOString(); r.cv = P.cv;
+      r.t = new Date().toISOString(); r.cv = P.cv; r.nw = P.nw;
       P.calls.push(r); if (P.calls.length > 150) P.calls = P.calls.slice(-150);
       ls(NK, JSON.stringify(P.calls));
     };
-    P.reset = function () { P.calls = []; ls(NK, null); P.recs = []; P.cnt = { n: 0, to: 0, err: 0, net: 0, since: new Date().toISOString() }; ls(RK, null); ls(CK, JSON.stringify(P.cnt)); };
+    P.open = {};
+    P.openSet = function (rid, o) { if (!P.on) return; P.open[rid] = o; ls(OK, JSON.stringify(P.open)); };
+    P.openDel = function (rid) { if (!P.on || !rid || !P.open[rid]) return; delete P.open[rid]; ls(OK, Object.keys(P.open).length ? JSON.stringify(P.open) : null); };
+    P.setNw = function (n) { P.nw = n || ""; ls(WK, n || null); };
+    P.reset = function () { P.open = {}; ls(OK, null); P.calls = []; ls(NK, null); P.recs = []; P.cnt = { n: 0, to: 0, err: 0, net: 0, since: new Date().toISOString() }; ls(RK, null); ls(CK, JSON.stringify(P.cnt)); };
     P.setApi = function (u) { P.api = u || ""; ls(AK, u || null); };
     return P;
   })();
@@ -154,6 +161,7 @@
     var tH = 0, tJ = 0, srv = null;
     var perfRec = function (o, err) {
       if (!PERF.on) return;
+      PERF.openDel(meta.rid);
       var b = Date.now() - t0, r = { a: action, at: meta.at, tmo: tmo, st: t0 - meta.t0, cv: PERF.cv, rid: meta.rid, fg: meta.fg ? 1 : 0, q: meta.q, b: b, h: tH ? tH - t0 : null, j: tH && tJ ? tJ - tH : null, o: o };
       if (srv) { r.s = srv.ms; r.sa = srv.authMs; r.ap = srv.auth; r.ac = srv.acc; r.tr = srv.tr; r.ic = srv.ic; r.icm = srv.icMs; r.v = srv.build; if (srv.ms != null) r.gap = b - srv.ms; }
       if (err) r.n = String(err).slice(0, 80);
@@ -168,6 +176,7 @@
       meta.rid = meta.rid ? meta.rid.replace(/\.\d+$/, "." + meta.at) : (Date.now().toString(36) + "-" + meta.id + "." + meta.at);
       payload.rid = meta.rid;
       var pe = PERF.pend[meta.id]; if (pe) { pe.at = meta.at; pe.ta = Date.now(); pe.rid = meta.rid; }
+      PERF.openSet(meta.rid, { a: action, at: meta.at, cv: PERF.cv, u: PERF.api ? PERF.api.slice(-14) : "main", t: new Date().toISOString(), nw: PERF.nw });   // قبل fetch: يبقى أثر المحاولة ولو لم يصل رد
     }
     return fetch(PERF.url(), {
       method: "POST",
@@ -204,7 +213,7 @@
   function perfOpen() {
     window.gaApi = api;
     if (window.gaPerfPanel) return window.gaPerfPanel();
-    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=4"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
+    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=5"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
   }
   document.addEventListener("keydown", function (e) { if (PERF.on && e.ctrlKey && e.altKey && (e.key === "p" || e.key === "P") && !window.gaPerfPanel) perfOpen(); });
   if (PERF.on) { window.gaApi = api; if (document.body) perfBadge(); else document.addEventListener("DOMContentLoaded", perfBadge); }
