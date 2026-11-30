@@ -67,7 +67,7 @@
     for (i = 0; i < 10; i++) seq.push("ping");
     for (i = 0; i < 5; i++) seq.push("invoiceList");
     var p = Promise.resolve();
-    seq.forEach(function (a) { p = p.then(function () { return window.gaApi(a, {}).then(function () {}, function () {}); }).then(function () { return sleep(1500); }); });
+    seq.forEach(function (a) { p = p.then(function () { return window.gaApi(a, {}).then(function (res) { if (a === "ping" && res && res.build) build = res; }, function () {}); }).then(function () { return sleep(1500); }); });
     return p.then(ridCheck).then(function () { rounding = false; }, function () { rounding = false; });
   }
   function pending() {
