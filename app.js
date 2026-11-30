@@ -18,7 +18,7 @@
   // الطلبات تمر في طابور: ثلاثة معًا على الأكثر، فلا تتزاحم عند فتح الصفحة الرئيسية.
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
   var API_MAX = 3, apiBusy = 0, apiWait = [];
-  var API_READ = /^(init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin)$/;
+  var API_READ = /^(ping|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin)$/;
   var API_LONG = /^(evalRegister|paySave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall)$/;
   function api(action, payload) {
     payload = payload || {};
@@ -26,8 +26,10 @@
     payload.token = getToken();
     if (asTeacher && !payload.as) payload.as = asTeacher;
     if (window.PORTAL_DEMO) return window.PORTAL_DEMO(payload);
-    if (API_LONG.test(action)) return apiFetch(action, payload);   // العمليات الطويلة لا تنتظر في الطابور ولا تحجزه
-    return new Promise(function (res, rej) { apiWait.push(function () { apiOnce(action, payload, API_READ.test(action) ? 1 : 0).then(res, rej); }); apiNext(); });
+    if (PERF.on) payload.perf = 1;   // يطلب من الخادم أزمنته (وضع القياس فقط)
+    var meta = { t0: Date.now(), q: 0, at: 0 };
+    if (API_LONG.test(action)) return apiFetch(action, payload, meta);   // العمليات الطويلة لا تنتظر في الطابور ولا تحجزه
+    return new Promise(function (res, rej) { apiWait.push(function () { meta.q = Date.now() - meta.t0; apiOnce(action, payload, API_READ.test(action) ? 1 : 0, meta).then(res, rej); }); apiNext(); });
   }
   function apiNext() {
     while (apiBusy < API_MAX && apiWait.length) {
@@ -37,12 +39,45 @@
     }
   }
   function apiDone() { apiBusy--; apiNext(); }
-  function apiOnce(action, payload, retries) {
-    return apiFetch(action, payload).then(function (r) { apiDone(); return r; }, function (e) {
-      if (retries > 0 && e && e.retry) return apiFetch(action, payload).then(function (r) { apiDone(); return r; }, function (e2) { apiDone(); throw e2; });
+  function apiOnce(action, payload, retries, meta) {
+    return apiFetch(action, payload, meta).then(function (r) { apiDone(); return r; }, function (e) {
+      if (retries > 0 && e && e.retry) return apiFetch(action, payload, meta).then(function (r) { apiDone(); return r; }, function (e2) { apiDone(); throw e2; });
       apiDone(); throw e;
     });
   }
+  // وضع القياس: يُفعَّل بفتح الرابط ?perf=1 ويُوقَف بـ ?perf=0. لا يعمل ولا يكلّف شيئًا ما دام متوقفًا.
+  // يسجّل لكل طلب: انتظار الطابور، وزمن المتصفح، وزمن التنفيذ في الخادم (doPost)، وحالة كاش المصادقة وكاش الفتح.
+  var PERF = (function () {
+    var P = { on: false, api: "", recs: [], cnt: { n: 0, to: 0, err: 0, net: 0, since: "" } };
+    var RK = "ga-perf", CK = "ga-perf-cnt", AK = "ga-perf-api";
+    function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
+    var m = location.search.match(/[?&]perf=(\d)/), ma = location.search.match(/[?&]perfapi=([^&]+)/);
+    if (m) { if (m[1] === "1") ls("ga-perf-on", "1"); else { ls("ga-perf-on", null); ls(RK, null); ls(CK, null); ls(AK, null); } }
+    if (ma) { var u = decodeURIComponent(ma[1]); if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) ls(AK, u); }
+    if (m || ma) { try { history.replaceState(null, "", location.pathname + location.search.replace(/([?&])(perf|perfapi)=[^&]*&?/g, "$1").replace(/[?&]$/, "") + location.hash); } catch (e) {} }
+    P.on = ls("ga-perf-on") === "1";
+    if (P.on) {
+      P.api = ls(AK) || "";
+      try { P.recs = JSON.parse(ls(RK) || "[]"); } catch (e) { P.recs = []; }
+      try { P.cnt = JSON.parse(ls(CK) || "") || P.cnt; } catch (e) {}
+      if (!P.cnt.since) P.cnt.since = new Date().toISOString();
+    }
+    P.url = function () { return P.on && P.api ? P.api : window.PORTAL_API; };
+    // r: سجل طلب واحد (محاولة واحدة). o = ok | err | to | net
+    P.rec = function (r) {
+      if (!P.on) return;
+      var c = P.cnt; c.n++; if (r.o === "to") c.to++; else if (r.o === "net") c.net++; else if (r.o === "err") c.err++;
+      r.t = new Date().toISOString();
+      r.on = navigator.onLine !== false ? 1 : 0;
+      try { var cn = navigator.connection; if (cn) { r.net = cn.effectiveType || ""; r.rtt = cn.rtt; } } catch (e) {}
+      P.recs.push(r); if (P.recs.length > 300) P.recs = P.recs.slice(-300);
+      ls(RK, JSON.stringify(P.recs)); ls(CK, JSON.stringify(c));
+    };
+    P.reset = function () { P.recs = []; P.cnt = { n: 0, to: 0, err: 0, net: 0, since: new Date().toISOString() }; ls(RK, null); ls(CK, JSON.stringify(P.cnt)); };
+    P.setApi = function (u) { P.api = u || ""; ls(AK, u || null); };
+    return P;
+  })();
+  window.gaPerf = PERF;
   // سجل الأخطاء والبطء: آخر 20 حدثًا على الجهاز، يُفتح بالنقر ثلاث مرات على الشعار أو Ctrl+Alt+L
   var LOG_KEY = "ga-errlog";
   function logRead() { try { return JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); } catch (e) { return []; } }
@@ -66,30 +101,60 @@
     var b = e.target.closest && e.target.closest("#brandHome, .brand");
     if (b && e.detail === 3) logPanel();
   });
-  function apiFetch(action, payload) {
+  function apiFetch(action, payload, meta) {
+    meta = meta || { t0: Date.now(), q: 0, at: 0 };
+    meta.at++;
     var t0 = Date.now(), secs = function () { return Math.round((Date.now() - t0) / 100) / 10; };
+    var tH = 0, tJ = 0, srv = null;
+    var perfRec = function (o, err) {
+      if (!PERF.on) return;
+      var b = Date.now() - t0, r = { a: action, at: meta.at, q: meta.q, b: b, h: tH ? tH - t0 : null, j: tH && tJ ? tJ - tH : null, o: o };
+      if (srv) { r.s = srv.ms; r.sa = srv.authMs; r.ap = srv.auth; r.ac = srv.acc; r.tr = srv.tr; r.ic = srv.ic; r.icm = srv.icMs; r.v = srv.build; if (srv.ms != null) r.gap = b - srv.ms; }
+      if (err) r.n = String(err).slice(0, 80);
+      PERF.rec(r);
+    };
     var ctrl = window.AbortController ? new AbortController() : null;
     var isLong = API_LONG.test(action);   // التسجيل والإضافة إلى جداول المعلمين قد تستغرق دقيقة
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, isLong ? 150000 : 45000);
-    return fetch(window.PORTAL_API, {
+    return fetch(PERF.url(), {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload),
       signal: ctrl ? ctrl.signal : undefined
-    }).then(function (r) { return r.json(); })
+    }).then(function (r) { tH = Date.now(); return r.json(); })
       .then(function (res) {
         clearTimeout(timer);
+        tJ = Date.now();
+        if (res && res._m) srv = res._m;
         if (secs() >= 10) logAdd("بطيء", action, secs(), "");
-        if (!res.ok) throw new Error(res.error || "حدث خطأ غير متوقع");
+        if (!res.ok) { perfRec("err", res.error); throw new Error(res.error || "حدث خطأ غير متوقع"); }
+        perfRec("ok");
         return res;
       }, function (e) {
         clearTimeout(timer);
         var det = " (الطلب: " + action + "، " + secs() + " ث، " + (navigator.onLine === false ? "الجهاز غير متصل" : "الجهاز متصل") + ")";
-        if (e && e.name === "AbortError") { logAdd("مهلة", action, secs(), ""); var ab = new Error((isLong ? "لم يصل الرد بعد. قد تكون العملية قد تمّت، فتحقق (من قائمة التقييمات أو جدول المعلم) قبل إعادة المحاولة." : "لم يصل رد من الخادم. تحقق من الاتصال وأعد المحاولة.") + det); ab.retry = !isLong; throw ab; }
-        if (e && /fetch|network|json/i.test(String(e.message || e))) { logAdd("انقطاع", action, secs(), String(e.message || e).slice(0, 60)); var ne = new Error("تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة." + det); ne.retry = true; throw ne; }
+        if (e && e.name === "AbortError") { logAdd("مهلة", action, secs(), ""); perfRec("to"); var ab = new Error((isLong ? "لم يصل الرد بعد. قد تكون العملية قد تمّت، فتحقق (من قائمة التقييمات أو جدول المعلم) قبل إعادة المحاولة." : "لم يصل رد من الخادم. تحقق من الاتصال وأعد المحاولة.") + det); ab.retry = !isLong; throw ab; }
+        if (e && /fetch|network|json/i.test(String(e.message || e))) { logAdd("انقطاع", action, secs(), String(e.message || e).slice(0, 60)); perfRec("net", e.message); var ne = new Error("تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة." + det); ne.retry = true; throw ne; }
         throw e;
       });
   }
+
+  // شارة وضع القياس + تحميل اللوحة عند الطلب
+  function perfBadge() {
+    if (!PERF.on || document.getElementById("gaPerfB")) return;
+    var b = document.createElement("button"); b.id = "gaPerfB"; b.type = "button";
+    b.textContent = PERF.api ? "قياس · خادم اختبار" : "قياس";
+    b.style.cssText = "position:fixed;left:10px;bottom:10px;z-index:99998;background:#b3261e;color:#fff;border:0;border-radius:999px;padding:6px 14px;font:12px sans-serif;opacity:.92";
+    b.onclick = perfOpen;
+    document.body.appendChild(b);
+  }
+  function perfOpen() {
+    window.gaApi = api;
+    if (window.gaPerfPanel) return window.gaPerfPanel();
+    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=1"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
+  }
+  document.addEventListener("keydown", function (e) { if (PERF.on && e.ctrlKey && e.altKey && (e.key === "p" || e.key === "P") && !window.gaPerfPanel) perfOpen(); });
+  if (PERF.on) { window.gaApi = api; if (document.body) perfBadge(); else document.addEventListener("DOMContentLoaded", perfBadge); }
 
   function getToken() {
     try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return window.__tok || ""; }
