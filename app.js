@@ -4793,7 +4793,6 @@
    * البيانات تُجلب عند الضغط فقط (pfStudent / pfFamily)، فلا تؤثر في سرعة فتح البورتال. */
   var PF_STACK = [], PF_NAMES = null;
   (function pfStyles() {
-    if (!NX) return;
     document.head.insertAdjacentHTML("beforeend", "<style>" +
       "a.pf-link{color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:var(--orange,#E65100);text-underline-offset:4px;cursor:pointer}" +
       "#pfWrap{position:fixed;inset:0;z-index:58;background:var(--bg);overflow:auto;padding:14px 12px 40px}#pfWrap .pf-in{max-width:760px;margin:0 auto}" +
@@ -4810,10 +4809,10 @@
       ".pf-rep{white-space:pre-wrap;font-size:13.5px;margin:6px 0 0}#pfHits{margin:0 0 10px}#pfHits .pf-hit{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 10px;margin:3px 0 0 4px;font-size:13.5px;background:var(--card)}" +
       "</style>");
   })();
-  function pfStu(code, name) { return NX && code ? '<a class="pf-link" data-pst="' + esc(code) + '">' + esc(name) + "</a>" : esc(name); }
-  function pfFam(fid, name) { return NX && fid && ROLE !== "teacher" ? '<a class="pf-link" data-pfm="' + esc(fid) + '">' + esc(name) + "</a>" : esc(name); }
+  function pfStu(code, name) { return code ? '<a class="pf-link" data-pst="' + esc(code) + '">' + esc(name) + "</a>" : esc(name); }
+  function pfFam(fid, name) { return fid && ROLE !== "teacher" ? '<a class="pf-link" data-pfm="' + esc(fid) + '">' + esc(name) + "</a>" : esc(name); }
   document.addEventListener("click", function (e) {
-    var a = e.target.closest && e.target.closest("[data-pst],[data-pfm]"); if (!a || !NX) return;
+    var a = e.target.closest && e.target.closest("[data-pst],[data-pfm]"); if (!a) return;
     e.preventDefault(); e.stopPropagation();
     if (a.hasAttribute("data-pst")) pfOpen("s", a.getAttribute("data-pst")); else pfOpen("f", a.getAttribute("data-pfm"));
   }, true);
@@ -4939,7 +4938,7 @@
   }
   // نتائج الطلاب والأسر أعلى البحث في الأرشيف (والبحث العلوي يمر عليه)
   function pfFindHits(q) {
-    if (!NX || ROLE === "teacher") return;
+    if (ROLE === "teacher") return;
     var box = $("pfHits");
     if (!box) { $("aResults").insertAdjacentHTML("beforebegin", '<div id="pfHits"></div>'); box = $("pfHits"); }
     box.innerHTML = "";
