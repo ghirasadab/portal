@@ -3581,7 +3581,7 @@
   }
   // تبويب ← مجموعة الصلاحيات
   var TAB_GROUP = { stats: "overview", pay: "salaries", money: "money", invoices: "money", payments: "money", evals: "evals", arch: "archive",
-    holidays: "holidays", students: "students", status: "students", waitlist: "waitlist", requests: "requests", mreports: "mreports", accounts: "_admin" };
+    holidays: "holidays", students: "students", status: "students", waitlist: "waitlist", requests: "requests", mreports: "mreports", messages: "messages", accounts: "_admin" };
   function canTab(t) {
     var g = TAB_GROUP[t];
     if (ROLE === "admin" || !ROLE) return true;
@@ -5218,11 +5218,146 @@
     }).catch(function (x) { showMsg("⚠ تعذّر إنشاء الملف: " + (x && x.message || x), false); }).then(function () { btn.disabled = false; btn.textContent = old; });
   }
 
+  /* ======================= رسائل الإدارة إلى المعلمين (ملف الخادم Messages.gs) ======================= */
+  var MSG = null;
+  var MSG_TPL = [
+    { k: "rec", l: "تذكير بتسجيل المجالس وتقاريرها", s: "تذكير: تسجيل المجالس وكتابة تقاريرها",
+      b: "السلام عليكم ورحمة الله {الاسم}،\n\nنرجو تسجيل المجالس الماضية وكتابة تقاريرها في البورتال أولًا بأول، فمهلة تسجيل المجلس اثنتا عشرة ساعة من موعده.\n\nجزاكم الله خيرًا." },
+    { k: "hol", l: "تنبيه بعطلة", s: "تنبيه: عطلة رسمية",
+      b: "السلام عليكم ورحمة الله {الاسم}،\n\nنحيطكم علمًا بأن يوم (اكتب التاريخ) عطلة رسمية، فلا مجالس فيه، ويُسجَّل في الجدول «عطلة عامة».\n\nجزاكم الله خيرًا." },
+    { k: "gen", l: "إعلان عام", s: "إعلان من إدارة غراس الأدب", b: "السلام عليكم ورحمة الله {الاسم}،\n\n(اكتب الإعلان هنا)\n\nجزاكم الله خيرًا." }
+  ];
+  function msgCount(n) { return n === 1 ? "معلم واحد" : n === 2 ? "معلمَين" : n >= 3 && n <= 10 ? n + " معلمين" : n + " معلمًا"; }
+  (function buildMsgTab() {
+    var tabs = document.querySelector(".admin-tabs"), after = tabs && (tabs.querySelector('[data-atab="mreports"]') || tabs.querySelector('[data-atab="requests"]'));
+    if (!after || !NX) return;
+    after.insertAdjacentHTML("afterend", '<button type="button" class="tab" data-atab="messages">رسائل المعلمين</button>');
+    $("adminView").insertAdjacentHTML("beforeend", '<div id="aMsg" hidden><section class="card"><h2>رسالة إلى المعلمين</h2>' +
+      '<p class="note">تصل بالبريد باسم «غراس الأدب»، ويصل رد المعلم إلى بريد غراس. اكتب {الاسم} ليُوضع مكانها اسم كل معلم.</p><div class="msg" id="msgMsg" hidden></div>' +
+      '<div class="field"><label for="msgTpl">قالب</label><select id="msgTpl"><option value="">— بلا قالب —</option>' + MSG_TPL.map(function (x) { return '<option value="' + x.k + '">' + esc(x.l) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field"><label for="msgSubj">العنوان</label><input id="msgSubj" maxlength="150"></div>' +
+      '<div class="field"><label for="msgBody">الرسالة</label><textarea id="msgBody" rows="7" maxlength="5000"></textarea></div>' +
+      '<div class="field"><label>المستلمون <span class="note" id="msgCnt"></span></label><div class="actions" style="justify-content:flex-start;flex-wrap:wrap;gap:6px;margin:4px 0 8px">' +
+      '<button type="button" class="ghost small" data-msgsel="all">تحديد الكل</button><button type="button" class="ghost small" data-msgsel="none">إلغاء التحديد</button>' +
+      '<button type="button" class="ghost small" data-msgsel="late" id="msgLateBtn" hidden>من لم يسجّل منذ يومين</button></div><div id="msgTo" class="msg-to"><div class="loading">جارٍ التحميل…</div></div></div>' +
+      '<label class="note" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="checkbox" id="msgBoard" checked> اعرضها أيضًا إعلانًا في رئيسية المعلم بالبورتال لمدة <input id="msgDays" type="number" min="1" max="30" value="7" style="width:64px"> أيام</label>' +
+      '<div class="actions" style="justify-content:flex-start;gap:8px;margin-top:12px"><button type="button" class="ghost" id="msgPrev">معاينة</button><button type="button" class="primary" id="msgSend" style="width:auto">إرسال</button></div>' +
+      '<div id="msgPreview" hidden></div><p class="note" id="msgQuota"></p></section>' +
+      '<section class="card"><h2>الرسائل المرسلة</h2><div id="msgLog"></div></section></div>');
+    document.head.insertAdjacentHTML("beforeend", "<style>.msg-to{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:4px 12px}" +
+      ".msg-to label,#aMsg label.note{display:flex;gap:6px;align-items:center;font-weight:400;margin:0;border:0;padding:0;color:var(--ink);font-size:14px}#msgSubj{width:100%;box-sizing:border-box}.msg-pv{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px;background:var(--bg)}" +
+      ".msg-pv .s{font-weight:800;margin-bottom:6px}.msg-log{border-top:1px solid var(--line);padding:10px 0}.msg-log:first-child{border-top:0}.msg-log .b{white-space:pre-wrap;margin:6px 0}" +
+      "#tAnn{grid-column:1/-1}#tAnn .ann{border-inline-start:4px solid var(--warn);padding:8px 12px;margin:8px 0;background:var(--bg);border-radius:10px}#tAnn .ann .b{white-space:pre-wrap}</style>");
+    var A = $("aMsg");
+    $("msgTpl").addEventListener("change", function () {
+      var x = MSG_TPL.filter(function (t) { return t.k === this.value; }, this)[0]; if (!x) return;
+      var dirty = ($("msgSubj").value.trim() || $("msgBody").value.trim()) && !MSG_TPL.some(function (t) { return t.s === $("msgSubj").value && t.b === $("msgBody").value; });
+      if (dirty && !window.confirm("سيُستبدل ما كتبته بنص القالب. هل تتابع؟")) { this.value = ""; return; }
+      $("msgSubj").value = x.s; $("msgBody").value = x.b; $("msgPreview").hidden = true;
+    });
+    A.addEventListener("change", function (e) { if (e.target.closest("#msgTo")) msgCnt(); });
+    A.addEventListener("input", function (e) { if (/^msg(Subj|Body)$/.test(e.target.id)) $("msgPreview").hidden = true; });
+    A.addEventListener("click", function (e) {
+      var s = e.target.closest("[data-msgsel]");
+      if (s) {
+        var k = s.getAttribute("data-msgsel"), late = msgLate();
+        A.querySelectorAll("#msgTo input").forEach(function (c) { c.checked = k === "all" ? true : k === "none" ? false : late.indexOf(c.getAttribute("data-name")) !== -1; });
+        return msgCnt();
+      }
+      var re = e.target.closest("[data-msgre]");
+      if (re) {
+        var x = MSG && MSG.log.filter(function (m) { return m.id === re.getAttribute("data-msgre"); })[0]; if (!x) return;
+        $("msgTpl").value = ""; $("msgSubj").value = x.subject; $("msgBody").value = x.body;
+        A.querySelectorAll("#msgTo input").forEach(function (c) { c.checked = x.names.indexOf(c.getAttribute("data-name")) !== -1; });
+        msgCnt(); $("msgPreview").hidden = true; A.scrollIntoView({ behavior: "smooth" });
+      }
+    });
+    $("msgPrev").addEventListener("click", function () { msgShowPreview(); });
+    $("msgSend").addEventListener("click", msgSendNow);
+  })();
+  function msgSay(t, ok) { var m = $("msgMsg"); m.hidden = false; m.className = "msg " + (ok ? "ok" : "err"); m.textContent = t; }
+  function msgPicked() { return [].slice.call(document.querySelectorAll("#msgTo input:checked")).map(function (c) { return { email: c.value, name: c.getAttribute("data-name") }; }); }
+  function msgCnt() { var n = msgPicked().length; $("msgCnt").textContent = n ? "(" + msgCount(n) + ")" : "(لم يُحدَّد أحد)"; }
+  // من لم يسجّل منذ يومين أو أكثر، من أرقام الإحصاءات إن كانت محمّلة
+  function msgLate() {
+    if (!OV || !OV.teachers || !OV.isCurrent) return [];
+    return OV.teachers.filter(function (t) { return t.ok && !t.onLeave && (!t.lastRecord || daysBetween(t.lastRecord, OV.today) >= 2); }).map(function (t) { return t.name; });
+  }
+  function loadMsgAdmin() {
+    if (!$("aMsg")) return;
+    secLoad("msg", function () { return api("msgInit", {}); }, function (r) { MSG = r; renderMsg(); }, function (e) { $("msgTo").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+  }
+  function renderMsg() {
+    var r = MSG, keep = {}, had = document.querySelectorAll("#msgTo input").length;
+    document.querySelectorAll("#msgTo input").forEach(function (c) { keep[c.value] = c.checked; });
+    $("msgTo").innerHTML = r.teachers.length ? r.teachers.map(function (t) {
+      var on = had ? !!keep[t.email] : !t.onLeave;
+      return '<label><input type="checkbox" value="' + esc(t.email) + '" data-name="' + esc(t.name) + '"' + (on ? " checked" : "") + "> " + esc(t.name) + (t.onLeave ? ' <span class="note">(إجازة)</span>' : "") + "</label>";
+    }).join("") : '<div class="note">لا توجد حسابات معلمين نشطة في «الحسابات».</div>';
+    $("msgLateBtn").hidden = !(OV && OV.teachers && OV.isCurrent);
+    msgCnt();
+    $("msgQuota").textContent = r.quota == null ? "" : "حصة البريد المتبقية اليوم: " + r.quota + " رسالة.";
+    $("msgLog").innerHTML = r.log.length ? r.log.map(function (x) {
+      return '<div class="msg-log"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><b>' + esc(x.subject) + '</b><span class="note"><bdi>' + esc(x.time) + "</bdi> · " + esc(x.by || x.role) + "</span></div>" +
+        '<div class="note">أُرسلت إلى ' + msgCount(x.sent) + (x.board ? " · إعلان في البورتال حتى " + esc(fmtDate(x.until)) : "") + (x.failed.length ? ' · <span style="color:var(--warn)">تعذّر: ' + esc(x.failed.join("، ")) + "</span>" : "") + "</div>" +
+        '<details><summary class="link-btn">النص والمستلمون</summary><div class="b">' + esc(x.body) + '</div><div class="note">' + esc(x.names.join("، ")) + "</div></details>" +
+        '<button type="button" class="ghost small" data-msgre="' + esc(x.id) + '" style="margin-top:6px">استخدامها في رسالة جديدة</button></div>';
+    }).join("") : '<div class="note">لم تُرسل رسائل بعد.</div>';
+  }
+  function msgCheck() {
+    var s = $("msgSubj").value.trim(), b = $("msgBody").value.trim(), to = msgPicked();
+    if (!s) return "اكتب عنوان الرسالة.";
+    if (!b) return "اكتب نص الرسالة.";
+    if (/\(اكتب [^)]*\)/.test(s + b)) return "أكمل الأجزاء المكتوب فيها «(اكتب …)» في القالب.";
+    if (!to.length) return "اختر معلمًا واحدًا على الأقل.";
+    return "";
+  }
+  function msgShowPreview() {
+    var bad = msgCheck(); if (bad) { msgSay("⚠ " + bad, false); return false; }
+    $("msgMsg").hidden = true;
+    var to = msgPicked(), nm = to[0].name, fill = function (t) { return t.replace(/\{\s*الاسم\s*\}/g, nm); };
+    $("msgPreview").innerHTML = '<div class="msg-pv"><div class="note">معاينة كما تصل إلى ' + esc(nm) + (to.length > 1 ? " (ومثلها إلى " + msgCount(to.length - 1) + " غيره)" : "") + '، من «غراس الأدب»:</div>' +
+      '<div class="s">' + esc(fill($("msgSubj").value.trim())) + '</div><div style="white-space:pre-wrap">' + esc(fill($("msgBody").value.trim())) + "</div>" +
+      ($("msgBoard").checked ? '<div class="note" style="margin-top:8px">وتظهر إعلانًا في رئيسية البورتال ' + Math.min(Math.max(+$("msgDays").value || 7, 1), 30) + " أيام.</div>" : "") + "</div>";
+    $("msgPreview").hidden = false;
+    return true;
+  }
+  function msgSendNow() {
+    if (!msgShowPreview()) return;
+    var to = msgPicked(), btn = $("msgSend");
+    if (!window.confirm("إرسال الرسالة بالبريد إلى " + msgCount(to.length) + "؟ لا يمكن التراجع بعد الإرسال.")) return;
+    btn.disabled = true; btn.textContent = "جارٍ الإرسال…";
+    api("msgSend", { subject: $("msgSubj").value.trim(), body: $("msgBody").value.trim(), to: to.map(function (x) { return x.email; }), board: $("msgBoard").checked, days: +$("msgDays").value || 7 }).then(function (r) {
+      msgSay("✓ أُرسلت الرسالة إلى " + msgCount(r.sent) + (r.until ? "، وتظهر إعلانًا في البورتال حتى " + fmtDate(r.until) : "") + "." + (r.failed && r.failed.length ? "\n⚠ تعذّر الإرسال إلى: " + r.failed.join("، ") : ""), !(r.failed && r.failed.length));
+      $("msgTpl").value = ""; $("msgSubj").value = ""; $("msgBody").value = ""; $("msgPreview").hidden = true;
+      return api("msgInit", {}).then(function (x) { MSG = x; viewCacheSet("msg", x); renderMsg(); });
+    }).catch(function (e) { msgSay("⚠ " + e.message, false); }).then(function () { btn.disabled = false; btn.textContent = "إرسال"; });
+  }
+  // إعلانات الإدارة في رئيسية المعلم
+  function loadTAnn() {
+    var home = $("tHome"); if (!home || !(isSession() && ROLE === "teacher")) return;
+    var box = $("tAnn");
+    if (!box) { home.insertAdjacentHTML("beforebegin", '<section class="card" id="tAnn" hidden></section>'); box = $("tAnn"); box.addEventListener("click", tAnnHide); }
+    apiCalm("msgMine", {}).then(function (r) {
+      var l = r.list || []; box.hidden = !l.length; if (!l.length) return;
+      box.innerHTML = '<h2 style="margin:0 0 4px">إعلانات من الإدارة</h2>' + l.map(function (x) {
+        return '<div class="ann"><div class="min-row" style="justify-content:space-between;gap:6px;flex-wrap:wrap"><b>' + esc(x.subject) + '</b><button type="button" class="link-btn" data-annx="' + esc(x.id) + '">إخفاء</button></div>' +
+          '<div class="b">' + esc(x.body) + '</div><div class="note"><bdi>' + esc(x.time) + "</bdi></div></div>";
+      }).join("");
+    }).catch(function () {});
+  }
+  function tAnnHide(e) {
+    var b = e.target.closest("[data-annx]"); if (!b) return;
+    var it = b.closest(".ann"); it.remove();
+    if (!$("tAnn").querySelector(".ann")) $("tAnn").hidden = true;
+    api("msgHide", { id: b.getAttribute("data-annx") }).catch(function () {});
+  }
+
   document.querySelectorAll("[data-atab]").forEach(function (b) {
     b.addEventListener("click", function () {
       var t = b.getAttribute("data-atab");
       document.querySelectorAll("[data-atab]").forEach(function (x) { x.classList.toggle("on", x === b); });
-      var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts" || t === "requests" || t === "mreports";
+      var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts" || t === "requests" || t === "mreports" || t === "messages";
       $("aSum").hidden = own; $("aArch").hidden = t !== "arch"; $("aEvals").hidden = t !== "evals"; $("aInvoices").hidden = t !== "invoices"; $("aHol").hidden = t !== "holidays";
       if ($("aPay")) $("aPay").hidden = t !== "payments";
       if (t === "holidays") loadHolidays();
@@ -5239,6 +5374,8 @@
       if (t === "requests") loadReqAdmin();
       if ($("aMr")) $("aMr").hidden = t !== "mreports";
       if (t === "mreports") loadMrAdmin(AMR && AMR.month);
+      if ($("aMsg")) $("aMsg").hidden = t !== "messages";
+      if (t === "messages") loadMsgAdmin();
       $("aMonth").hidden = own; $("aFresh").hidden = own;
       if (t === "evals") { if (EVSUB) EVSUB.reload(); else { loadEvals(); loadEvBooked(); loadEvg(); } }
       if (t === "today" && AD) loadAHome();
@@ -5684,6 +5821,7 @@
     renderTHome(!!c);
     THM.retry = function (what) { if (THM !== me) return; if (what === "s") tStats(me, ck); else tAlerts(me, ck); };
     tStats(me, ck).then(function () { return tAlerts(me, ck); });
+    loadTAnn();
   }
   function renderTHome(stale) {
     var box = $("tHome"), t = THM.stats, h = '<div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><h2 style="margin:0">ملخص الشهر — ' + esc(THM.month || "") + "</h2>" +

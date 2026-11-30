@@ -3,8 +3,8 @@
   if (!/[?&]demo=(1|admin|sub|cs)/.test(location.search)) return;
   var ADMIN_DEMO = /[?&]demo=(admin|sub|cs)/.test(location.search);
   var DEMO_ROLE = (/[?&]demo=(admin|sub|cs)/.exec(location.search) || [0, ""])[1];   // admin | sub | cs
-  var DEMO_PERMS = { sub: { overview: true, salaries: false, money: false, evals: true, archive: true, holidays: true, students: true, waitlist: true, requests: true, mreports: true },
-    cs: { overview: false, salaries: false, money: false, evals: true, archive: true, holidays: false, students: true, waitlist: true, requests: true, mreports: false } };
+  var DEMO_PERMS = { sub: { overview: true, salaries: false, money: false, evals: true, archive: true, holidays: true, students: true, waitlist: true, requests: true, mreports: true, messages: true },
+    cs: { overview: false, salaries: false, money: false, evals: true, archive: true, holidays: false, students: true, waitlist: true, requests: true, mreports: false, messages: true } };
   var today = new Date(), y = today.getFullYear(), mo = today.getMonth();
   var months = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
   var wds = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -251,6 +251,23 @@
     }
     throw new Error("غير متاح في التجربة.");
   }
+  // رسائل الإدارة إلى المعلمين
+  var DEMO_MSGS = [{ id: "ر.0001", time: key(today) + " 09:15", by: "المدير", role: "المدير", subject: "تذكير: تسجيل المجالس وكتابة تقاريرها", body: "السلام عليكم ورحمة الله {الاسم}،\n\nنرجو تسجيل المجالس الماضية وكتابة تقاريرها في البورتال أولًا بأول.\n\nجزاكم الله خيرًا.", names: ["أ. معلم تجريبي", "أ. معلمة تجريبية"], sent: 2, failed: [], board: true, until: key(new Date(Date.now() + 6 * 864e5)), hidden: [] }];
+  function DEMO_MSG(p) {
+    var teachers = [{ name: "أ. معلم تجريبي", email: "t1@example.com" }, { name: "أ. معلمة تجريبية", email: "t2@example.com", onLeave: true }, { name: "أ. معلم ثالث", email: "t3@example.com" }];
+    if (p.action === "msgInit") { if (!ADMIN_DEMO) throw new Error("هذه الصفحة للإدارة."); return { teachers: teachers, log: DEMO_MSGS.slice().reverse(), quota: 96 }; }
+    if (p.action === "msgSend") {
+      if (!ADMIN_DEMO) throw new Error("هذه الصفحة للإدارة.");
+      var to = teachers.filter(function (t) { return (p.to || []).indexOf(t.email) !== -1; });
+      if (!to.length) throw new Error("اختر معلمًا واحدًا على الأقل.");
+      var until = p.board ? key(new Date(Date.now() + (p.days || 7) * 864e5)) : "";
+      DEMO_MSGS.push({ id: "ر.000" + (DEMO_MSGS.length + 1), time: key(today) + " 10:00", by: "المدير", role: "المدير", subject: p.subject, body: p.body, names: to.map(function (t) { return t.name; }), sent: to.length, failed: [], board: !!p.board, until: until, hidden: [] });
+      return { saved: true, sent: to.length, failed: [], until: until };
+    }
+    if (p.action === "msgMine") return { list: DEMO_MSGS.filter(function (m) { return m.board && m.names.indexOf("أ. معلم تجريبي") !== -1 && m.hidden.indexOf("me") === -1; }).reverse().map(function (m) { return { id: m.id, time: m.time, by: m.by, subject: m.subject.replace(/\{\s*الاسم\s*\}/g, "أ. معلم تجريبي"), body: m.body.replace(/\{\s*الاسم\s*\}/g, "أ. معلم تجريبي") }; }) };
+    if (p.action === "msgHide") { DEMO_MSGS.forEach(function (m) { if (m.id === p.id) m.hidden.push("me"); }); return { saved: true }; }
+    throw new Error("غير متاح في التجربة.");
+  }
   var DEMO_RECOPEN = {};
   window.PORTAL_DEMO = function (p) {
     return new Promise(function (ok) {
@@ -258,6 +275,7 @@
         if (/^pf[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_PF(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (/^mr[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_MR(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (/^evg[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_EVG(p))); } catch (e) { return ok(Promise.reject(e)); } }
+        if (/^msg[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_MSG(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (ADMIN_DEMO && !p.as) {
           if (p.action === "init") return ok({ ok: true, admin: true, adminHome: true, role: DEMO_ROLE, perms: DEMO_PERMS[DEMO_ROLE] || null, user: { admin: "المدير", sub: "المدير المساعد", cs: "خدمة العملاء" }[DEMO_ROLE], today: key(today), todayWeekday: tw, months: [DATA.month],
             teachers: [{ name: "أ. معلم تجريبي", allowWrite: true }, { name: "أ. معلمة تجريبية", allowWrite: true, onLeave: true }] });
