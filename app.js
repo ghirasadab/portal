@@ -2596,7 +2596,7 @@
       var p = $("zpPicked"); p.hidden = false; p.textContent = "جارٍ التحميل…"; $("zpBox").hidden = true;
       api("pkgGet", { code: code }).then(function (d) {
         pk = d;
-        p.innerHTML = "<b>" + esc(d.name) + "</b> — " + esc(d.code) + "<br><small>ولي الأمر: " + esc(d.parent) + (d.teachers ? " — لدى: " + esc(d.teachers) : "") + "</small>" +
+        p.innerHTML = "<b>" + pfStu(d.code, d.name) + "</b> — " + esc(d.code) + "<br><small>ولي الأمر: " + pfFam(d.fid, d.parent) + (d.teachers ? " — لدى: " + esc(d.teachers) : "") + "</small>" +
           zLn("الباقة الحالية (" + esc(d.month) + ")", hs(d.pkg)) + zLn("المنجز", hs(d.done)) + zLn("سعر المجلس", pmoney(d.rate)) + zLn("فاتورة الشهر", pmoney(d.invoice)) +
           (d.monthly !== null ? zLn("الباقة الشهرية المحفوظة", hs(d.monthly)) : "") + (d.monthlyPrice !== null && d.monthlyPrice !== undefined ? zLn("السعر الشهري المحفوظ", pmoney(d.monthlyPrice)) : "");
         $("zpNew").value = d.pkg; $("zpPrice").value = d.rate; $("zpBox").hidden = false;
@@ -2747,7 +2747,7 @@
   function zRender() {
     if (!zSt) return;
     var st = zState(zSt), next = nextLbl(STU.month);
-    $("zPicked").innerHTML = "<b>" + esc(zSt.name) + "</b> — " + esc(zSt.code) + ' <span class="badge">' + Z_PILL[st] + "</span><br><small>ولي الأمر: " + esc(zSt.parent) +
+    $("zPicked").innerHTML = "<b>" + pfStu(zSt.code, zSt.name) + "</b> — " + esc(zSt.code) + ' <span class="badge">' + Z_PILL[st] + "</span><br><small>ولي الأمر: " + pfFam(zSt.fid, zSt.parent) +
       (zSt.teachers ? " — لدى: " + esc(zSt.teachers) : "") + (st !== "stopped" ? " — الباقة: " + hs(zSt.pkg) + " — حضر هذا الشهر: " + hs(zSt.used || 0) : "") + "</small>";
     $("zPicked").hidden = false;
     $("zStopBox").hidden = st !== "active"; $("zPendBox").hidden = st !== "pending"; $("zResumeBox").hidden = st !== "stopped";
@@ -2829,9 +2829,9 @@
     if (!zFSel) return;
     var kids = zfKids(), by = { active: [], pending: [], stopped: [] };
     kids.forEach(function (k) { by[zState(k)].push(k); });
-    $("zfPicked").innerHTML = "<b>" + esc(zFSel.name) + "</b> — " + esc(zFSel.id) + (kids.length ? kids.map(function (k) {
+    $("zfPicked").innerHTML = "<b>" + pfFam(zFSel.id, zFSel.name) + "</b> — " + esc(zFSel.id) + (kids.length ? kids.map(function (k) {
       var st = zState(k);
-      return "<div><small>" + Z_PILL[st] + " — " + esc(k.name) + " (" + esc(k.code) + ")" + (st !== "stopped" ? " — الباقة " + hs(k.pkg) + "، حضر " + hs(k.used || 0) : "") + (k.teachers ? " — " + esc(k.teachers) : "") + "</small></div>";
+      return "<div><small>" + Z_PILL[st] + " — " + pfStu(k.code, k.name) + " (" + esc(k.code) + ")" + (st !== "stopped" ? " — الباقة " + hs(k.pkg) + "، حضر " + hs(k.used || 0) : "") + (k.teachers ? " — " + esc(k.teachers) : "") + "</small></div>";
     }).join("") : "<div><small>لا يوجد طلاب مسجَّلون لهذه الأسرة.</small></div>");
     $("zfPicked").hidden = false;
     $("zfStopBox").hidden = !by.active.length; $("zfPendBox").hidden = !by.pending.length; $("zfResumeBox").hidden = !by.stopped.length;
