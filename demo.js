@@ -179,10 +179,24 @@
     throw new Error("غير متاح في التجربة.");
   }
   // صفحة الطالب وصفحة الأسرة (وهمية)
-  var PF_INI_DEMO = null, PF_AGE = null;
+  var PF_INI_DEMO = null, PF_AGE = null, PF_TD = {};
   function DEMO_PF(p) {
     var names = { "أ. معلم تجريبي": "معلم تجريبي أحمد", "أ. معلمة تجريبية": "معلمة تجريبية سالم" };
     var viewer = ADMIN_DEMO && !p.as ? "admin" : "teacher";
+    if (p.action === "pfTeacher") {
+      if (viewer === "teacher") throw new Error("ملف المعلم للإدارة.");
+      var tn = p.teacher, nm = names[tn] || tn;
+      if (!PF_TD[tn]) PF_TD[tn] = tn === "أ. معلمة تجريبية" ? { name: nm, birth: "", age: null, qualification: "", joined: "", photo: "https://broken.invalid/x.png", phone: "", email: "" }
+        : { name: nm, birth: "1990-05-01", age: 36, qualification: "ليسانس لغة عربية", joined: "2024-02-10", photo: "", phone: "201012345678", email: "t@example.com" };
+      return { teacher: tn, details: PF_TD[tn], editable: viewer === "admin", active: true, onLeave: false, month: "نوفمبر 2026", students: [{ code: "ط.9001", name: "طالب تجريبي أول" }, { code: "ط.9002", name: "طالبة أولى" }] };
+    }
+    if (p.action === "pfTeacherStats") return { available: true, month: "نوفمبر 2026", sessions: 46, hours: 34, evaluations: 2 };
+    if (p.action === "pfTeacherSave") {
+      if (viewer !== "admin") throw new Error("تعديل بيانات المعلم للمدير والمدير المساعد.");
+      var d = p.details || {}; if (!String(d.name || "").trim()) throw new Error("الاسم مطلوب.");
+      if (d.phone) d.phone = String(d.phone).replace(/^'?\+/, "");
+      PF_TD[p.teacher] = Object.assign({}, PF_TD[p.teacher], d); names[p.teacher] = d.name; return { saved: true };
+    }
     if (p.action === "pfNames") return { names: names };
     if (p.action === "pfFind") return { students: [{ code: "ط.9002", name: "طالبة أولى", parent: "أسرة تجريبية", fid: "س.0002", active: true }], families: [{ fid: "س.0002", name: "أسرة تجريبية", kids: ["طالبة أولى", "طالبة ثانية"] }] };
     if (p.action === "pfIniList") return { list: PF_INI_DEMO && PF_INI_DEMO.status === "بانتظار المراجعة" ? [{ code: "ط.9002", name: "طالبة أولى", teacher: "أ. معلم تجريبي" }] : [] };
