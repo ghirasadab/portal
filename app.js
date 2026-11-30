@@ -1565,7 +1565,7 @@
     function head(t) { return '<tr><td colspan="8" style="background:var(--beige);font-weight:700;font-size:12.5px">' + t + "</td></tr>"; }
     function row(s) {
       var split = s.hasSingle && s.inGroup ? '<div class="note" style="margin-top:2px">فردي: ' + s.single + " — في مجموعة: " + s.group + "</div>" : "";
-      return "<tr><td><b>" + esc(s.name) + '</b> <span class="note">' + esc(s.code || "") + "</span>" + split + "</td>" +
+      return "<tr><td><b>" + pfStu(s.code, s.name) + '</b> <span class="note">' + esc(s.code || "") + "</span>" + split + "</td>" +
         CNT.map(function (k) { return "<td" + (s[k] && (k === "absent" || k === "pStudent") && s[k] >= 2 ? ' class="warn-t"' : "") + ">" + (s[k] || "—") + "</td>"; }).join("") +
         "<td>" + numf(s.minutes) + "</td><td>" + (s.last ? esc(fmtDate(s.last)) : '<span class="badge warn">لم يحضر</span>') + "</td></tr>";
     }
@@ -2476,7 +2476,7 @@
       zCSt = STU.students.filter(function (s) { return s.code === r.getAttribute("data-zc"); })[0];
       if (!zCSt) return;
       $("zcRes").innerHTML = ""; $("zcQ").value = "";
-      $("zcPicked").innerHTML = "<b>" + esc(zCSt.name) + "</b> — " + esc(zCSt.code) + "<br><small>ولي الأمر: " + esc(zCSt.parent) + (zCSt.teachers ? " — لدى: " + esc(zCSt.teachers) : "") + "</small>";
+      $("zcPicked").innerHTML = "<b>" + pfStu(zCSt.code, zCSt.name) + "</b> — " + esc(zCSt.code) + "<br><small>ولي الأمر: " + pfFam(zCSt.fid, zCSt.parent) + (zCSt.teachers ? " — لدى: " + esc(zCSt.teachers) : "") + "</small>";
       $("zcPicked").hidden = false; $("zcBtn").hidden = false; $("zcOut").hidden = true;
       zCheck(false);
     });
@@ -2544,7 +2544,7 @@
       var f = r.family, usd = f && f.usd, pm = function (n) { return pmoney(n, usd); };
       var h = '<div class="verdict ' + (r.warnings.length || r.kids.some(function (k) { return k.flags.length; }) ? "yellow" : "green") + '">' +
         (r.warnings.length || r.kids.some(function (k) { return k.flags.length; }) ? "🟡 توجد ملاحظات للمراجعة" : "🟢 لا فروق ظاهرة") + "</div>";
-      h += "<b>" + esc(f ? f.name : r.familyId) + "</b> — " + esc(r.familyId) + " — " + esc(r.month);
+      h += "<b>" + pfFam(r.familyId, f ? f.name : r.familyId) + "</b> — " + esc(r.familyId) + " — " + esc(r.month);
       if (f) {
         h += zLn("فاتورة الشهر (الملخص)", pm(f.invoice)) + zLn("المدفوع عن الشهر", pm(f.paid)) +
           zLn("رصيد مالي من الشهر السابق", pm(f.prior)) +
@@ -2556,7 +2556,7 @@
       r.warnings.forEach(function (w) { h += '<div class="note" style="color:var(--danger);margin-top:4px">⚠ ' + esc(w) + "</div>"; });
       h += '<div class="chk-h">الطلاب: الفاتورة مقابل المجالس الفعلية</div><div style="overflow-x:auto"><table class="fin-t"><tr><th>الطالب</th><th>الباقة</th><th>أنجز</th><th>المتبقي</th><th>مرحّل</th><th>الفاتورة</th><th></th></tr>';
       r.kids.forEach(function (k) {
-        h += "<tr><td><b>" + esc(k.name) + "</b>" + (k.active ? "" : " <small>(متوقف)</small>") + "<br><small>" + esc(k.code) + (k.teachers ? " — " + esc(k.teachers) : "") + "</small>" +
+        h += "<tr><td><b>" + pfStu(k.code, k.name) + "</b>" + (k.active ? "" : " <small>(متوقف)</small>") + "<br><small>" + esc(k.code) + (k.teachers ? " — " + esc(k.teachers) : "") + "</small>" +
           k.flags.map(function (x) { return '<div class="fin-flag">⚠ ' + esc(x) + "</div>"; }).join("") + "</td>" +
           "<td>" + numf(k.pkg, 2) + "</td><td>" + numf(k.done, 2) + "</td><td>" + numf(k.left, 2) + "</td><td>" + (k.carriedN ? numf(k.carriedN, 2) : "—") + "</td><td>" + pm(k.invoice) + "</td>" +
           '<td style="white-space:nowrap"><button type="button" class="ghost small" data-fcheck="' + esc(k.code) + '" title="فحص في شيتات المعلمين">🔎</button> <button type="button" class="ghost small" data-fpkg="' + esc(k.code) + '" title="تعديل الباقة">📦</button></td></tr>';
@@ -2572,7 +2572,7 @@
       var s = STU && STU.students.filter(function (x) { return x.code === code; })[0]; if (!s) return;
       zMode("check"); zCSt = s;
       $("zcRes").innerHTML = ""; $("zcQ").value = "";
-      $("zcPicked").innerHTML = "<b>" + esc(s.name) + "</b> — " + esc(s.code) + "<br><small>ولي الأمر: " + esc(s.parent) + (s.teachers ? " — لدى: " + esc(s.teachers) : "") + "</small>";
+      $("zcPicked").innerHTML = "<b>" + pfStu(s.code, s.name) + "</b> — " + esc(s.code) + "<br><small>ولي الأمر: " + pfFam(s.fid, s.parent) + (s.teachers ? " — لدى: " + esc(s.teachers) : "") + "</small>";
       $("zcPicked").hidden = false; $("zcBtn").hidden = false; $("zcOut").hidden = true;
       zCheck(false);
     }
@@ -3779,7 +3779,7 @@
       box.innerHTML = '<section class="card"><h2>طلابي — ' + esc(t.month) + '</h2><p class="note">طلابك هذا الشهر، وما سُجّل لكل منهم. اضغط «التقارير السابقة» لترى تقاريره عندك.</p>' +
         (TSTU.length ? TSTU.map(function (s, i) {
           var c = ["done", "makeup", "absent", "pTeacher", "pStudent"].filter(function (k) { return s[k]; }).map(function (k) { return lbl[k] + " " + s[k]; }).join(" · ");
-          return '<div class="stu-row"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b>' + esc(s.name) + '</b> <span class="note">' + esc(s.code || "") + "</span>" +
+          return '<div class="stu-row"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b>' + pfStu(s.code, s.name) + '</b> <span class="note">' + esc(s.code || "") + "</span>" +
             '<div class="note">' + (c || "لم يُسجَّل له مجلس بعد") + (s.minutes ? " · " + numf(s.minutes) + " دقيقة" : "") + (s.last ? " · آخر حضور " + esc(fmtDate(s.last)) : "") + "</div></div>" +
             '<button type="button" class="link-btn" data-stu="' + i + '">التقارير السابقة</button></div><div class="hist-box" hidden></div></div>';
         }).join("") : '<div class="note">لا طلاب في جدولك هذا الشهر.</div>') + "</section>";
@@ -4346,7 +4346,7 @@
       (g && u.gl ? "<p><b>مستوى المجموعة:</b> " + esc(u.gl) + "</p>" : "") +
       u.members.map(function (m) {
         var p = m.p || {};
-        return "<section><b>" + esc(m.name) + '</b> <span class="note">' + esc(m.code || "") + " · حضر " + mrNum(m.att, "مجلسًا واحدًا", "مجلسين", "مجالس", "مجلسًا") + "</span>" +
+        return "<section><b>" + pfStu(m.code, m.name) + '</b> <span class="note">' + esc(m.code || "") + " · حضر " + mrNum(m.att, "مجلسًا واحدًا", "مجلسين", "مجالس", "مجلسًا") + "</span>" +
           "<p><b>المستوى:</b> " + esc(p.lv || "—") + (p.li ? " · <b>التفاعل:</b> " + esc(p.li) : "") + "</p>" + mrSkillLine(p) +
           "<p><b>الحفظ:</b> " + esc(p.hf || "—") + " · <b>التكليفات:</b> " + esc(p.tk || "—") + " · <b>المواعيد:</b> " + esc(p.lz || "—") + "</p>" +
           "<p><b>خلاصة التقييم:</b> " + esc(p.sum || "—").replace(/\n/g, "<br>") + "</p>" + (p.nx ? "<p><b>للشهر القادم:</b> " + esc(p.nx).replace(/\n/g, "<br>") + "</p>" : "") + "</section>";
@@ -4385,6 +4385,7 @@
     var b = e.target.closest("button"); if (!b) return;
     if (b.hasAttribute("data-mr-open")) return mrOpenMonth(b.getAttribute("data-mr-open"));
     if (b.id === "mrBack") return loadTMr(true);
+    if (b.id === "mrTPdf") return mrTeacherPdf(TMR_ED, b);
     if (b.id === "mrDraft" || b.id === "mrSend") return mrSubmit(b.id === "mrDraft");
     if (b.hasAttribute("data-mr-auto")) { var ta = b.closest(".mr-unit").querySelector('[data-k="ses"]'); ta.value = TMR_ED.units[+b.getAttribute("data-mr-auto")].autoSes; mrLocalSave(); return; }
     if (b.hasAttribute("data-fam")) return mrOpenFamily(TMR_ED.month, b.getAttribute("data-fam"), false);
@@ -4403,7 +4404,9 @@
           (R.families && R.families.length ? '<h3>إرسال التقارير لأولياء الأمور</h3><p class="note">سمح المدير للمعلمين بإرسال تقارير طلابهم. الملف فيه طلابك فقط.</p>' + R.families.map(function (f) {
             return '<div class="mr-row"><div><b>' + esc(f.name) + '</b><div class="note">' + esc(f.kids.join("، ")) + (f.sentAt ? " · أُرسل " + esc(f.sentAt) : "") + '</div></div><button type="button" class="ghost" data-fam="' + esc(f.fid) + '">ملف الأسرة</button></div>';
           }).join("") : "") +
-          '<div class="mr-acts"><button type="button" class="ghost" id="mrBack">رجوع</button></div></section>';
+          '<div class="mr-acts">' + (R.status === "معتمد" ? '<button type="button" class="primary" id="mrTPdf" style="width:auto">تنزيل PDF لتقارير الشهر كله</button>' : "") +
+          '<button type="button" class="ghost" id="mrBack">رجوع</button></div>' +
+          (R.status === "معتمد" ? '<p class="note">ملف واحد فيه كل طلابك في ' + esc(R.month) + "، وكل طالب في صفحة.</p>" : '<p class="note">يمكنك تنزيل الـ PDF بعد أن تعتمد الإدارة التقرير.</p>') + "</section>";
         return;
       }
       box.innerHTML = mrEditor(R);
@@ -4584,7 +4587,7 @@
     if (!r.months || !r.months.length) { $("mrFams").innerHTML = '<div class="note">تُفتح كتابة التقارير الشهرية يوم 22.</div>'; return; }
     mrHead(r); if (!AMR || AMR.month !== r.month) AMR = r;
     $("mrFams").innerHTML = (r.families || []).length ? r.families.map(function (f) {
-      return '<div class="mr-row"><div><b>' + esc(f.name) + '</b> <span class="note">' + esc(f.fid) + "</span>" +
+      return '<div class="mr-row"><div><b>' + pfFam(f.fid, f.name) + '</b> <span class="note">' + esc(f.fid) + "</span>" +
         (f.ready ? ' <span class="mr-pill ok">مكتمل</span>' : ' <span class="mr-pill">' + f.ok + " من " + f.any + "</span>") + (f.sentAt ? ' <span class="mr-pill pend">أُرسل</span>' : "") + "<div>" +
         f.kids.map(function (k) { return '<span class="mr-kid' + (k.state === "معتمد" ? " ok" : "") + '" title="' + esc(k.state) + '">' + esc(k.name) + (k.state === "معتمد" ? " ✓" : k.state === "لا تقرير" ? " (لا تقرير)" : "") + "</span>"; }).join("") +
         (f.sentAt ? '<div class="note">أُرسل ' + esc(f.sentAt) + "</div>" : "") + "</div></div>" +
@@ -4726,8 +4729,20 @@
       return html2canvas(clone, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false }).then(function (cv) { done(); return mrCanvasPdf(cv); }, function (x) { done(); throw x; });
     });
   }
-  function mrCanvasPdf(cv) {
-    var W = 595.28, H = 841.89, M = 18, cw = W - 2 * M, pagePx = Math.floor(cv.width * (H - 2 * M) / cw);
+  // عدة أجزاء في ملف واحد، وكل جزء يبدأ في صفحة جديدة (تقرير الشهر عند المعلم: طالب في كل صفحة)
+  function mrPdfMulti(els) {
+    if (!window.html2canvas) return Promise.reject(new Error("مكتبة الصور غير محمّلة."));
+    var pages = [], p = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    els.forEach(function (el) {
+      p = p.then(function () { return html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false }); })
+        .then(function (cv) { pages = pages.concat(mrCanvasPages(cv)); });
+    });
+    return p.then(function () { return mrPagesPdf(pages); });
+  }
+  function mrCanvasPdf(cv) { return mrPagesPdf(mrCanvasPages(cv)); }
+  var MR_PG = { W: 595.28, H: 841.89, M: 18 };
+  function mrCanvasPages(cv) {
+    var W = MR_PG.W, H = MR_PG.H, M = MR_PG.M, cw = W - 2 * M, pagePx = Math.floor(cv.width * (H - 2 * M) / cw);
     var pages = [], y = 0;
     while (y < cv.height) {
       var h = Math.min(pagePx, cv.height - y);
@@ -4747,6 +4762,10 @@
       pages.push({ w: pc.width, h: h, jpg: bytes, ptH: h * cw / cv.width });
       y += h;
     }
+    return pages;
+  }
+  function mrPagesPdf(pages) {
+    var W = MR_PG.W, H = MR_PG.H, M = MR_PG.M, cw = W - 2 * M;
     var parts = [], off = 0, xref = [];
     var add = function (x) { var b = typeof x === "string" ? new TextEncoder().encode(x) : x; parts.push(b); off += b.length; };
     var obj = function (n, body) { xref[n] = off; add(n + " 0 obj\n"); body.forEach(add); add("\nendobj\n"); };
@@ -4766,6 +4785,198 @@
     for (var j = 1; j < total; j++) s += ("000000000" + xref[j]).slice(-10) + " 00000 n \n";
     add(s + "trailer\n<< /Size " + total + " /Root 1 0 R >>\nstartxref\n" + xo + "\n%%EOF");
     return new Blob(parts, { type: "application/pdf" });
+  }
+
+  /* ======================= صفحة الطالب وصفحة الأسرة =======================
+   * اسم الطالب رابط يفتح صفحته، واسم ولي الأمر رابط يفتح صفحة أسرته (للإدارة فقط).
+   * الصفحة تُفتح فوق التبويب الحالي وزر «رجوع» يعيد إليه، فلا تتغير التبويبات ولا أقسامها الفرعية.
+   * البيانات تُجلب عند الضغط فقط (pfStudent / pfFamily)، فلا تؤثر في سرعة فتح البورتال. */
+  var PF_STACK = [], PF_NAMES = null;
+  (function pfStyles() {
+    if (!NX) return;
+    document.head.insertAdjacentHTML("beforeend", "<style>" +
+      "a.pf-link{color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:var(--orange,#E65100);text-underline-offset:4px;cursor:pointer}" +
+      "#pfWrap{position:fixed;inset:0;z-index:58;background:var(--bg);overflow:auto;padding:14px 12px 40px}#pfWrap .pf-in{max-width:760px;margin:0 auto}" +
+      ".pf-back{background:none;border:0;color:var(--green);font:inherit;font-weight:700;font-size:14px;padding:4px 0;cursor:pointer;margin:0 0 6px}" +
+      ".pf-h{font-family:Kufam,Cairo,sans-serif;color:var(--green);margin:0 0 2px;font-size:22px}.pf-sub{color:var(--muted);font-size:13.5px;margin:0 0 10px}" +
+      ".pf-kv a{color:var(--green)}.pf-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}.pf-kv div{background:var(--beige);border-radius:10px;padding:6px 10px}.pf-kv span{display:block;font-size:12px;color:var(--muted)}.pf-kv b{font-size:15px}" +
+      ".pf-tag{font-size:11px;background:#fde8e6;color:#a1261b;border-radius:999px;padding:0 8px;margin-inline-start:6px;font-weight:700}" +
+      ".pf-origin{background:var(--mint);border-inline-start:4px solid var(--orange,#E65100);border-radius:8px;padding:7px 10px;margin-top:10px;font-size:14px}" +
+      ".pf-tl{border-inline-start:2px solid var(--line);margin:10px 4px 0;padding-inline-start:14px;font-size:13.5px}.pf-tl p{margin:0 0 8px;position:relative}.pf-tl p:before{content:'';position:absolute;inset-inline-start:-20px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--orange,#E65100)}.pf-tl b{color:var(--green)}.pf-tl small{color:var(--muted)}" +
+      ".pf-t{width:100%;border-collapse:collapse;font-size:13.5px}.pf-t th{background:var(--mint);color:var(--green);padding:5px 4px;font-weight:700}.pf-t td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:center}.pf-t td:first-child{text-align:start;font-weight:700}" +
+      ".pf-up{color:var(--ok,#1e7a34);font-weight:700}.pf-dn{color:var(--danger,#b3261e);font-weight:700}" +
+      ".pf-note{background:var(--mint);border-inline-start:4px solid var(--orange,#E65100);border-radius:8px;padding:8px 10px;font-size:13.5px;margin-top:10px}" +
+      ".pf-kid{border:1px solid var(--line);border-radius:12px;padding:10px;margin:0 0 8px}.pf-cr{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13.5px;border-top:1px dashed var(--line);padding-top:4px;margin-top:4px}.pf-cr b{color:var(--green)}" +
+      ".pf-rep{white-space:pre-wrap;font-size:13.5px;margin:6px 0 0}#pfHits{margin:0 0 10px}#pfHits .pf-hit{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 10px;margin:3px 0 0 4px;font-size:13.5px;background:var(--card)}" +
+      "</style>");
+  })();
+  function pfStu(code, name) { return NX && code ? '<a class="pf-link" data-pst="' + esc(code) + '">' + esc(name) + "</a>" : esc(name); }
+  function pfFam(fid, name) { return NX && fid && ROLE !== "teacher" ? '<a class="pf-link" data-pfm="' + esc(fid) + '">' + esc(name) + "</a>" : esc(name); }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("[data-pst],[data-pfm]"); if (!a || !NX) return;
+    e.preventDefault(); e.stopPropagation();
+    if (a.hasAttribute("data-pst")) pfOpen("s", a.getAttribute("data-pst")); else pfOpen("f", a.getAttribute("data-pfm"));
+  }, true);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && $("pfWrap")) pfBack(); });
+  function pfOpen(kind, id, back) {
+    if (!back) PF_STACK.push([kind, id]);
+    var w = $("pfWrap");
+    if (!w) {
+      document.body.insertAdjacentHTML("beforeend", '<div id="pfWrap" role="dialog" aria-modal="true"><div class="pf-in"></div></div>');
+      w = $("pfWrap");
+      w.addEventListener("click", function (e) { if (e.target.closest(".pf-back")) pfBack(); });
+      document.body.style.overflow = "hidden";
+    }
+    var inn = w.querySelector(".pf-in"), backTxt = PF_STACK.length > 1 ? "→ رجوع" : "→ رجوع إلى البورتال";
+    inn.innerHTML = '<button type="button" class="pf-back">' + backTxt + '</button><section class="card"><div class="loading">جارٍ التحميل…</div></section>';
+    w.scrollTop = 0;
+    var call = kind === "s" ? api("pfStudent", { code: id }) : api("pfFamily", { fid: id });
+    call.then(function (r) {
+      if (!$("pfWrap") || PF_STACK[PF_STACK.length - 1][1] !== id) return;
+      inn.innerHTML = '<button type="button" class="pf-back">' + backTxt + "</button>" + (kind === "s" ? pfStudentHtml(r) : pfFamilyHtml(r));
+    }).catch(function (x) {
+      inn.innerHTML = '<button type="button" class="pf-back">' + backTxt + '</button><section class="card"><div class="note">⚠ ' + esc(x.message) + "</div></section>";
+    });
+  }
+  function pfBack() {
+    PF_STACK.pop();
+    if (PF_STACK.length) { var p = PF_STACK[PF_STACK.length - 1]; return pfOpen(p[0], p[1], true); }
+    var w = $("pfWrap"); if (w) w.remove();
+    document.body.style.overflow = "";
+  }
+  function pfDate(k) { if (!k) return "—"; var p = String(k).split("-"); return p.length === 3 ? Number(p[2]) + " " + PF_MONTHS[Number(p[1]) - 1] + " " + p[0] : k; }
+  var PF_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+  function pfAge(a) { a = String(a || "").trim(); if (!a) return "—"; var n = Number(a.replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; })); return isNaN(n) ? a : n === 1 ? "سنة واحدة" : n === 2 ? "سنتان" : n <= 10 ? n + " سنوات" : n + " سنة"; }
+  function pfCourse(c) {
+    var cat = c.cat || (c.missing ? "تعذّر فتح جدوله" : "—");
+    return '<div class="pf-cr"><span>' + esc(cat) + (c.cat ? (c.group ? " (جماعي)" : " (فردي)") : "") + "</span><b>" + esc(c.full || c.teacher) + "</b>" + (c.days ? '<span class="note">' + esc(c.days) + "</span>" : "") + "</div>";
+  }
+  // المستوى والنسب: سهم صاعد أو نازل مقارنة بالشهر السابق
+  var PF_LV = ["يحتاج متابعة", "جيد", "جيد جدًا", "ممتاز"], PF_LZ = ["يتأخر كثيرًا أو يغيب", "يتأخر أحيانًا", "ملتزم دائمًا"];
+  function pfPct(v) { var n = parseFloat(String(v || "").replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; })); return isNaN(n) ? null : n; }
+  function pfArrow(cur, prev, ord) {
+    var a = ord ? ord.indexOf(cur) : pfPct(cur), b = ord ? ord.indexOf(prev) : pfPct(prev);
+    if (a === null || b === null || a === -1 || b === -1 || a === b || prev === undefined) return { cls: "", ar: "" };
+    return a > b ? { cls: "pf-up", ar: " ↑" } : { cls: "pf-dn", ar: " ↓" };
+  }
+  function pfProgressHtml(list, teacherView) {
+    if (!list.length) return '<section class="card"><h3>ملخص التطور</h3><div class="note">لا تقارير شهرية معتمدة لهذا الطالب بعد' + (teacherView ? " عندك" : "") + ".</div></section>";
+    var multiT = list.some(function (x) { return x.teacher !== list[0].teacher; });
+    var cell = function (x, prev, k, ord) { var a = prev ? pfArrow(x[k], prev[k], ord) : { cls: "", ar: "" }; return '<td class="' + a.cls + '">' + esc(x[k] || "—") + a.ar + "</td>"; };
+    var rows = list.map(function (x, i) {
+      var prev = i ? list[i - 1] : null;
+      return "<tr><td>" + esc(String(x.month).replace(/\s*\d{4}$/, "")) + (multiT ? '<br><small class="note">' + esc(x.full || x.teacher) + "</small>" : "") + "</td>" +
+        cell(x, prev, "lv", PF_LV) + cell(x, prev, "hf") + cell(x, prev, "tk") + cell(x, prev, "lz", PF_LZ) + "</tr>";
+    }).join("");
+    var f = list[0], l = list[list.length - 1], lines = [];
+    if (list.length > 1) {
+      [["hf", "الحفظ"], ["tk", "التكليفات"]].forEach(function (k) {
+        var a = pfPct(f[k[0]]), b = pfPct(l[k[0]]); if (a === null || b === null || a === b) return;
+        lines.push((b > a ? "تحسّن " : "تراجع ") + k[1] + " " + Math.abs(b - a) + " نقطة");
+      });
+      var la = PF_LV.indexOf(f.lv), lb = PF_LV.indexOf(l.lv);
+      if (la !== -1 && lb !== -1 && la !== lb) lines.push("المستوى من «" + f.lv + "» إلى «" + l.lv + "»");
+    }
+    var since = String(f.month).replace(/\s*\d{4}$/, "");
+    return '<section class="card"><h3>ملخص التطور</h3><div style="overflow-x:auto"><table class="pf-t"><tr><th>الشهر</th><th>المستوى</th><th>الحفظ</th><th>التكليفات</th><th>الالتزام</th></tr>' + rows + "</table></div>" +
+      '<div class="pf-note">' + (lines.length ? esc(lines.join("، ") + " منذ " + since + ".") + "<br>" : "") +
+      "<b>آخر خلاصة (" + esc(l.full || l.teacher) + "، " + esc(l.month) + "):</b> " + esc(l.sum || "—").replace(/\n/g, "<br>") +
+      (l.nx ? "<br><b>للشهر القادم:</b> " + esc(l.nx).replace(/\n/g, "<br>") : "") + "</div>" +
+      (list.length < 3 ? '<p class="note" style="margin:8px 0 0">يظهر الرسم البياني للتطور حين تتجمع ثلاثة أشهر من التقارير.</p>' : "") + "</section>";
+  }
+  function pfMoveTxt(m) {
+    var f = m.fromFull || m.from, t = m.toFull || m.to;
+    if (m.kind === "نقل") return "نُقل من " + esc(f) + " إلى " + esc(t);
+    if (m.kind === "إضافة") return "أُضيف إلى " + esc(t);
+    if (m.kind === "تسجيل طالب جديد") return "سُجّل طالبًا جديدًا";
+    if (m.kind === "إيقاف") return "أُوقف" + (f ? " (كان لدى " + esc(f) + ")" : "");
+    return esc(m.kind) + (f ? " — من " + esc(f) : "") + (t ? " — إلى " + esc(t) : "");
+  }
+  function pfOriginTxt(o) {
+    if (!o) return "";
+    if (o.kind !== "move") return "طالب جديد" + (o.date ? "، أول مجلس " + pfDate(o.date) : "") + ".";
+    var f = esc(o.fromFull || o.from), d = o.date ? " في " + pfDate(o.date) : "";
+    if (o.fromCat && o.toCat && o.fromCat !== o.toCat)
+      return (o.fromCat === "تأسيس" && o.toCat === "أدب" ? "صُعِّد من التأسيس (" + f + ") إلى الأدب" : "انتقل من " + esc(o.fromCat) + " (" + f + ") إلى " + esc(o.toCat)) + d + ".";
+    return "انتقل إليك من " + f + d + ".";
+  }
+  function pfStudentHtml(r) {
+    var teach = r.viewer === "teacher";
+    var cats = r.courses.map(function (c) { return c.cat; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+    var first = r.firstSession ? pfDate(r.firstSession) : r.joined ? pfDate(r.joined) + ' <small class="note">(تاريخ الإضافة)</small>' : "—";
+    var h = '<section class="card"><h2 class="pf-h">' + esc(r.name) + (r.active ? "" : ' <span class="mr-pill back">موقوف</span>') + "</h2>" +
+      '<p class="pf-sub">' + esc(r.code) + (r.fid ? " · أسرة " + pfFam(r.fid, r.parent || r.fid) + " (" + esc(r.fid) + ")" : "") + "</p>" +
+      '<div class="pf-kv"><div><span>السن عند الانضمام</span><b>' + esc(pfAge(r.age)) + "</b></div><div><span>أول مجلس</span><b>" + first + "</b></div>" +
+      (cats.length ? "<div><span>يدرس الآن</span><b>" + esc(cats.join(" · ")) + "</b></div>" : "") +
+      (!teach && r.teachers.length ? "<div><span>المعلمون الآن</span><b>" + esc(r.teachers.map(function (t) { return t.full || t.name; }).join("، ")) + "</b></div>" : "") +
+      (!teach && r.pkg ? "<div><span>الباقة الشهرية</span><b>" + esc(r.pkg) + " مجالس</b></div>" : "") + "</div>" +
+      (r.courses.length && !teach ? '<div style="margin-top:8px">' + r.courses.map(pfCourse).join("") + "</div>" : "") +
+      (teach ? '<div class="pf-origin">' + pfOriginTxt(r.origin) + "</div>" : "");
+    if (r.moves) {
+      h += '<details style="margin-top:10px"><summary class="link-btn" style="font-weight:700">حركة التنقلات (' + r.moves.length + ')</summary><span class="pf-tag">للإدارة فقط</span>' +
+        (r.moves.length ? '<div class="pf-tl">' + r.moves.map(function (m) { return "<p><b>" + esc(pfDate(m.date)) + "</b> " + pfMoveTxt(m) + (m.state === "معلّق" ? " <small>(معلّق)</small>" : "") + "</p>"; }).join("") + "</div>"
+          : '<p class="note">لا حركات مسجّلة في «تنقلات الطلاب».</p>') + "</details>";
+    }
+    h += "</section>" + pfProgressHtml(r.progress || [], teach);
+    if (r.entry && r.entry.report) h += '<section class="card"><details><summary class="link-btn" style="font-weight:700">تقرير تقييم الدخول (' + esc(pfDate(r.entry.date)) + (r.entry.teacher ? "، " + esc(r.entry.teacher) : "") + ")</summary>" +
+      '<p class="pf-rep">' + esc(r.entry.report) + "</p></details></section>";
+    return h;
+  }
+  function pfFamilyHtml(r) {
+    var m = r.money, cur = m && m.usd ? " $" : " ج";
+    var h = '<section class="card"><h2 class="pf-h">' + (/^أسرة/.test(r.name) ? "" : "أسرة ") + esc(r.name) + "</h2>" +
+      '<p class="pf-sub">' + esc(r.fid) + (r.joined ? " · منضمة منذ " + esc(pfDate(r.joined)) : "") + "</p>" +
+      '<div class="pf-kv">' + (r.phone !== undefined ? '<div><span>واتساب ولي الأمر</span><b dir="ltr">' + (r.phone ? '<a href="https://wa.me/' + esc(r.phone) + '" target="_blank" rel="noopener">+' + esc(r.phone) + "</a>" : "—") + "</b></div>" : "") +
+      "<div><span>عدد الطلاب</span><b>" + r.kids.filter(function (k) { return k.active; }).length + (r.kids.some(function (k) { return !k.active; }) ? ' <small class="note">+ ' + r.kids.filter(function (k) { return !k.active; }).length + " موقوف</small>" : "") + "</b></div>" +
+      (m ? "<div><span>المتبقي على الأسرة</span><b>" + numf(m.remaining, 2) + cur + "</b></div><div><span>آخر دفعة</span><b>" + (m.lastPay ? numf(m.lastPay.amount, 2) + cur + ' <small class="note">' + esc(m.lastPay.date || "") + "</small>" : "—") + "</b></div>" : "") +
+      "</div>" + (r.moneyError ? '<p class="note">⚠ تعذّر جلب الأرقام المالية: ' + esc(r.moneyError) + "</p>" : "") + "</section>";
+    h += '<section class="card"><h3>طلاب الأسرة</h3>' + r.kids.map(function (k) {
+      return '<div class="pf-kid">' + pfStu(k.code, k.name) + ' <span class="note">· ' + esc(pfAge(k.age)) + "</span>" + (k.active ? "" : ' <span class="mr-pill back">موقوف</span>') +
+        (k.courses.length ? k.courses.map(pfCourse).join("") : '<div class="note">' + (k.active ? "لا معلم مسجّل له الآن." : k.last ? "كان لدى " + esc(k.last) + "." : "") + "</div>") + "</div>";
+    }).join("") + "</section>";
+    if (r.viewer === "cs") h += '<p class="note" style="text-align:center">تظهر هذه الصفحة لخدمة العملاء دون الواتساب والأرقام المالية.</p>';
+    return h;
+  }
+  // نتائج الطلاب والأسر أعلى البحث في الأرشيف (والبحث العلوي يمر عليه)
+  function pfFindHits(q) {
+    if (!NX || ROLE === "teacher") return;
+    var box = $("pfHits");
+    if (!box) { $("aResults").insertAdjacentHTML("beforebegin", '<div id="pfHits"></div>'); box = $("pfHits"); }
+    box.innerHTML = "";
+    api("pfFind", { q: q }).then(function (r) {
+      var s = r.students.map(function (x) { return '<span class="pf-hit">' + pfStu(x.code, x.name) + ' <small class="note">' + esc(x.code) + (x.active ? "" : " · موقوف") + "</small></span>"; }).join("");
+      var f = r.families.map(function (x) { return '<span class="pf-hit">أسرة ' + pfFam(x.fid, x.name) + ' <small class="note">' + esc(x.fid) + "</small></span>"; }).join("");
+      box.innerHTML = s || f ? (s ? '<div class="note" style="margin-top:6px"><b>الطلاب:</b></div>' + s : "") + (f ? '<div class="note" style="margin-top:6px"><b>الأسر:</b></div>' + f : "") : "";
+    }).catch(function () {});
+  }
+
+  // ---------- PDF تقرير الشهر كاملًا عند المعلم (بعد اعتماد الإدارة) ----------
+  function pfTeacherFull() {
+    var n = (typeof D !== "undefined" && D && D.teacher) || "";
+    if (PF_NAMES) return Promise.resolve(PF_NAMES[n] || n);
+    return api("pfNames", {}).then(function (r) { PF_NAMES = r.names || {}; return PF_NAMES[n] || n; }, function () { return n; });
+  }
+  function mrTeacherPdf(R, btn) {
+    var old = btn.textContent; btn.disabled = true; btn.textContent = "جارٍ إنشاء الملف…";
+    pfTeacherFull().then(function (full) {
+      var docs = [];
+      R.units.forEach(function (u) {
+        u.members.forEach(function (m) {
+          docs.push(mrFamDoc({ month: R.month, name: m.name + " — " + full, units: [{ teacher: full, group: u.members.length > 1, ses: u.ses, gl: u.gl, members: [m] }] }).replace(' id="mrDoc"', ""));
+        });
+      });
+      if (!docs.length) throw new Error("لا طلاب في هذا التقرير.");
+      var holder = document.createElement("div"); holder.style.cssText = "position:fixed;left:-10000px;top:0;width:794px";
+      holder.innerHTML = docs.join(""); document.body.appendChild(holder);
+      var els = [].slice.call(holder.children);
+      return mrPdfMulti(els).then(function (blob) {
+        holder.remove();
+        var name = ("تقارير " + R.month + " - " + full).replace(/[\\/:*?"<>|]/g, "") + ".pdf";
+        var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+        showMsg("✓ نزل ملف تقارير " + R.month + " (" + docs.length + " " + (docs.length === 1 ? "طالب" : docs.length === 2 ? "طالبان" : docs.length <= 10 ? "طلاب" : "طالبًا") + "، كل طالب في صفحة).", true);
+      }, function (x) { holder.remove(); throw x; });
+    }).catch(function (x) { showMsg("⚠ تعذّر إنشاء الملف: " + (x && x.message || x), false); }).then(function () { btn.disabled = false; btn.textContent = old; });
   }
 
   document.querySelectorAll("[data-atab]").forEach(function (b) {
@@ -5392,6 +5603,7 @@
     if (q.length < 2) return showMsg("⚠ اكتب حرفين على الأقل للبحث.", false);
     clearMsg();
     $("aResults").innerHTML = '<div class="note">جارٍ البحث…</div>';
+    pfFindHits(q);
     api("search", { q: q }).then(function (res) {
       $("aResults").innerHTML = res.reports.length ? res.reports.map(function (r) {
         return '<div class="arch-item"><div class="hd">' + esc(fmtDate(r.date)) + " — " + esc(r.unit) + "</div>" +

@@ -178,10 +178,41 @@
     }
     throw new Error("غير متاح في التجربة.");
   }
+  // صفحة الطالب وصفحة الأسرة (وهمية)
+  function DEMO_PF(p) {
+    var names = { "أ. معلم تجريبي": "معلم تجريبي أحمد", "أ. معلمة تجريبية": "معلمة تجريبية سالم" };
+    var viewer = ADMIN_DEMO && !p.as ? "admin" : "teacher";
+    if (p.action === "pfNames") return { names: names };
+    if (p.action === "pfFind") return { students: [{ code: "ط.9002", name: "طالبة أولى", parent: "أسرة تجريبية", fid: "س.0002", active: true }], families: [{ fid: "س.0002", name: "أسرة تجريبية", kids: ["طالبة أولى", "طالبة ثانية"] }] };
+    if (p.action === "pfStudent") {
+      var r = { viewer: viewer, code: p.code, name: p.code === "ط.9001" ? "طالب تجريبي أول" : "طالبة أولى", age: "9", active: true, firstSession: "2026-09-12", joined: "2026-09-10",
+        teachers: [{ name: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"] }, { name: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"] }],
+        courses: [{ teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], cat: "مجموعة أدب", group: true, days: "الاثنين والخميس" }, { teacher: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"], cat: "قرآن", group: false, days: "السبت" }],
+        progress: [
+          { month: "أكتوبر 2026", teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], lv: "جيد", hf: "60%", tk: "70%", lz: "يتأخر أحيانًا", sum: "يحفظ جيدًا ويحتاج إلى ضبط الحركات.", nx: "" },
+          { month: "نوفمبر 2026", teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], lv: "جيد جدًا", hf: "80%", tk: "70%", lz: "ملتزم دائمًا", sum: "تقدّم واضح في الإلقاء، ويحتاج إلى مراجعة الأبيات القديمة.", nx: "مراجعة لامية العرب كاملة." }],
+        entry: { date: "2026-09-08", teacher: "أ. معلم تجريبي", report: "يقرأ قراءة جيدة مع أخطاء في الضبط، ويحفظ بسرعة، وخجول في الإلقاء.\nيُقترح له مجموعة الأدب المتوسطة." } };
+      if (viewer === "admin") { r.parent = "أسرة تجريبية"; r.fid = "س.0002"; r.pkg = 8;
+        r.moves = [{ date: "2026-09-10", kind: "تسجيل طالب جديد" }, { date: "2026-09-10", kind: "إضافة", to: "أ. معلمة تجريبية", toFull: names["أ. معلمة تجريبية"] },
+          { date: "2026-10-03", kind: "نقل", from: "أ. معلمة تجريبية", fromFull: names["أ. معلمة تجريبية"], to: "أ. معلم تجريبي", toFull: names["أ. معلم تجريبي"] }, { date: "2026-10-20", kind: "إضافة", to: "أ. معلمة تجريبية", toFull: names["أ. معلمة تجريبية"] }]; }
+      else r.origin = { kind: "move", date: "2026-10-03", from: "أ. معلمة تجريبية", fromFull: names["أ. معلمة تجريبية"], fromCat: "تأسيس", toCat: "أدب" };
+      return r;
+    }
+    if (p.action === "pfFamily") {
+      if (viewer === "teacher") throw new Error("صفحة الأسرة للإدارة.");
+      return { viewer: viewer, fid: p.fid, name: "أسرة تجريبية", joined: "2026-09-10", phone: "201012345678",
+        money: { remaining: 0, usd: false, lastPay: { date: "01/11/2026", amount: 1450 } },
+        kids: [{ code: "ط.9002", name: "طالبة أولى", age: "9", active: true, pkg: 8, courses: [{ teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], cat: "مجموعة أدب", group: true, days: "الاثنين" }, { teacher: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"], cat: "قرآن", group: false, days: "السبت" }] },
+          { code: "ط.9003", name: "طالبة ثانية", age: "7", active: true, pkg: 8, courses: [{ teacher: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"], cat: "تأسيس", group: false, days: "الأحد" }] },
+          { code: "ط.9010", name: "طالب ثالث", age: "12", active: false, pkg: 0, courses: [], last: "أ. معلم تجريبي" }] };
+    }
+    throw new Error("غير متاح في التجربة.");
+  }
   var DEMO_RECOPEN = {};
   window.PORTAL_DEMO = function (p) {
     return new Promise(function (ok) {
       setTimeout(function () {
+        if (/^pf[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_PF(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (/^mr[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_MR(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (/^evg[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_EVG(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (ADMIN_DEMO && !p.as) {
