@@ -24,7 +24,10 @@
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
   // القراءات الثقيلة والحفظ والعمليات الطويلة على مهلتها القديمة.
   var API_GAP = 250, API_FIRST = 12000, apiNextAt = 0;
-  var API_HEAVY = /^(search|history|invoiceData|invoiceList|famFin|payInit|payDue|payStatus|stuReports|evalPreview)$/;
+  // القراءات الثقيلة فقط على مهلة 45 ث من أول محاولة؛ قياس الدفعات والفواتير أظهر أنها تعود في 4-5 ث حين تسلم، فتأخذ المهلة القصيرة.
+  var API_HEAVY = /^(search|history|invoiceData|stuReports)$/;
+  // الطلب الذي لم يرد خلال 6 ث لا يظل يحجز خانة من الخانات الثلاث، فلا تقف بقية الطلبات خلفه (بحد أقصى 6 طلبات جارية فعلًا).
+  var API_LEASE = 6000, API_ABS = 6, apiLive = 0;
   function api(action, payload) {
     payload = payload || {};
     payload.action = action;
@@ -42,7 +45,7 @@
     return out;
   }
   function apiNext() {
-    while (apiBusy < API_MAX && apiWait.length) {
+    while (apiBusy < API_MAX && apiLive < API_ABS && apiWait.length) {
       apiBusy++;
       var job = apiWait.shift(), now = Date.now(), at = Math.max(now, apiNextAt);
       apiNextAt = at + API_GAP;
@@ -51,9 +54,13 @@
   }
   function apiDone() { apiBusy--; apiNext(); }
   function apiOnce(action, payload, retries, meta) {
-    return apiFetch(action, payload, meta).then(function (r) { apiDone(); return r; }, function (e) {
-      if (retries > 0 && e && e.retry) return apiFetch(action, payload, meta).then(function (r) { apiDone(); return r; }, function (e2) { apiDone(); throw e2; });
-      apiDone(); throw e;
+    var rel = false;
+    apiLive++;
+    var lease = setTimeout(function () { if (!rel) { rel = true; apiDone(); } }, API_LEASE);
+    var done = function () { clearTimeout(lease); apiLive--; if (!rel) { rel = true; apiDone(); } else apiNext(); };
+    return apiFetch(action, payload, meta).then(function (r) { done(); return r; }, function (e) {
+      if (retries > 0 && e && e.retry) return apiFetch(action, payload, meta).then(function (r) { done(); return r; }, function (e2) { done(); throw e2; });
+      done(); throw e;
     });
   }
   // وضع القياس: يُفعَّل بفتح الرابط ?perf=1 ويُوقَف بـ ?perf=0. لا يعمل ولا يكلّف شيئًا ما دام متوقفًا.
