@@ -87,13 +87,16 @@
   // يسجّل لكل طلب: انتظار الطابور، وزمن المتصفح، وزمن التنفيذ في الخادم (doPost)، وحالة كاش المصادقة وكاش الفتح.
   var PERF = (function () {
     var P = { cv: "2026-11-30-c2", calls: [], on: false, api: "", seq: 0, pend: {}, recs: [], cnt: { n: 0, to: 0, err: 0, net: 0, since: "" } };
-    var RK = "ga-perf", CK = "ga-perf-cnt", AK = "ga-perf-api", NK = "ga-perf-calls", OK = "ga-perf-open", WK = "ga-perf-nw";
+    var RK = "ga-perf", CK = "ga-perf-cnt", AK = "ga-perf-api", NK = "ga-perf-calls", OK = "ga-perf-open", WK = "ga-perf-nw", XK = "ga-perf-px";
     function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
     var m = location.search.match(/[?&]perf=(\d)/), ma = location.search.match(/[?&]perfapi=([^&]+)/);
     if (m) { if (m[1] === "1") ls("ga-perf-on", "1"); else { ls("ga-perf-on", null); ls(RK, null); ls(CK, null); ls(AK, null); } }
     if (ma) { var u = decodeURIComponent(ma[1]); if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) ls(AK, u); }
-    if (m || ma) { try { history.replaceState(null, "", location.pathname + location.search.replace(/([?&])(perf|perfapi)=[^&]*&?/g, "$1").replace(/[?&]$/, "") + location.hash); } catch (e) {} }
+    var mx = location.search.match(/[?&]proxy=(\d)/);
+    if (mx) ls(XK, mx[1] === "1" ? "1" : null);
+    if (m || ma || mx) { try { history.replaceState(null, "", location.pathname + location.search.replace(/([?&])(perf|perfapi|proxy)=[^&]*&?/g, "$1").replace(/[?&]$/, "") + location.hash); } catch (e) {} }
     P.on = ls("ga-perf-on") === "1";
+    P.px = P.on && ls(XK) === "1" && /^https?:/.test(location.protocol);   // وسيط Cloudflare التجريبي (functions/gas.js)
     if (P.on) {
       P.api = ls(AK) || "";
       try { P.recs = JSON.parse(ls(RK) || "[]"); } catch (e) { P.recs = []; }
@@ -104,12 +107,17 @@
       try { var lo = JSON.parse(ls(OK) || "{}"); Object.keys(lo).forEach(function (k) { var x = lo[k]; P.recs.push({ a: x.a, at: x.at, rid: k, cv: x.cv, u: x.u, o: "left", b: null, t: x.t, nw: x.nw }); }); ls(OK, null); } catch (e) {}
       if (!P.cnt.since) P.cnt.since = new Date().toISOString();
     }
-    P.url = function () { return P.on && P.api ? P.api : window.PORTAL_API; };
+    P.url = function () {
+      var t = P.on && P.api ? P.api : window.PORTAL_API;
+      return P.px ? "/gas?u=" + encodeURIComponent(t) : t;
+    };
+    P.tag = function () { return (P.nw || "") + (P.px ? " [وسيط]" : ""); };
+    P.setPx = function (on) { ls(XK, on ? "1" : null); };
     // r: سجل طلب واحد (محاولة واحدة). o = ok | err | to | net
     P.rec = function (r) {
       if (!P.on) return;
       var c = P.cnt; c.n++; if (r.o === "to") c.to++; else if (r.o === "net") c.net++; else if (r.o === "err") c.err++;
-      r.t = new Date().toISOString(); r.nw = P.nw; r.u = P.api ? P.api.slice(-14) : "main";
+      r.t = new Date().toISOString(); r.nw = P.tag(); r.u = P.api ? P.api.slice(-14) : "main";
       r.on = navigator.onLine !== false ? 1 : 0;
       try { var cn = navigator.connection; if (cn) { r.net = cn.effectiveType || ""; r.rtt = cn.rtt; } } catch (e) {}
       P.recs.push(r); if (P.recs.length > 300) P.recs = P.recs.slice(-300);
@@ -118,7 +126,7 @@
     // نتيجة الاستدعاء كله (بعد كل المحاولات): النهاية والزمن من دخول الطابور إلى النهاية، ولا تدخل في عدّ المحاولات
     P.call = function (r) {
       if (!P.on) return;
-      r.t = new Date().toISOString(); r.cv = P.cv; r.nw = P.nw;
+      r.t = new Date().toISOString(); r.cv = P.cv; r.nw = P.tag();
       P.calls.push(r); if (P.calls.length > 150) P.calls = P.calls.slice(-150);
       ls(NK, JSON.stringify(P.calls));
     };
@@ -158,12 +166,13 @@
     meta = meta || { t0: Date.now(), q: 0, at: 0 };
     meta.at++;
     var t0 = Date.now(), secs = function () { return Math.round((Date.now() - t0) / 100) / 10; };
-    var tH = 0, tJ = 0, srv = null;
+    var tH = 0, tJ = 0, srv = null, pxh = null, pxFail = false;
     var perfRec = function (o, err) {
       if (!PERF.on) return;
       PERF.openDel(meta.rid);
       var b = Date.now() - t0, r = { a: action, at: meta.at, tmo: tmo, st: t0 - meta.t0, cv: PERF.cv, rid: meta.rid, fg: meta.fg ? 1 : 0, q: meta.q, b: b, h: tH ? tH - t0 : null, j: tH && tJ ? tJ - tH : null, o: o };
       if (srv) { r.s = srv.ms; r.sa = srv.authMs; r.ap = srv.auth; r.ac = srv.acc; r.tr = srv.tr; r.ic = srv.ic; r.icm = srv.icMs; r.v = srv.build; if (srv.ms != null) r.gap = b - srv.ms; }
+      if (pxh) { r.pp = pxh.pp; r.pe = pxh.pe; r.pa = pxh.pa; }
       if (err) r.n = String(err).slice(0, 80);
       PERF.rec(r);
     };
@@ -176,19 +185,24 @@
       meta.rid = meta.rid ? meta.rid.replace(/\.\d+$/, "." + meta.at) : (Date.now().toString(36) + "-" + meta.id + "." + meta.at);
       payload.rid = meta.rid;
       var pe = PERF.pend[meta.id]; if (pe) { pe.at = meta.at; pe.ta = Date.now(); pe.rid = meta.rid; }
-      PERF.openSet(meta.rid, { a: action, at: meta.at, cv: PERF.cv, u: PERF.api ? PERF.api.slice(-14) : "main", t: new Date().toISOString(), nw: PERF.nw });   // قبل fetch: يبقى أثر المحاولة ولو لم يصل رد
+      PERF.openSet(meta.rid, { a: action, at: meta.at, cv: PERF.cv, u: PERF.api ? PERF.api.slice(-14) : "main", t: new Date().toISOString(), nw: PERF.tag() });   // قبل fetch: يبقى أثر المحاولة ولو لم يصل رد
     }
     return fetch(PERF.url(), {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload),
       signal: ctrl ? ctrl.signal : undefined
-    }).then(function (r) { tH = Date.now(); return r.json(); })
+    }).then(function (r) {
+      tH = Date.now();
+      if (PERF.px) { pxh = { pp: r.headers.get("x-gas-post"), pe: r.headers.get("x-gas-echo"), pa: r.headers.get("x-gas-ea") }; if (r.status === 504) pxFail = true; }
+      return r.json();
+    })
       .then(function (res) {
         clearTimeout(timer);
         tJ = Date.now();
         if (res && res._m) srv = res._m;
         if (secs() >= 10) logAdd("بطيء", action, secs(), "");
+        if (pxFail) { perfRec("net", "وسيط: " + res.error); var pe2 = new Error("تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة."); pe2.retry = true; throw pe2; }
         if (!res.ok) { perfRec("err", res.error); throw new Error(res.error || "حدث خطأ غير متوقع"); }
         perfRec("ok");
         return res;
@@ -213,7 +227,7 @@
   function perfOpen() {
     window.gaApi = api;
     if (window.gaPerfPanel) return window.gaPerfPanel();
-    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=6"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
+    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=7"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
   }
   document.addEventListener("keydown", function (e) { if (PERF.on && e.ctrlKey && e.altKey && (e.key === "p" || e.key === "P") && !window.gaPerfPanel) perfOpen(); });
   if (PERF.on) { window.gaApi = api; if (document.body) perfBadge(); else document.addEventListener("DOMContentLoaded", perfBadge); }

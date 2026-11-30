@@ -90,7 +90,7 @@
     L.push("الخادم المستعمل: " + (P.api ? "اختبار " + P.api.slice(-14) : "الأساسي") + " | الإصدار: " + "واجهة " + (P.cv || "؟") + " | خادم " + (build ? build.build + " (كاش الفتح: " + build.initCache + "، الدور: " + build.role + ")" : "لم يُفحص — اضغط ping ×5") + (recVer() ? " | إصدار الخادم في السجلات: " + recVer() : ""));
     L.push("الجهاز: " + navigator.userAgent.slice(0, 90) + " | الشبكة: " + ((navigator.connection && (navigator.connection.effectiveType + " rtt=" + navigator.connection.rtt)) || "؟"));
     L.push("منذ " + c.since + ": إجمالي المحاولات " + c.n + "، مهلات " + c.to + " (" + (c.n ? (100 * c.to / c.n).toFixed(1) : 0) + "%)، انقطاع " + c.net + "، أخطاء خادم " + c.err);
-    L.push("الشبكة الموسومة: " + (P.nw || "غير مسماة") + " | الهدف: " + (P.api ? "اختبار …" + P.api.slice(-14) : "الأساسي"));
+    L.push("المسار: " + (P.px ? "عبر وسيط Cloudflare (/gas)" : "مباشر إلى Apps Script") + " | الشبكة الموسومة: " + (P.nw || "غير مسماة") + " | الهدف: " + (P.api ? "اختبار …" + P.api.slice(-14) : "الأساسي"));
     L.push("طلبات جارية وقت التقرير: " + pendText());
     if (ridRows) { L.push("فحص المحاولات الضائعة مع الخادم:"); L.push(ridText()); }
     L.push("");
@@ -151,7 +151,7 @@
     var rows = gs.map(function (g) { return "<tr><td>" + esc(g.a) + "</td><td>" + g.n + "</td><td>" + g.to + "</td><td>" + esc(g.tmos) + "</td><td>" + f(g.q50) + "/" + f(g.q90) + "</td><td>" + f(g.b50) + "/" + f(g.b90) + "</td><td>" + f(g.s50) + "/" + f(g.s90) + "</td><td>" + f(g.gap50) + "</td></tr>"; }).join("");
     d.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b>لوحة القياس</b><button data-a="x" style="margin-inline-start:auto">إغلاق</button></div>' +
       '<div style="margin:8px 0;font-size:12.5px">الخادم: <b>' + (P.api ? "اختبار …" + esc(P.api.slice(-14)) : "الأساسي") + "</b> · الإصدار: <b>" + esc(build ? build.build : "لم يُفحص") + "</b> · كاش الفتح: <b>" + esc(build ? build.initCache : "؟") + "</b><br>الواجهة من: <b>" + esc(hostInfo || "…") + "</b><br>المحاولات: <b>" + c.n + "</b> · مهلات: <b>" + c.to + "</b> (" + (c.n ? (100 * c.to / c.n).toFixed(1) : 0) + "%) · انقطاع: " + c.net + " · أخطاء: " + c.err + "</div>" +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><input id="gaPerfNw" placeholder="اسم الشبكة (مثل: واي فاي البيت)" value="' + esc(P.nw || "") + '" style="flex:1;min-width:150px"><button data-a="round">جولة نظيفة (ping×10 + فواتير×5)</button><button data-a="ping">ping ×5</button><button data-a="rid">فحص الطلبات الضائعة</button><button data-a="rep">تقرير للنسخ</button><button data-a="api">عنوان خادم الاختبار</button><button data-a="reset">تصفير</button><button data-a="off">إيقاف القياس</button></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><input id="gaPerfNw" placeholder="اسم الشبكة (مثل: واي فاي البيت)" value="' + esc(P.nw || "") + '" style="flex:1;min-width:150px"><button data-a="round">جولة نظيفة (ping×10 + فواتير×5)</button><button data-a="ping">ping ×5</button><button data-a="rid">فحص الطلبات الضائعة</button><button data-a="rep">تقرير للنسخ</button><button data-a="px">' + (P.px ? "إيقاف الوسيط" : "تشغيل الوسيط") + '</button><button data-a="api">عنوان خادم الاختبار</button><button data-a="reset">تصفير</button><button data-a="off">إيقاف القياس</button></div>' +
       '<div style="font-size:12.5px;margin:4px 0">قيد التنفيذ الآن: <b>' + esc(pendText()) + '</b> <button data-a="ref">تحديث</button></div><div style="overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:12px" border="1" cellpadding="3"><tr><th>الإجراء</th><th>عدد</th><th>مهلات</th><th>مهلة كل محاولة</th><th>طابور</th><th>متصفح</th><th>doPost</th><th>الفرق</th></tr>' + rows + "</table></div>" +
       '<textarea id="gaPerfT" readonly style="width:100%;height:140px;margin-top:8px;font:11px monospace;direction:ltr" hidden></textarea>';
   }
@@ -168,6 +168,7 @@
       else if (a === "ping") { e.target.disabled = true; e.target.textContent = "جارٍ…"; runPing(5).then(render); }
       else if (a === "rep") { var t = $("gaPerfT"); t.hidden = false; t.value = report(); t.focus(); t.select(); try { navigator.clipboard.writeText(t.value).catch(function () {}); } catch (x) {} }
       else if (a === "api") { var u = prompt("ألصق رابط نشر الاختبار (ينتهي بـ /exec). اتركه فارغًا للرجوع للأساسي:", P.api || ""); if (u !== null) { u = u.trim(); if (!u || /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) { P.setApi(u); build = null; location.reload(); } else alert("الرابط غير صالح."); } }
+      else if (a === "px") { P.setPx(!P.px); location.reload(); }
       else if (a === "ref") render();
       else if (a === "rid") { e.target.disabled = true; e.target.textContent = "جارٍ الفحص…"; ridCheck().then(function () { render(); var t = $("gaPerfT"); t.hidden = false; t.value = ridText(); }); }
       else if (a === "reset") { P.reset(); render(); }
