@@ -19,7 +19,7 @@
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
   var API_MAX = 3, apiBusy = 0, apiWait = [], apiWaitFg = [];
   var API_READ = /^(ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats)$/;
-  var API_LONG = /^(evalRegister|paySave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall)$/;
+  var API_LONG = /^(evalRegister|paySave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall|pfStopStudent|pfStopFamily)$/;
   // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
   // القراءات الثقيلة والحفظ والعمليات الطويلة على مهلتها القديمة.
@@ -4945,6 +4945,8 @@
         (r.moves.length ? '<div class="pf-tl">' + r.moves.map(function (m) { return "<p><b>" + esc(pfDate(m.date)) + "</b> " + pfMoveTxt(m) + (m.state === "معلّق" ? " <small>(معلّق)</small>" : "") + "</p>"; }).join("") + "</div>"
           : '<p class="note">لا حركات مسجّلة في «تنقلات الطلاب».</p>') + "</details>";
     }
+    if (r.canStop) h += pfStopForm("student", r.code, r.name,
+      Array.from(new Set(r.courses.map(function (c) { return c.cat; }).filter(Boolean))));
     h += "</section>" + pfIniHtml(r) + pfProgressHtml(r.progress || [], teach);
     if (r.entry && r.entry.report) h += '<section class="card"><details><summary class="link-btn" style="font-weight:700">تقرير تقييم الدخول (' + esc(pfDate(r.entry.date)) + ")</summary>" + (r.entry.teacher ? '<p class="note">' + pfTeacherLink(r.entry.teacher) + '</p>' : "") +
       '<p class="pf-rep">' + esc(r.entry.report) + "</p></details></section>";
@@ -4986,6 +4988,56 @@
       '<p style="margin:8px 0 0">' + (admin ? "" : '<button type="button" class="ghost small" data-pfa="ini-draft">حفظ مسودة</button> ') +
       '<button type="button" class="primary small" data-pfa="ini-send">' + "حفظ التقييم" + "</button></p>";
   }
+  function pfStopForm(scope, id, name, categories) {
+    var family = scope === "family";
+    return '<details class="pf-teacher-edit"><summary class="link-btn">' + (family ? "إيقاف كل مجالس الأسرة" : "إيقاف المجالس") + '</summary>' +
+      '<form id="pfStopForm" class="pf-form" data-scope="' + scope + '" data-id="' + esc(id) + '" data-name="' + esc(name) + '">' +
+      (!family ? '<label class="field">المجالس<select name="category"><option value="">كل المجالس</option>' +
+        (categories.length > 1 ? categories.map(function (cat) { return '<option value="' + esc(cat) + '">' + esc(cat) + '</option>'; }).join("") : "") +
+        '</select></label>' : "") +
+      '<label class="field">يسري<select name="when"><option value="next">من الشهر القادم</option><option value="now">من الآن</option></select></label>' +
+      '<label class="field wide">السبب (اختياري)<input name="reason" maxlength="500"></label><div class="wide"><button type="submit" class="ghost small">تأكيد الإيقاف</button>' +
+      '<p class="note" data-stop-result role="status" style="white-space:pre-line"></p></div></form></details>';
+  }
+  document.addEventListener("change", function (e) {
+    if (!e.target.matches('#pfStopForm [name="category"]')) return;
+    var when = e.target.form.elements.when;
+    when.options[1].disabled = !!e.target.value;
+    if (e.target.value) when.value = "next";
+  });
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (form.id !== "pfStopForm") return;
+    e.preventDefault();
+    var button = form.querySelector("button"), result = form.querySelector("[data-stop-result]");
+    if (button.disabled) return;
+    var family = form.dataset.scope === "family", category = form.elements.category ? form.elements.category.value : "";
+    var when = form.elements.when.value, reason = form.elements.reason.value;
+    var subject = family ? "كل مجالس الأسرة «" + form.dataset.name + "»" : (category || "كل المجالس") + " للطالب " + form.dataset.name;
+    if (!confirm("تأكيد إيقاف " + subject + (when === "now" ? " من الآن؟" : " من الشهر القادم؟"))) return;
+    var key = JSON.stringify([category, when, reason]);
+    if (form._stopKey !== key) { form._stopKey = key; form._stopToken = Date.now().toString(36) + Math.random().toString(36).slice(2); }
+    button.disabled = true;
+    result.textContent = "جارٍ إيقاف المجالس…";
+    var payload = { when: when, reason: reason, stopToken: form._stopToken };
+    if (family) payload.fid = form.dataset.id; else { payload.code = form.dataset.id; payload.category = category; }
+    api(family ? "pfStopFamily" : "pfStopStudent", payload).then(function (r) {
+      if (!form.isConnected) return;
+      result.textContent = [r.message, r.sent ? "أُرسل إشعار إلى " + r.sent + " من المعلمين." : "",
+        r.missing.length ? "تعذّر إشعار: " + r.missing.join("، ") : "",
+        r.warnings.length ? "راجع الجدول: " + r.warnings.join("، ") : ""].filter(Boolean).join("\n");
+      if (category) {
+        var select = form.elements.category;
+        select.remove(select.selectedIndex);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        button.disabled = false;
+      }
+    }).catch(function (err) {
+      if (!form.isConnected) return;
+      button.disabled = false;
+      result.textContent = err.message;
+    });
+  });
   function pfRerender(r) {
     var inn = document.querySelector("#pfWrap .pf-in"); if (!inn) return;
     var back = inn.querySelector(".pf-back"), keep = back ? back.outerHTML : "";
@@ -5021,6 +5073,7 @@
       "<div><span>عدد الطلاب</span><b>" + r.kids.filter(function (k) { return k.active; }).length + (r.kids.some(function (k) { return !k.active; }) ? ' <small class="note">+ ' + r.kids.filter(function (k) { return !k.active; }).length + " موقوف</small>" : "") + "</b></div>" +
       (m ? "<div><span>المتبقي على الأسرة</span><b>" + numf(m.remaining, 2) + cur + "</b></div><div><span>آخر دفعة</span><b>" + (m.lastPay ? numf(m.lastPay.amount, 2) + cur + ' <small class="note">' + esc(m.lastPay.date || "") + "</small>" : "—") + "</b></div>" : "") +
       "</div>" + (r.moneyError ? '<p class="note">⚠ تعذّر جلب الأرقام المالية: ' + esc(r.moneyError) + "</p>" : "") + "</section>";
+    if (r.canStop) h += '<section class="card">' + pfStopForm("family", r.fid, r.name) + '</section>';
     h += '<section class="card"><h3>طلاب الأسرة</h3>' + r.kids.map(function (k) {
       return '<div class="pf-kid">' + pfStu(k.code, k.name) + ' <span class="note">· ' + esc(pfAge(k.age)) + "</span>" + (k.active ? "" : ' <span class="mr-pill back">موقوف</span>') +
         (k.courses.length ? k.courses.map(pfCourse).join("") : '<div class="note">' + (k.active ? "لا معلم مسجّل له الآن." : k.last ? "كان لدى " + esc(k.last) + "." : "") + "</div>") + "</div>";
