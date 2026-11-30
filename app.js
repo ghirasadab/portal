@@ -5292,7 +5292,7 @@
     var expanded = new Set(Array.from($("evList").querySelectorAll(".ev-item[open]"), function (el) { return el.dataset.id; }));
     $("evList").innerHTML = list.length ? list.map(function (x) {
       return '<details class="ev-item" data-id="' + esc(x.id) + '"' + (expanded.has(String(x.id)) ? " open" : "") + '>' +
-        '<summary class="ev-report-name">' + esc(x.name) + '</summary><div class="ev-report-body"><div class="hd"><span class="badge">' + esc(x.gender) + "</span>" +
+        '<summary class="ev-report-name">' + esc(x.name) + (x.category ? ' <span class="badge ev-sum-cat">' + esc(x.category) + "</span>" : "") + (x.teacher ? ' <span class="ev-sum-t">مع ' + esc(x.teacher) + "</span>" : "") + '</summary><div class="ev-report-body"><div class="hd"><span class="badge">' + esc(x.gender) + "</span>" +
         (x.age ? ' <span class="badge">' + esc(x.age) + "</span>" : "") + ' <span class="badge">' + esc(x.category) + "</span>" +
         ' <span class="badge' + (x.status === "جديد" ? " warn" : "") + '">' + esc(x.status) + (x.assigned ? ": " + esc(x.assigned) : "") + "</span></div>" +
         '<div class="note">قيّمه ' + pfTeacherLink(x.teacher) + " — " + esc(fmtDate(x.date)) + "</div>" +
