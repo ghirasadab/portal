@@ -15,6 +15,11 @@ function reply(obj, status, h) {
   });
 }
 
+// فحص سريع: فتح /gas في المتصفح يكتب رسالة قصيرة إن كان الوسيط منشورًا (وإلا تظهر صفحة البوابة).
+export async function onRequestGet() {
+  return reply({ ok: true, service: "gas-proxy", note: "للقياس فقط؛ يقبل POST" });
+}
+
 export async function onRequestPost(ctx) {
   const t0 = Date.now(), req = ctx.request;
   const u = new URL(req.url).searchParams.get("u") || "";
