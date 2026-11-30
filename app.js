@@ -4194,11 +4194,13 @@
     after.insertAdjacentHTML("afterend", '<button type="button" class="tab" data-atab="mreports">التقارير الشهرية <span class="badge warn" id="mrBadge" hidden></span></button>');
     $("adminView").insertAdjacentHTML("beforeend", '<div id="aMr" hidden><section class="card"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">التقارير الشهرية</h2>' +
       '<select id="mrMonth" aria-label="الشهر"></select></div><p class="note" id="mrPeriod"></p><div class="msg" id="mrAMsg" hidden></div>' +
-      '<h3>مراجعة تقارير المعلمين</h3><div id="mrTeachers"><div class="loading">جارٍ التحميل…</div></div></section>' +
+      '<div class="seg" id="mrSeg" style="margin:10px 0 14px"><button type="button" class="on" data-mrsec="t">مراجعة تقارير المعلمين</button><button type="button" data-mrsec="f">ملفات الأسر</button></div>' +
+      '<div id="mrTeachers"><div class="loading">جارٍ التحميل…</div></div></section>' +
       '<section class="card" id="mrRevBox" hidden></section>' +
-      '<section class="card"><h3 style="margin-top:0">ملفات الأسر</h3><p class="note">تُجمع تقارير أبناء كل أسرة المعتمدة في ملف واحد. أرسله لولي الأمر بعد اعتماد تقارير كل أبنائه.</p><div id="mrFams"></div>' +
+      '<section class="card" id="mrSecF" hidden><h3 style="margin-top:0">ملفات الأسر</h3><p class="note">تُجمع تقارير أبناء كل أسرة المعتمدة في ملف واحد. أرسله لولي الأمر بعد اعتماد تقارير كل أبنائه.</p><div id="mrFams"></div>' +
       '<label id="mrSendOpt" class="note" style="display:flex;gap:6px;align-items:center;margin-top:12px" hidden><input type="checkbox" id="mrTeacherSend"> السماح للمعلمين بإرسال تقارير طلابهم المعتمدة لأولياء الأمور بأنفسهم</label></section></div>');
-    $("mrMonth").addEventListener("change", function () { loadMrAdmin(this.value); });
+    $("mrMonth").addEventListener("change", function () { MR_M = this.value; loadMrAdmin(this.value); });
+    $("mrSeg").addEventListener("click", function (e) { var b = e.target.closest("button[data-mrsec]"); if (b) mrSection(b.getAttribute("data-mrsec")); });
     $("aMr").addEventListener("click", mrAdminClick);
     $("mrRevBox").addEventListener("input", mrLocalSave);
     $("mrRevBox").addEventListener("change", mrLocalSave);
@@ -4209,23 +4211,37 @@
     });
   })();
   function mrAMsg(t, good) { var m = $("mrAMsg"); m.hidden = !t; m.className = "msg " + (good ? "ok" : "err"); m.textContent = t; }
-  var MR_SEQ = 0;
+  var MR_SEQ = 0, MR_SEC = "t", MR_M = "";
+  // زرّان: كل قسم لا يُطلب من الخادم إلا إذا فُتح
+  function mrSection(sec) {
+    MR_SEC = sec;
+    [].forEach.call($("mrSeg").querySelectorAll("button"), function (x) { x.classList.toggle("on", x.getAttribute("data-mrsec") === sec); });
+    $("mrTeachers").hidden = sec !== "t"; $("mrSecF").hidden = sec !== "f";
+    if (sec !== "t") $("mrRevBox").hidden = true;
+    loadMrAdmin(MR_M);
+  }
   function loadMrAdmin(month, fresh) {
     if (!$("aMr")) return;
     var m = month || "", seq = ++MR_SEQ, mine = function () { return seq === MR_SEQ; };
-    if (fresh || !viewCacheGet("mra|f|" + m)) $("mrFams").innerHTML = '<div class="loading">جارٍ تحميل ملفات الأسر…</div>';
-    // قسمان مستقلان: المعلمون (يظهر أولًا) وملفات الأسر
+    if (MR_SEC === "f") {
+      if (fresh || !viewCacheGet("mra|f|" + m)) $("mrFams").innerHTML = '<div class="loading">جارٍ تحميل ملفات الأسر…</div>';
+      secLoad("mra|f|" + m, function () { return api("mrAdmin", { month: m || undefined, part: "fams" }); },
+        function (r) { if (mine()) renderMrFams(r); },
+        function (e) { if (mine()) $("mrFams").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; }, fresh);
+      return;
+    }
     secLoad("mra|t|" + m, function () { return api("mrAdmin", { month: m || undefined, part: "teachers" }); },
       function (r) { if (mine()) { AMR = r; renderMrTeachers(r); } },
       function (e) { if (mine()) $("mrTeachers").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; }, fresh);
-    secLoad("mra|f|" + m, function () { return api("mrAdmin", { month: m || undefined, part: "fams" }); },
-      function (r) { if (mine()) renderMrFams(r); },
-      function (e) { if (mine()) $("mrFams").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; }, fresh);
+  }
+  function mrHead(r) {
+    MR_M = r.month || MR_M;
+    $("mrMonth").innerHTML = r.months.map(function (m) { return "<option" + (m === r.month ? " selected" : "") + ">" + esc(m) + "</option>"; }).join("");
+    $("mrPeriod").textContent = "المجالس من " + mrDay(r.from) + " إلى " + mrDay(r.to) + " · آخر موعد للمعلمين " + mrDay(r.deadline) + ".";
   }
   function renderMrTeachers(r) {
     if (!r.months.length) { $("mrTeachers").innerHTML = '<div class="note">تُفتح كتابة التقارير الشهرية يوم 22.</div>'; return; }
-    $("mrMonth").innerHTML = r.months.map(function (m) { return "<option" + (m === r.month ? " selected" : "") + ">" + esc(m) + "</option>"; }).join("");
-    $("mrPeriod").textContent = "المجالس من " + mrDay(r.from) + " إلى " + mrDay(r.to) + " · آخر موعد للمعلمين " + mrDay(r.deadline) + ".";
+    mrHead(r);
     var pend = r.teachers.filter(function (t) { return t.status === "بانتظار المراجعة"; }).length;
     $("mrBadge").hidden = !pend; $("mrBadge").textContent = pend;
     var order = { "بانتظار المراجعة": 0, "أُعيد للمعلم": 1, "مسودة": 2, "لم يبدأ": 3, "معتمد": 4 };
@@ -4240,7 +4256,8 @@
     }).join("") || '<div class="note">لا معلمين.</div>';
   }
   function renderMrFams(r) {
-    if (!r.months || !r.months.length) { $("mrFams").innerHTML = ""; return; }
+    if (!r.months || !r.months.length) { $("mrFams").innerHTML = '<div class="note">تُفتح كتابة التقارير الشهرية يوم 22.</div>'; return; }
+    mrHead(r); if (!AMR || AMR.month !== r.month) AMR = r;
     $("mrFams").innerHTML = (r.families || []).length ? r.families.map(function (f) {
       return '<div class="mr-row"><div><b>' + esc(f.name) + '</b> <span class="note">' + esc(f.fid) + "</span>" +
         (f.ready ? ' <span class="mr-pill ok">مكتمل</span>' : ' <span class="mr-pill">' + f.ok + " من " + f.any + "</span>") + (f.sentAt ? ' <span class="mr-pill pend">أُرسل</span>' : "") + "<div>" +
