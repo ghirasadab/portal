@@ -92,10 +92,12 @@
       <div id="aLoading" class="loading">جارٍ جمع الأرقام من جداول المعلمين… قد يستغرق ذلك نصف دقيقة.</div>
       <div id="aBody" hidden>
         <div class="note" id="aUpdated"></div>
-        <div data-sec="money" hidden>
+        <div data-sec="money" id="aMoneySec" hidden>
+          <div id="mSumBox">
           <h2>الملخص المالي — <span id="aMoneyMonth"></span></h2>
           <div class="cards" id="aMoney"></div>
           <div class="cards" id="aFamilies"></div>
+          </div>
         </div>
 
         <section class="card" id="aTodayCard" data-sec="today">
@@ -103,8 +105,9 @@
           <div id="aToday"></div>
         </section>
 
-        <div data-sec="stats" hidden>
+        <div data-sec="stats" id="aStatSec" hidden>
           <div class="cards" id="sKpis"></div>
+          <div id="sTblBox">
           <section class="card">
             <h2>المعلمون — <span class="mLbl"></span></h2>
             <div class="table-wrap"><table class="tbl" id="sTable">
@@ -112,10 +115,11 @@
               <tbody></tbody><tfoot></tfoot></table></div>
             <div class="note">اضغط اسم المعلم لعرض إحصاءات طلابه. الحضور والغياب والتأجيل يُعدّ لكل مجلس مرة واحدة في اليوم.</div>
           </section>
-          <section class="card" id="sDetail" hidden></section>
+          <section class="card" id="sDetail" hidden></section></div>
         </div>
 
-        <div data-sec="pay" hidden>
+        <div data-sec="pay" id="aSalSec" hidden>
+          <div id="sTeachBox">
           <div class="cards" id="pKpis"></div>
           <section class="card">
             <div class="min-row" style="justify-content:space-between">
@@ -133,6 +137,7 @@
               <tbody></tbody><tfoot></tfoot></table></div>
             <div class="note">الأرقام من «ملخص الشهر» في جدول كل معلم. الصافي = إجمالي الأجر + الحافز الإضافي − الخصم، ويُحفظ كل تعديل فور تغييره في تبويب «صرف الرواتب» بالشيت الرئيسي، ويُجمع الحافز الإضافي في «حوافز المعلمين» والخصم في «خصومات العاملين» بـ«التقرير المالي» فيدخلان في «صافي المال».</div>
           </section>
+          </div>
         </div>
       </div>
     </div>
@@ -329,7 +334,7 @@
 <script>window.PORTAL_LOGIN = true;</script>
 <script src="/config.js?v=202611291630"></script>
 <script src="/demo.js?v=202611292230"></script>
-<script src="/app.js?v=202611300800"></script>
+<script src="/app.js?v=202611301800"></script>
 <script src="shell.js?v=202611292345"></script>
 <script src="keys.js?v=202611300150"></script>
 </body>

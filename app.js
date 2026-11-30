@@ -17,8 +17,8 @@
   /* ---------------- الاتصال بالخادم ---------------- */
   // الطلبات تمر في طابور: ثلاثة معًا على الأكثر، فلا تتزاحم عند فتح الصفحة الرئيسية.
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
-  var API_MAX = 3, apiBusy = 0, apiWait = [];
-  var API_READ = /^(ping|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin)$/;
+  var API_MAX = 3, apiBusy = 0, apiWait = [], apiWaitFg = [];
+  var API_READ = /^(ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin)$/;
   var API_LONG = /^(evalRegister|paySave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall)$/;
   // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
@@ -28,6 +28,10 @@
   var API_HEAVY = /^(search|history|invoiceData|stuReports)$/;
   // الطلب الذي لم يرد خلال 6 ث لا يظل يحجز خانة من الخانات الثلاث، فلا تقف بقية الطلبات خلفه (بحد أقصى 6 طلبات جارية فعلًا).
   var API_LEASE = 6000, API_ABS = 6, apiLive = 0;
+  // طلب بدأه المستخدم بنقرة (فتح تبويب مثلًا) يتقدّم على طلبات الخلفية المنتظرة، وله خانة رابعة محجوزة.
+  // وطلبات القراءة الخفيفة: محاولتان بمهلة 12 ث ثم ثالثة بمهلة 45 ث (فالضياع المتكرر لا يكلّف 57 ث).
+  var API_FG_MS = 1200, apiFgUntil = 0;
+  document.addEventListener("click", function () { apiFgUntil = Date.now() + API_FG_MS; }, true);
   function api(action, payload) {
     payload = payload || {};
     payload.action = action;
@@ -35,19 +39,32 @@
     if (asTeacher && !payload.as) payload.as = asTeacher;
     if (window.PORTAL_DEMO) return window.PORTAL_DEMO(payload);
     if (PERF.on) payload.perf = 1;   // يطلب من الخادم أزمنته (وضع القياس فقط)
-    var meta = { t0: Date.now(), q: 0, at: 0, id: ++PERF.seq };
-    var pend = PERF.on ? (PERF.pend[meta.id] = { a: action, t: meta.t0, s: "q" }) : null;   // الطلبات الجارية الآن (للوحة القياس)
+    var fg = Date.now() < apiFgUntil;
+    var meta = { t0: Date.now(), q: 0, at: 0, id: ++PERF.seq, fg: fg };
+    var pend = PERF.on ? (PERF.pend[meta.id] = { a: action, t: meta.t0, s: "q", fg: fg ? 1 : 0 }) : null;   // الطلبات الجارية الآن (للوحة القياس)
     var clean = function () { delete PERF.pend[meta.id]; };
     var out;
     if (API_LONG.test(action)) { if (pend) pend.s = "run"; out = apiFetch(action, payload, meta); }   // العمليات الطويلة لا تنتظر في الطابور ولا تحجزه
-    else out = new Promise(function (res, rej) { apiWait.push(function () { meta.q = Date.now() - meta.t0; if (pend) { pend.s = "run"; pend.t2 = Date.now(); } apiOnce(action, payload, API_READ.test(action) ? 1 : 0, meta).then(res, rej); }); apiNext(); });
+    else out = new Promise(function (res, rej) {
+      (fg ? apiWaitFg : apiWait).push(function () {
+        meta.q = Date.now() - meta.t0; if (pend) { pend.s = "run"; pend.t2 = Date.now(); }
+        apiOnce(action, payload, !API_READ.test(action) ? 0 : API_HEAVY.test(action) ? 1 : 2, meta).then(res, rej);
+      });
+      apiNext();
+    });
+    if (PERF.on && action !== "ridCheck") {
+      var fin = function (o) { PERF.call({ a: action, fin: o, at: meta.at, tot: Date.now() - meta.t0, q: meta.q, fg: fg ? 1 : 0, rid: meta.rid }); };
+      out.then(function () { fin("ok"); }, function (e) { fin(e && e.name === "AbortError" ? "to" : /مهلة|لم يصل رد/.test(String(e && e.message)) ? "to" : /تعذّر الاتصال/.test(String(e && e.message)) ? "net" : "err"); });
+    }
     if (pend) out.then(clean, clean);
     return out;
   }
   function apiNext() {
-    while (apiBusy < API_MAX && apiLive < API_ABS && apiWait.length) {
+    while (apiLive < API_ABS) {
+      var useFg = apiWaitFg.length && apiBusy < API_MAX + 1, useBg = !useFg && apiWait.length && apiBusy < API_MAX;
+      if (!useFg && !useBg) break;
       apiBusy++;
-      var job = apiWait.shift(), now = Date.now(), at = Math.max(now, apiNextAt);
+      var job = useFg ? apiWaitFg.shift() : apiWait.shift(), now = Date.now(), at = Math.max(now, apiNextAt);
       apiNextAt = at + API_GAP;
       if (at > now) setTimeout(job, at - now); else Promise.resolve().then(job);
     }
@@ -58,41 +75,77 @@
     apiLive++;
     var lease = setTimeout(function () { if (!rel) { rel = true; apiDone(); } }, API_LEASE);
     var done = function () { clearTimeout(lease); apiLive--; if (!rel) { rel = true; apiDone(); } else apiNext(); };
-    return apiFetch(action, payload, meta).then(function (r) { done(); return r; }, function (e) {
-      if (retries > 0 && e && e.retry) return apiFetch(action, payload, meta).then(function (r) { done(); return r; }, function (e2) { done(); throw e2; });
-      done(); throw e;
-    });
+    var attempt = function () {
+      return apiFetch(action, payload, meta).then(null, function (e) {
+        if (retries-- > 0 && e && e.retry) return attempt();
+        throw e;
+      });
+    };
+    return attempt().then(function (r) { done(); return r; }, function (e) { done(); throw e; });
   }
   // وضع القياس: يُفعَّل بفتح الرابط ?perf=1 ويُوقَف بـ ?perf=0. لا يعمل ولا يكلّف شيئًا ما دام متوقفًا.
   // يسجّل لكل طلب: انتظار الطابور، وزمن المتصفح، وزمن التنفيذ في الخادم (doPost)، وحالة كاش المصادقة وكاش الفتح.
   var PERF = (function () {
-    var P = { on: false, api: "", seq: 0, pend: {}, recs: [], cnt: { n: 0, to: 0, err: 0, net: 0, since: "" } };
-    var RK = "ga-perf", CK = "ga-perf-cnt", AK = "ga-perf-api";
+    var P = { cv: "2026-11-30-c2", calls: [], on: false, api: "", seq: 0, pend: {}, recs: [], cnt: { n: 0, to: 0, err: 0, net: 0, since: "" } };
+    var RK = "ga-perf", CK = "ga-perf-cnt", AK = "ga-perf-api", NK = "ga-perf-calls", OK = "ga-perf-open", WK = "ga-perf-nw", XK = "ga-perf-px";
     function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
     var m = location.search.match(/[?&]perf=(\d)/), ma = location.search.match(/[?&]perfapi=([^&]+)/);
     if (m) { if (m[1] === "1") ls("ga-perf-on", "1"); else { ls("ga-perf-on", null); ls(RK, null); ls(CK, null); ls(AK, null); } }
     if (ma) { var u = decodeURIComponent(ma[1]); if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) ls(AK, u); }
-    if (m || ma) { try { history.replaceState(null, "", location.pathname + location.search.replace(/([?&])(perf|perfapi)=[^&]*&?/g, "$1").replace(/[?&]$/, "") + location.hash); } catch (e) {} }
+    var mx = location.search.match(/[?&]proxy=(\d)/);
+    if (mx) ls(XK, mx[1] === "1" ? "1" : null);
+    if (m || ma || mx) { try { history.replaceState(null, "", location.pathname + location.search.replace(/([?&])(perf|perfapi|proxy)=[^&]*&?/g, "$1").replace(/[?&]$/, "") + location.hash); } catch (e) {} }
     P.on = ls("ga-perf-on") === "1";
+    P.px = P.on && ls(XK) === "1" && /^https?:/.test(location.protocol);   // وسيط Cloudflare التجريبي (functions/gas.js)
     if (P.on) {
       P.api = ls(AK) || "";
       try { P.recs = JSON.parse(ls(RK) || "[]"); } catch (e) { P.recs = []; }
       try { P.cnt = JSON.parse(ls(CK) || "") || P.cnt; } catch (e) {}
+      try { P.calls = JSON.parse(ls(NK) || "[]"); } catch (e) { P.calls = []; }
+      P.nw = ls(WK) || "";
+      // محاولات سُجّلت قبل fetch ولم تنتهِ لأن الصفحة أُغلقت أو أُعيد تحميلها: تُحفظ بحالة «left» ولا تُعدّ مهلة
+      try { var lo = JSON.parse(ls(OK) || "{}"); Object.keys(lo).forEach(function (k) { var x = lo[k]; P.recs.push({ a: x.a, at: x.at, rid: k, cv: x.cv, u: x.u, o: "left", b: null, t: x.t, nw: x.nw }); }); ls(OK, null); } catch (e) {}
       if (!P.cnt.since) P.cnt.since = new Date().toISOString();
     }
-    P.url = function () { return P.on && P.api ? P.api : window.PORTAL_API; };
+    P.url = function () {
+      var t = P.on && P.api ? P.api : window.PORTAL_API;
+      return P.px ? "/gas?u=" + encodeURIComponent(t) : t;
+    };
+    P.tag = function () { return (P.nw || "") + (P.px ? " [وسيط]" : ""); };
+    P.setPx = function (on) { ls(XK, on ? "1" : null); };
     // r: سجل طلب واحد (محاولة واحدة). o = ok | err | to | net
     P.rec = function (r) {
       if (!P.on) return;
       var c = P.cnt; c.n++; if (r.o === "to") c.to++; else if (r.o === "net") c.net++; else if (r.o === "err") c.err++;
-      r.t = new Date().toISOString();
+      r.t = new Date().toISOString(); r.nw = P.tag(); r.u = P.api ? P.api.slice(-14) : "main";
       r.on = navigator.onLine !== false ? 1 : 0;
       try { var cn = navigator.connection; if (cn) { r.net = cn.effectiveType || ""; r.rtt = cn.rtt; } } catch (e) {}
       P.recs.push(r); if (P.recs.length > 300) P.recs = P.recs.slice(-300);
       ls(RK, JSON.stringify(P.recs)); ls(CK, JSON.stringify(c));
     };
-    P.reset = function () { P.recs = []; P.cnt = { n: 0, to: 0, err: 0, net: 0, since: new Date().toISOString() }; ls(RK, null); ls(CK, JSON.stringify(P.cnt)); };
+    // نتيجة الاستدعاء كله (بعد كل المحاولات): النهاية والزمن من دخول الطابور إلى النهاية، ولا تدخل في عدّ المحاولات
+    P.call = function (r) {
+      if (!P.on) return;
+      r.t = new Date().toISOString(); r.cv = P.cv; r.nw = P.tag();
+      P.calls.push(r); if (P.calls.length > 150) P.calls = P.calls.slice(-150);
+      ls(NK, JSON.stringify(P.calls));
+    };
+    P.open = {};
+    P.openSet = function (rid, o) { if (!P.on) return; P.open[rid] = o; ls(OK, JSON.stringify(P.open)); };
+    P.openDel = function (rid) { if (!P.on || !rid || !P.open[rid]) return; delete P.open[rid]; ls(OK, Object.keys(P.open).length ? JSON.stringify(P.open) : null); };
+    P.setNw = function (n) { P.nw = n || ""; ls(WK, n || null); };
+    P.reset = function () { P.open = {}; P.marks = []; ls("ga-perf-marks", null); ls(OK, null); P.calls = []; ls(NK, null); P.recs = []; P.cnt = { n: 0, to: 0, err: 0, net: 0, since: new Date().toISOString() }; ls(RK, null); ls(CK, JSON.stringify(P.cnt)); };
     P.setApi = function (u) { P.api = u || ""; ls(AK, u || null); };
+    // علامات واجهة: ظهور الجدول (كاش أو خادم) وظهور البطاقات وزمن الحفظ. ms = من بدء تحميل الصفحة
+    P.marks = [];
+    if (P.on) { try { P.marks = JSON.parse(ls("ga-perf-marks") || "[]"); } catch (e) { P.marks = []; } }
+    P.mark = function (k, extra) {
+      if (!P.on) return;
+      var m = { k: k, ms: Math.round(window.performance && performance.now ? performance.now() : 0), t: new Date().toISOString(), nw: P.tag() };
+      if (extra) Object.keys(extra).forEach(function (x) { m[x] = extra[x]; });
+      P.marks.push(m); if (P.marks.length > 80) P.marks = P.marks.slice(-80);
+      ls("ga-perf-marks", JSON.stringify(P.marks));
+    };
     return P;
   })();
   window.gaPerf = PERF;
@@ -123,29 +176,43 @@
     meta = meta || { t0: Date.now(), q: 0, at: 0 };
     meta.at++;
     var t0 = Date.now(), secs = function () { return Math.round((Date.now() - t0) / 100) / 10; };
-    var tH = 0, tJ = 0, srv = null;
+    var tH = 0, tJ = 0, srv = null, pxh = null, pxFail = false;
     var perfRec = function (o, err) {
       if (!PERF.on) return;
-      var b = Date.now() - t0, r = { a: action, at: meta.at, q: meta.q, b: b, h: tH ? tH - t0 : null, j: tH && tJ ? tJ - tH : null, o: o };
+      PERF.openDel(meta.rid);
+      var b = Date.now() - t0, r = { a: action, at: meta.at, tmo: tmo, st: t0 - meta.t0, cv: PERF.cv, rid: meta.rid, fg: meta.fg ? 1 : 0, q: meta.q, b: b, h: tH ? tH - t0 : null, j: tH && tJ ? tJ - tH : null, o: o };
       if (srv) { r.s = srv.ms; r.sa = srv.authMs; r.ap = srv.auth; r.ac = srv.acc; r.tr = srv.tr; r.ic = srv.ic; r.icm = srv.icMs; r.v = srv.build; if (srv.ms != null) r.gap = b - srv.ms; }
+      if (pxh) { r.pp = pxh.pp; r.pe = pxh.pe; r.pa = pxh.pa; }
       if (err) r.n = String(err).slice(0, 80);
       PERF.rec(r);
     };
     var ctrl = window.AbortController ? new AbortController() : null;
     var isLong = API_LONG.test(action);   // التسجيل والإضافة إلى جداول المعلمين قد تستغرق دقيقة
-    var firstShort = !isLong && meta.at === 1 && API_READ.test(action) && !API_HEAVY.test(action);
-    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, isLong ? 150000 : firstShort ? API_FIRST : 45000);
+    var short = !isLong && meta.at <= 2 && API_READ.test(action) && !API_HEAVY.test(action);
+    var tmo = isLong ? 150000 : short ? API_FIRST : 45000;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, tmo);
+    if (PERF.on) {   // معرّف لكل محاولة يصل إلى الخادم، فيُطابَق مع تنفيذاته (ridCheck في لوحة القياس)
+      meta.rid = meta.rid ? meta.rid.replace(/\.\d+$/, "." + meta.at) : (Date.now().toString(36) + "-" + meta.id + "." + meta.at);
+      payload.rid = meta.rid;
+      var pe = PERF.pend[meta.id]; if (pe) { pe.at = meta.at; pe.ta = Date.now(); pe.rid = meta.rid; }
+      PERF.openSet(meta.rid, { a: action, at: meta.at, cv: PERF.cv, u: PERF.api ? PERF.api.slice(-14) : "main", t: new Date().toISOString(), nw: PERF.tag() });   // قبل fetch: يبقى أثر المحاولة ولو لم يصل رد
+    }
     return fetch(PERF.url(), {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload),
       signal: ctrl ? ctrl.signal : undefined
-    }).then(function (r) { tH = Date.now(); return r.json(); })
+    }).then(function (r) {
+      tH = Date.now();
+      if (PERF.px) { pxh = { pp: r.headers.get("x-gas-post"), pe: r.headers.get("x-gas-echo"), pa: r.headers.get("x-gas-ea") }; if (r.status === 504) pxFail = true; }
+      return r.json();
+    })
       .then(function (res) {
         clearTimeout(timer);
         tJ = Date.now();
         if (res && res._m) srv = res._m;
         if (secs() >= 10) logAdd("بطيء", action, secs(), "");
+        if (pxFail) { perfRec("net", "وسيط: " + res.error); var pe2 = new Error("تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة."); pe2.retry = true; throw pe2; }
         if (!res.ok) { perfRec("err", res.error); throw new Error(res.error || "حدث خطأ غير متوقع"); }
         perfRec("ok");
         return res;
@@ -170,7 +237,7 @@
   function perfOpen() {
     window.gaApi = api;
     if (window.gaPerfPanel) return window.gaPerfPanel();
-    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=2"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
+    var s = document.createElement("script"); var me = document.querySelector('script[src*="app.js"]'); s.src = (me ? me.src.replace(/app\.js.*$/, "") : "/") + "perf.js?v=9"; s.onload = function () { window.gaPerfPanel(); }; document.head.appendChild(s);
   }
   document.addEventListener("keydown", function (e) { if (PERF.on && e.ctrlKey && e.altKey && (e.key === "p" || e.key === "P") && !window.gaPerfPanel) perfOpen(); });
   if (PERF.on) { window.gaApi = api; if (document.body) perfBadge(); else document.addEventListener("DOMContentLoaded", perfBadge); }
@@ -284,25 +351,59 @@
 
   /* ---------------- التحميل ---------------- */
   // فتح البورتال: يعرض المعلم آخر نسخة محفوظة على جهازه فورًا، ثم يحدّثها من الخادم في الخلفية
-  function initCacheKey() { var t = getToken(), h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return "init|" + h; }
+  function initCacheKey(m) { var t = getToken(), h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return "init2|" + h + "|" + (m || "cur"); }
   function bgSpin(on) { var r = $("refresh"); if (r) r.classList.toggle("spin", !!on); }
+  // البيانات المعروضة مؤكَّدة من الخادم؟ النسخة المحفوظة على الجهاز تُعرض فورًا لكن الحفظ لا يعمل إلا بعد التأكيد
+  var dataOk = true, loadSeq = 0, confirmFail = false, staleArmed = false;
+  function fmtAge(at) {
+    var mins = Math.max(0, Math.round((Date.now() - at) / 60000)), d = new Date(at);
+    var rel = mins < 1 ? "الآن" : mins < 60 ? "قبل " + mins + " دقيقة" : mins < 1440 ? "قبل " + Math.round(mins / 60) + " ساعة" : "قبل " + Math.round(mins / 1440) + " يومًا";
+    return rel + " — " + d.toLocaleDateString("ar-EG", { day: "numeric", month: "long" }) + " " + d.toLocaleTimeString("ar-EG", { hour: "numeric", minute: "2-digit" });
+  }
+  function staleBar(state, at, retry) {
+    var b = $("staleBar");
+    if (!b) {
+      if (!state || !$("app")) return;
+      b = document.createElement("div"); b.id = "staleBar"; b.setAttribute("role", "status");
+      b.style.cssText = "margin:8px 0;padding:9px 12px;border:1px solid #d8b24a;background:#fff8e1;color:#5c4400;border-radius:10px;font-size:14px;line-height:1.7";
+      $("app").insertAdjacentElement("afterbegin", b);
+      b.addEventListener("click", function (e) { if (e.target.closest("[data-stale-retry]") && b._retry) b._retry(); });
+    }
+    if (!state) { b.hidden = true; return; }
+    b.hidden = false; b._retry = retry || null;
+    b.innerHTML = state === "load"
+      ? "⏳ يُعرض آخر نسخة محفوظة من جدولك (" + esc(fmtAge(at)) + ")، وجارٍ تأكيدها من الخادم. يعمل الحفظ بعد التأكيد."
+      : "⚠ تعذّر تأكيد جدولك من الخادم. المعروض آخر نسخة (" + esc(fmtAge(at)) + ") والحفظ مقفول حتى التأكيد. <button type=\"button\" class=\"link-btn\" data-stale-retry=\"1\">أعد التأكيد</button>";
+  }
+  function setDataOk(v) {
+    dataOk = v; if (v) { confirmFail = false; staleArmed = false; staleBar(null); }
+    if (D && unit && !saving && !lastSaved && $("save")) { try { resetSave(); } catch (x) {} }
+  }
   function load(month, keepUnitKey) {
     $("loading").hidden = false;
-    var ck = (!month && !keepUnitKey && !asTeacher) ? initCacheKey() : "", shown = false;
+    var seq = ++loadSeq, ck = (!keepUnitKey && !asTeacher) ? initCacheKey(month || "") : "", shown = false, cat = 0;
+    dataOk = true; confirmFail = false;
     if (ck) {
       var c = viewCacheGet(ck);
-      if (c && !c.adminHome && !c.admin) { try { applyInit(c, "", false); shown = true; bgSpin(true); } catch (x) { shown = false; } }
+      if (c && c.d && !c.d.adminHome && !c.d.admin) { try { dataOk = false; applyInit(c.d, "", false); shown = true; cat = c.at || 0; staleBar("load", cat); bgSpin(true); PERF.mark("sched-cache", { age: Date.now() - cat }); } catch (x) { shown = false; dataOk = true; } }
     }
+    var again = function () { confirmFail = false; staleBar("load", cat); bgSpin(true); load(month, keepUnitKey); };
     api("init", { month: month || "" }).then(function (d) {
+      if (seq !== loadSeq) return;   // طلب أحدث بدأ بعده
       bgSpin(false);
-      if (ck && !d.adminHome && !d.admin) viewCacheSet(ck, d);
-      if (shown && unit && !d.adminHome) { D = d; accAfterLoad(d); renderUnits(); return; }   // مجلس مفتوح: لا نمسح ما يكتبه المعلم
-      applyInit(d, keepUnitKey, shown);
+      if (ck && !d.adminHome && !d.admin) { var ent = { at: Date.now(), d: d }; viewCacheSet(ck, ent); if (d.month && d.month !== (month || "")) viewCacheSet(initCacheKey(d.month), ent); if (!month) viewCacheSet(initCacheKey(d.month), ent); }
+      if (shown && unit && !d.adminHome) {   // مجلس مفتوح: لا نمسح ما يكتبه المعلم
+        D = d; accAfterLoad(d);
+        var u2 = D.units.filter(function (x) { return x.key === unit.key; })[0]; if (u2) unit = u2;
+        renderUnits(); setDataOk(true); PERF.mark("sched-server", { open: 1 }); return;
+      }
+      applyInit(d, keepUnitKey, shown); setDataOk(true); PERF.mark("sched-server", { again: shown ? 1 : 0 });
     }).catch(function (e) {
+      if (seq !== loadSeq) return;
       bgSpin(false);
       $("loading").hidden = true;
       var m = String(e.message || e);
-      if (shown && m.indexOf("AUTH:") !== 0) { showMsg("⚠ تعذّر التحديث الآن، والمعروض آخر نسخة محفوظة. اضغط «تحديث» بعد قليل.", false); return; }
+      if (shown && m.indexOf("AUTH:") !== 0) { dataOk = false; confirmFail = true; staleBar("fail", cat, again); return; }
       if (m.indexOf("AUTH:") === 0) {
         try { localStorage.removeItem(TOKEN_KEY); } catch (x) {}
         viewCacheClear();
@@ -567,13 +668,13 @@
   }
 
   function resetSave() {
-    armed = false; pendingOverwrite = false;
+    armed = false; pendingOverwrite = false; staleArmed = false;
     $("confirm").hidden = true;
     $("save").classList.remove("confirming");
     var held = status === "done" || status === "makeup";
-    if (!NX) { $("save").disabled = false; $("save").textContent = held ? "حفظ المجلس والتقرير" : "حفظ"; return; }
+    if (!NX) { $("save").disabled = !dataOk && !confirmFail; $("save").textContent = held ? "حفظ المجلس والتقرير" : "حفظ"; return; }
     var miss = held && unit ? reqMissing() : [];
-    $("save").disabled = miss.length > 0;
+    $("save").disabled = miss.length > 0 || (!dataOk && !confirmFail);
     $("save").className = held ? "wa" : "primary";
     $("save").textContent = held ? "تسجيل المجلس وإرسال التقرير عبر واتساب" : "حفظ";
     $("reqHint").hidden = !miss.length;
@@ -640,6 +741,16 @@
   function save(overwrite, noWa) {
     if (saving || !unit) return;
     clearMsg();
+    if (!dataOk) {   // النسخة المعروضة من الجهاز لم تُؤكَّد من الخادم بعد
+      if (!confirmFail) return showMsg("⚠ جارٍ تأكيد بيانات جدولك من الخادم، ويعمل الحفظ بعد التأكيد.", false);
+      if (!staleArmed) {
+        staleArmed = true;
+        $("confirm").hidden = false;
+        $("confirm").textContent = "⚠ تعذّر تأكيد جدولك من الخادم، وهذه نسخة قديمة. اضغط «حفظ» مرة أخرى للحفظ رغم ذلك، وسيكشف الخادم أي تسجيل سابق لنفس المجلس واليوم.";
+        $("save").classList.add("confirming"); $("save").textContent = "حفظ رغم النسخة القديمة";
+        return;
+      }
+    }
     var data;
     try { data = collect(); } catch (e) { return showMsg("⚠ " + e.message, false); }
     var held = status === "done" || status === "makeup";
@@ -657,9 +768,10 @@
       // تُفتح نافذة واتساب الآن (مع الضغطة نفسها) ويوضع فيها النص بعد نجاح الحفظ، كي لا يمنعها المتصفح
       try { waWin = window.open("", "_blank"); } catch (e) { waWin = null; }
     } else waWin = null;
-    saving = true;
+    saving = true; staleArmed = false;
     $("save").disabled = true; $("save").textContent = "جارٍ الحفظ…";
-    var u = unit, key = dateKey;
+    var u = unit, key = dateKey, t0 = Date.now();
+    var pi = dateIdx(key), pre = { recorded: unitRecorded(u, key), cells: JSON.stringify(u.members.map(function (m) { return pi !== -1 ? m.cells[pi] || null : null; })), held: held, hasReport: !!(held && data.report) };
     api("save", {
       month: D.month, date: key, unitKey: u.key, unitTitle: (u.type === "group" ? u.cat + ": " : "") + u.title,
       members: data.members, report: data.report, overwrite: !!overwrite || !$("existing").hidden
@@ -675,38 +787,87 @@
         pendingOverwrite = true;
         return;
       }
-      // تحديث الخانات محليًا
-      var i = dateIdx(key);
-      u.members.forEach(function (m) { if (res.cells[m.col] && i !== -1) m.cells[i] = res.cells[m.col]; });
-      if (res.reportSaved) {
-        D.lastReports = D.lastReports || {};
-        D.lastReports[u.key] = { date: key, studied: data.report.studied, performance: data.report.performance, notes: data.report.notes, homework: data.report.homework, individual: data.report.individual, other: data.report.other, verses: data.report.verses, difficulty: data.report.difficulty, level: data.report.level };
-      }
-      lastSaved = { unit: u, date: key, report: data.report, members: data.members, status: status, monthEnd: $("mEndWrap") && !$("mEndWrap").hidden && $("mEnd").checked ? monthEndText(u) : "" };
-      if (data.report && data.report.images) { repImgs = []; renderImgs(); delete data.report.images; }
-      renderUnits();
-      $("save").textContent = "تم الحفظ ✓"; $("save").disabled = true;
-      $("confirm").hidden = true;
-      $("existing").hidden = true;
-      $("sendBox").hidden = false;
-      var hasReport = !!res.reportSaved;
-      var opened = false;
-      if (waWin && hasReport) { try { waWin.location.href = "https://wa.me/?text=" + encodeURIComponent(waText()); opened = true; } catch (x) {} }
-      else if (waWin) { try { waWin.close(); } catch (x) {} }
-      waWin = null;
-      $("savedLine").textContent = !hasReport ? "✓ سُجّل المجلس في جدولك." :
-        opened ? "✓ سُجّل المجلس، وحُفظ التقرير، وفُتح واتساب بنصه. اختر مجموعة الأسرة واضغط إرسال." : "✓ سُجّل المجلس وحُفظ التقرير. اضغط «إرسال التقرير إلى واتساب».";
-      $("wa").hidden = !hasReport; $("copy").hidden = !hasReport;
-      $("wa").textContent = opened ? "فتح واتساب مرة أخرى" : "إرسال التقرير إلى واتساب";
-      if (hasReport && !opened) $("wa").focus();
-      var absMsg = NX ? absenceText() : "";
-      $("absBox").hidden = !absMsg;
-      if (absMsg) { $("absText").value = absMsg; $("savedLine").textContent = "✓ سُجّل المجلس في جدولك. يمكنك إرسال رسالة إلى ولي الأمر."; }
+      PERF.mark("save", { ms: Date.now() - t0, o: "ok" });
+      onSaved(res, u, key, data);
     }).catch(function (e) {
       if (waWin) { try { waWin.close(); } catch (x) {} waWin = null; }
-      saving = false; resetSave();
-      showMsg("⚠ " + (e.message || e), false);
+      saving = false;
+      var msg = String((e && e.message) || e);
+      // مهلة أو انقطاع بلا رد: قد يكون الحفظ تمّ فعلًا، فلا يُعاد التسجيل قبل التحقق من حالة المجلس
+      if (/لم يصل رد|لم يصل الرد|تعذّر الاتصال/.test(msg)) { PERF.mark("save", { ms: Date.now() - t0, o: "lost" }); return saveUnknown(u, key, data, pre, msg); }
+      PERF.mark("save", { ms: Date.now() - t0, o: "err" });
+      resetSave();
+      showMsg("⚠ " + msg, false);
     });
+  }
+  // ما بعد نجاح الحفظ (من الرد، أو من التحقق بعد ضياع الرد)
+  function onSaved(res, u, key, data) {
+    var i = dateIdx(key);
+    u.members.forEach(function (m) { if (res.cells[m.col] && i !== -1) m.cells[i] = res.cells[m.col]; });
+    if (res.reportSaved) {
+      D.lastReports = D.lastReports || {};
+      D.lastReports[u.key] = { date: key, studied: data.report.studied, performance: data.report.performance, notes: data.report.notes, homework: data.report.homework, individual: data.report.individual, other: data.report.other, verses: data.report.verses, difficulty: data.report.difficulty, level: data.report.level };
+    }
+    lastSaved = { unit: u, date: key, report: data.report, members: data.members, status: status, monthEnd: $("mEndWrap") && !$("mEndWrap").hidden && $("mEnd").checked ? monthEndText(u) : "" };
+    if (data.report && data.report.images) { repImgs = []; renderImgs(); delete data.report.images; }
+    renderUnits();
+    var chk = $("chkBox"); if (chk) chk.hidden = true;
+    $("save").textContent = "تم الحفظ ✓"; $("save").disabled = true;
+    $("confirm").hidden = true;
+    $("existing").hidden = true;
+    $("sendBox").hidden = false;
+    var hasReport = !!res.reportSaved;
+    var opened = false;
+    if (waWin && hasReport) { try { waWin.location.href = "https://wa.me/?text=" + encodeURIComponent(waText()); opened = true; } catch (x) {} }
+    else if (waWin) { try { waWin.close(); } catch (x) {} }
+    waWin = null;
+    $("savedLine").textContent = !hasReport ? "✓ سُجّل المجلس في جدولك." :
+      opened ? "✓ سُجّل المجلس، وحُفظ التقرير، وفُتح واتساب بنصه. اختر مجموعة الأسرة واضغط إرسال." : "✓ سُجّل المجلس وحُفظ التقرير. اضغط «إرسال التقرير إلى واتساب».";
+    $("wa").hidden = !hasReport; $("copy").hidden = !hasReport;
+    $("wa").textContent = opened ? "فتح واتساب مرة أخرى" : "إرسال التقرير إلى واتساب";
+    if (hasReport && !opened) $("wa").focus();
+    var absMsg = NX ? absenceText() : "";
+    $("absBox").hidden = !absMsg;
+    if (absMsg) { $("absText").value = absMsg; $("savedLine").textContent = "✓ سُجّل المجلس في جدولك. يمكنك إرسال رسالة إلى ولي الأمر."; }
+  }
+  // لم يصل رد الحفظ: يُغلق زر الحفظ ويُعرض زر «تحقق من حالة المجلس» الذي يقرأ الجدول من الخادم ويقارنه بما كان قبل الحفظ
+  function saveUnknown(u, key, data, pre, msg) {
+    var box = $("chkBox");
+    if (!box) {
+      box = document.createElement("div"); box.id = "chkBox"; box.className = "note";
+      box.style.cssText = "margin:10px 0;padding:10px 12px;border:1px solid #d8b24a;background:#fff8e1;color:#5c4400;border-radius:10px;line-height:1.8";
+      $("save").parentNode.insertBefore(box, $("save"));
+    }
+    $("save").disabled = true; $("save").className = "primary"; $("save").textContent = "تحقق من الحالة قبل إعادة الحفظ";
+    var show = function (html, canVerify) {
+      box.hidden = false;
+      box.innerHTML = html + (canVerify ? ' <button type="button" class="link-btn" data-chk="1">تحقق من حالة المجلس</button>' : "");
+    };
+    var verify = function () {
+      show("⏳ جارٍ قراءة جدولك من الخادم…", false);
+      api("init", { month: D.month }).then(function (d) {
+        var u2 = d.units.filter(function (x) { return x.key === u.key; })[0], di = -1;
+        d.dates.forEach(function (x, j) { if (x.key === key) di = j; });
+        if (!u2 || di === -1) { show("⚠ لم نجد هذا المجلس في الجدول المحدَّث. حدّث الصفحة ثم تحقق.", true); return; }
+        var recorded = u2.members.some(function (m) { return m.cells[di] && m.cells[di][1]; });
+        var cellsNow = JSON.stringify(u2.members.map(function (m) { return m.cells[di] || null; }));
+        var saved = recorded && (!pre.recorded || cellsNow !== pre.cells);
+        D = d; unit = u2; setDataOk(true); renderUnits();
+        if (saved) {
+          var rs = d.lastReports && d.lastReports[u2.key] && d.lastReports[u2.key].date === key;
+          var cells = {}; u2.members.forEach(function (m) { cells[m.col] = m.cells[di]; });
+          if (pre.hasReport && !rs) {
+            box.hidden = false; box.innerHTML = "✓ تحققنا: <b>سُجّل المجلس</b> في جدولك، لكن <b>التقرير لم يُحفظ</b>. اضغط «إعادة حفظ التقرير» (لن يتكرر تسجيل المجلس).";
+            resetSave(); pendingOverwrite = true; $("save").textContent = "إعادة حفظ التقرير";
+          } else { onSaved({ cells: cells, reportSaved: !!(pre.hasReport && rs) }, u2, key, data); box.hidden = false; box.innerHTML = "✓ تحققنا: <b>الحفظ تمّ</b> وإن لم يصل الرد. لا حاجة لإعادة التسجيل."; }
+        } else {
+          box.hidden = false; box.innerHTML = "✓ تحققنا: <b>المجلس لم يُسجَّل</b> في جدولك، فيمكنك إعادة الحفظ الآن.";
+          resetSave(); if (pre.recorded) pendingOverwrite = true;
+        }
+      }).catch(function (e) { show("⚠ تعذّر التحقق الآن: " + esc(String((e && e.message) || e)) + ". لا تُعد الحفظ قبل التحقق.", true); });
+    };
+    box.onclick = function (e) { if (e.target.closest("[data-chk]")) verify(); };
+    show("⚠ لم يصل رد الحفظ (" + esc(msg.split(" (")[0]) + "). <b>قد يكون المجلس سُجّل فعلًا</b>، فلا تُعد التسجيل قبل التحقق.", true);
   }
 
   /* ---------------- رسالة واتساب ---------------- */
@@ -933,7 +1094,7 @@
     if (!canG("overview")) {   // منصب بلا إحصاءات: الرئيسية تعرض ما تسمح به صلاحياته فقط
       $("aLoading").hidden = true; $("aBody").hidden = false; $("aUpdated").textContent = "";
       if ($("aTodayCard")) $("aTodayCard").remove();
-    } else if (OV) { renderOverview(); if (!SAL) loadSal(); } else loadOverview(false);
+    } else if (OV) { renderOverview(); finLoad(finTab()); } else loadOverview(false);
     if (canG("money")) loadReady();
     loadAHome();
   }
@@ -944,7 +1105,7 @@
     if (c && c.teachers) { OV = c; renderOverview(); $("aUpdated").textContent += " ⟳ جارٍ التحديث…"; }
     else { $("aLoading").hidden = false; $("aBody").hidden = true; }
     api("overview", { month: $("aMonth").value, fresh: !!fresh }).then(function (o) {
-      OV = o; SAL = null; EXP = null; viewCacheSet(ck, o); renderOverview(); loadSal();
+      OV = o; finReset(); viewCacheSet(ck, o); renderOverview(); finLoad(finTab());
     }).catch(function (e) { $("aLoading").hidden = true; if (c) $("aBody").hidden = false; showMsg("⚠ " + (e.message || e), false); });
   }
 
@@ -1035,24 +1196,59 @@
     return x || { paid: false, paidDate: "", extra: 0, deduct: 0, note: "" };
   }
   function netOf(o, t) { var x = salOf(o, t.name); return Math.round((t.salary + (x.extra || 0) - (x.deduct || 0)) * 100) / 100; }
-  function loadSal() {
-    var month = OV && OV.month;
-    if (!month) return;
-    loadCrs(month);
-    api("salList", { month: month }).then(function (res) {
-      if (!OV || OV.month !== month) return;
-      SAL = res; renderOverview();
-      return api("expList", { month: month });
-    }).then(function (res) {
-      if (!res || !OV || OV.month !== month) return;
-      EXP = res; renderExp();
-      return api("repGet", { month: month, relink: true });
-    }).then(function (res) {
-      if (!res || !OV || OV.month !== month) return;
-      if (res.report) { OV.money.report = res.report; renderOverview(); }
-      if (res.warning) showMsg("⚠ " + res.warning, false);
-    }).catch(function (e) { showMsg("⚠ تعذّر تحميل صرف الرواتب والمصروفات: " + (e.message || e), false); });
+  // الرواتب والمصروفات والتقرير المالي لا تُحمَّل مع الفتح العام: تُطلب عند فتح تبويب «الرواتب» (الأربعة) أو «المالية» (التقرير فقط).
+  // كل جزء له حالته وخطؤه داخل قسمه، ولا تظهر أرقام افتراضية على أنها مؤكدة قبل وصولها.
+  var FIN = { m: "", sal: "", exp: "", crs: "", rep: "", err: {}, warn: "" };   // "" لم يُطلب، load جارٍ، ok وصل، err تعذّر
+  function finTab() { var on = document.querySelector("[data-atab].on"); return on ? on.getAttribute("data-atab") : ""; }
+  function finReset() { SAL = null; EXP = null; CRS = null; FIN = { m: OV ? OV.month : "", sal: "", exp: "", crs: "", rep: "", err: {}, warn: "" }; }
+  function finLoad(tab) {
+    var o = OV; if (!o || (tab !== "pay" && tab !== "money")) return;
+    if (FIN.m !== o.month) finReset();
+    var need = tab === "pay" ? ["sal", "exp", "rep", "crs"] : ["rep"];
+    need.forEach(function (k) { if (FIN[k] === "" || FIN[k] === "err") finStart(k, o.month); });
+    finStatus();
   }
+  function finStart(k, month) {
+    FIN[k] = "load"; delete FIN.err[k]; if (k === "rep") FIN.warn = "";
+    var live = function () { return OV && OV.month === month && FIN.m === month; };
+    var fail = function (e) { if (!live()) return; FIN[k] = "err"; FIN.err[k] = (e && e.message) || String(e); finStatus(); if (k === "sal") { renderOverview(); } if (k === "exp") renderExp(); };
+    if (k === "sal") api("salList", { month: month }).then(function (res) { if (!live()) return; SAL = res; FIN.sal = "ok"; renderOverview(); finStatus(); }, fail);
+    else if (k === "exp") api("expList", { month: month }).then(function (res) { if (!live()) return; EXP = res; FIN.exp = "ok"; renderExp(); finStatus(); }, fail);
+    else if (k === "rep") api("repGet", { month: month, relink: true }).then(function (res) {
+      if (!live()) return;
+      FIN.rep = "ok"; if (res.warning) FIN.warn = res.warning;
+      if (res.report) { OV.money.report = res.report; renderOverview(); }
+      finStatus();
+    }, fail);
+    else if (k === "crs") loadCrs(month);
+  }
+  // سطر الحالة فوق جدول الرواتب وفوق الملخص المالي، وتعتيم الأرقام التي لم تُؤكَّد بعد
+  function finStatus() {
+    var retry = function (k) { return ' <button type="button" class="ghost small" data-finretry="' + k + '">إعادة المحاولة</button>'; };
+    var p = $("pState"), m = $("mState"), tab = finTab(), html = "";
+    if (FIN.sal === "load") html = "⟳ جارٍ تحميل القبض والحوافز والخصومات… الصافي والمقبوض يظهران بعد وصولها.";
+    else if (FIN.sal === "err") html = "⚠ تعذّر تحميل القبض والحوافز والخصومات (" + esc(FIN.err.sal) + ")." + retry("sal");
+    if (p) { p.innerHTML = html; p.hidden = !html; }
+    var h2 = "";
+    if (FIN.rep === "load") h2 = "⟳ جارٍ مطابقة أرقام الرواتب والمصروفات في «التقرير المالي»… الأرقام المعروضة من آخر قراءة.";
+    else if (FIN.rep === "err") h2 = "⚠ تعذّرت مطابقة أرقام الرواتب والمصروفات (" + esc(FIN.err.rep) + ")؛ الأرقام المعروضة من آخر قراءة وقد لا تشمل آخر تعديل." + retry("rep");
+    else if (FIN.warn) h2 = "⚠ " + esc(FIN.warn);
+    if (m) { m.innerHTML = h2; m.hidden = !h2; }
+    if ($("aMoney")) $("aMoney").classList.toggle("unconfirmed", FIN.rep === "load" || FIN.rep === "err");
+    if ($("xKpis")) $("xKpis").classList.toggle("unconfirmed", FIN.rep === "load" || FIN.rep === "err");
+    var pm = $("pMState"); if (pm) { pm.innerHTML = tab === "pay" ? h2 : ""; pm.hidden = !(tab === "pay" && h2); }
+  }
+  (function finUi() {
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-finretry]"); if (!b || !OV) return;
+      finStart(b.getAttribute("data-finretry"), OV.month); finStatus();
+    });
+    if ($("pKpis")) $("pKpis").insertAdjacentHTML("beforebegin", '<div class="note fin-state" id="pState" hidden></div><div class="note fin-state" id="pMState" hidden></div>');
+    if ($("aMoney")) $("aMoney").insertAdjacentHTML("beforebegin", '<div class="note fin-state" id="mState" hidden></div>');
+    var st = document.createElement("style");
+    st.textContent = ".fin-state{margin:6px 0;color:var(--muted)}.unconfirmed .kpi{opacity:.55}.unconfirmed .kpi .v{filter:blur(.4px)}";
+    document.head.appendChild(st);
+  })();
   // تحديث أرقام «التقرير المالي» بعد أي حفظ (الحافز والخصم والمصروفات تدخل فيه)
   function refreshRep() {
     var month = OV && OV.month; if (!month) return;
@@ -1088,7 +1284,7 @@
         money(t.beforeBonus) + "</td><td>" + (t.bonus ? money(t.bonus) : "—") + "</td><td><b>" + money(t.salary) + "</b></td>" +
         '<td><span class="sal-wrap plus" title="حافز إضافي"><b>+</b><input class="sal-in" data-sf="extra" inputmode="decimal" placeholder="حافز" value="' + (x.extra || "") + '" aria-label="حافز إضافي ' + esc(t.name) + '"' + dis + "></span></td>" +
         '<td><span class="sal-wrap minus" title="خصم"><b>−</b><input class="sal-in" data-sf="deduct" inputmode="decimal" placeholder="خصم" value="' + (x.deduct || "") + '" aria-label="خصم ' + esc(t.name) + '"' + dis + "></span></td>" +
-        '<td data-net><b>' + money(netOf(o, t)) + "</b></td>" +
+        '<td data-net><b>' + (ready ? money(netOf(o, t)) : "…") + "</b></td>" +
         '<td><input class="sal-note" data-sf="note" maxlength="200" placeholder="اختياري" value="' + esc(x.note || "") + '" aria-label="سبب ' + esc(t.name) + '"' + dis + "></td><td>" + note + "</td></tr>";
     }).join("") || '<tr><td colspan="13" class="note">لا يوجد معلمون في هذا التصنيف.</td></tr>';
     payTotals(o, rows, ok, got);
@@ -1100,15 +1296,16 @@
       tot.s += t.sessions; tot.h += t.hours; tot.e += t.evaluations; tot.a += t.beforeBonus || 0; tot.b += t.bonus; tot.p += t.salary;
       tot.x += x.extra || 0; tot.d += x.deduct || 0; tot.n += netOf(o, t);
     });
+    var sr = SAL && SAL.month === o.month;
     $("pTable").querySelector("tfoot").innerHTML = "<tr><td>الإجمالي (" + rows.length + ")</td><td></td><td>" + numf(tot.s) + "</td><td>" + numf(tot.h, 2) + "</td><td>" + numf(tot.e) + "</td><td>" +
-      money(tot.a) + "</td><td>" + money(tot.b) + "</td><td>" + money(tot.p) + "</td><td>" + (tot.x ? money(tot.x) : "") + "</td><td>" + (tot.d ? money(tot.d) : "") + "</td><td>" + money(tot.n) + "</td><td></td><td></td></tr>";
+      money(tot.a) + "</td><td>" + money(tot.b) + "</td><td>" + money(tot.p) + "</td><td>" + (!sr ? "…" : tot.x ? money(tot.x) : "") + "</td><td>" + (!sr ? "…" : tot.d ? money(tot.d) : "") + "</td><td>" + (sr ? money(tot.n) : "…") + "</td><td></td><td></td></tr>";
     var all = ok.reduce(function (a, t) { return a + netOf(o, t); }, 0), bon = got.reduce(function (a, t) { return a + t.bonus; }, 0);
     var paidList = ok.filter(function (t) { return salOf(o, t.name).paid; });
     var paidSum = paidList.reduce(function (a, t) { return a + netOf(o, t); }, 0);
     var hrs = ok.reduce(function (a, t) { return a + t.hours; }, 0), gross = ok.reduce(function (a, t) { return a + t.salary; }, 0);
     $("pKpis").innerHTML = [
-      kpi("إجمالي الرواتب (الصافي)", money(all), ok.length + " معلمًا"),
-      kpi("المقبوض", paidList.length + " من " + ok.length, "مجموعه " + money(paidSum) + " — المتبقي " + money(all - paidSum), paidList.length < ok.length ? "warn" : ""),
+      sr ? kpi("إجمالي الرواتب (الصافي)", money(all), ok.length + " معلمًا") : kpi("إجمالي الرواتب (الصافي)", "…", FIN.sal === "err" ? "تعذّر التحميل" : "جارٍ التحميل"),
+      sr ? kpi("المقبوض", paidList.length + " من " + ok.length, "مجموعه " + money(paidSum) + " — المتبقي " + money(all - paidSum), paidList.length < ok.length ? "warn" : "") : kpi("المقبوض", "…", FIN.sal === "err" ? "تعذّر التحميل" : "جارٍ التحميل"),
       kpi("حافز الإنترنت", got.length + " من " + ok.length, "مجموعه " + money(bon)),
       kpi("متوسط أجر الساعة", money(hrs ? (gross - bon) / hrs : 0), "دون الحافز")
     ].join("");
@@ -1192,7 +1389,7 @@
   (function buildCrs() {
     var host = $("xCard"); if (!host) return;
     host.insertAdjacentHTML("afterend",
-      '<section class="card" id="crCard"><h2>رسوم الدورات — <span class="mLbl"></span></h2>' +
+      '<section class="card" id="crsCard"><h2>رسوم الدورات — <span class="mLbl"></span></h2>' +
       '<div class="note">رسوم دورة تدفعها الأسرة مقدمًا (مثل «النحو للمبتدئين»). تدخل في «مجموع الوارد» بالتقرير المالي لهذا الشهر، ولا تظهر في رصيد الأسرة ولا فواتيرها.</div>' +
       '<div class="cards" id="crKpis"></div><div id="crList"><div class="note">جارٍ التحميل…</div></div>' +
       '<div class="chk-h" id="crFormH" style="font-weight:700;margin:12px 0 4px">إضافة رسم</div>' +
@@ -1203,8 +1400,8 @@
       '<div class="field"><label for="crNote">ملاحظة (اختياري)</label><input id="crNote" maxlength="200"></div>' +
       '<div class="actions"><button type="button" class="primary" id="crSave">إضافة</button><button type="button" class="ghost" id="crCancel" hidden>إلغاء التعديل</button></div>' +
       '<div class="note">يُحفظ فور الضغط في تبويب «رسوم الدورات» بالشيت الرئيسي، وكل إضافة أو تعديل أو حذف يُسجَّل في «سجل تعديل رسوم الدورات».</div></section>' +
-      '<style>#crCard .xrow{display:grid;grid-template-columns:minmax(0,1.4fr) 90px auto;gap:6px;align-items:center;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}' +
-      '#crCard .xrow small{color:var(--muted)}#crCard input{width:100%;box-sizing:border-box}#crCard .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}</style>');
+      '<style>#crsCard .xrow{display:grid;grid-template-columns:minmax(0,1.4fr) 90px auto;gap:6px;align-items:center;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}' +
+      '#crsCard .xrow small{color:var(--muted)}#crsCard input{width:100%;box-sizing:border-box}#crsCard .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}</style>');
     function crReset() { crsEdit = ""; crsFam = null; $("crPicked").hidden = true; $("crQ").value = ""; $("crCourse").value = ""; $("crAmt").value = ""; $("crNote").value = ""; $("crSave").textContent = "إضافة"; $("crCancel").hidden = true; $("crFormH").textContent = "إضافة رسم"; }
     function crDone() { crsBusy = false; $("crSave").disabled = false; crReset(); loadCrs(OV.month); refreshRep(); }
     function crFail(e) { crsBusy = false; $("crSave").disabled = false; $("crSave").textContent = crsEdit ? "حفظ التعديل" : "إضافة"; showMsg("⚠ " + (e.message || e), false); }
@@ -1250,14 +1447,19 @@
     });
   })();
   function loadCrs(month) {
-    if (!$("crCard")) return;
+    if (!$("crsCard")) return;
+    FIN.crs = "load";
     api("crsList", { month: month }).then(function (r) {
       if (!OV || OV.month !== month) return;
-      CRS = r; renderCrs();
-    }).catch(function (e) { $("crList").innerHTML = '<div class="note">⚠ ' + esc(e.message || e) + "</div>"; });
+      CRS = r; FIN.crs = "ok"; renderCrs();
+    }).catch(function (e) {
+      if (!OV || OV.month !== month) return;
+      FIN.crs = "err"; FIN.err.crs = (e && e.message) || String(e);
+      $("crList").innerHTML = '<div class="note">⚠ تعذّر تحميل رسوم الدورات (' + esc(e.message || e) + ') <button type="button" class="ghost small" data-finretry="crs">إعادة المحاولة</button></div>';
+    });
   }
   function renderCrs() {
-    if (!$("crCard") || !CRS || !OV || CRS.month !== OV.month) return;
+    if (!$("crsCard") || !CRS || !OV || CRS.month !== OV.month) return;
     $("crKpis").innerHTML = kpi("رسوم الدورات", money(CRS.total), CRS.rows.length + " رسم", "hl");
     $("crList").innerHTML = CRS.rows.length ? CRS.rows.map(function (x) {
       return '<div class="xrow"><span><b>' + esc(x.course) + "</b><br><small>" + esc(x.familyName || x.family) + " — " + esc(x.family) + (x.note ? " — " + esc(x.note) : "") + "</small></span><b>" + money(x.amount) + "</b>" +
@@ -1267,7 +1469,10 @@
   function renderExp() {
     if (!$("xCard") || !OV) return;
     var ex = EXP && EXP.month === OV.month ? EXP : null;
-    if (!ex) { $("xList").innerHTML = '<div class="note">جارٍ التحميل…</div>'; $("xKpis").innerHTML = ""; return; }
+    if (!ex) {
+      $("xList").innerHTML = FIN.exp === "err" ? '<div class="note">⚠ تعذّر تحميل المصروفات (' + esc(FIN.err.exp) + ') <button type="button" class="ghost small" data-finretry="exp">إعادة المحاولة</button></div>' : '<div class="note">' + (FIN.exp === "load" ? "⟳ " : "") + "جارٍ التحميل…</div>";
+      $("xKpis").innerHTML = ""; return;
+    }
     var sum = {}, ded = 0;
     ex.rows.forEach(function (r) { sum[r.kind] = (sum[r.kind] || 0) + r.amount; if (r.kind === "موظف") ded += r.deduct; });
     var b = ex.base || {}, r0 = OV.money && OV.money.report;
@@ -1275,7 +1480,7 @@
       kpi("أجور العاملين", money((sum["موظف"] || 0) + (b.wages || 0)), ded ? "خصم الموظفين " + money(ded) : ""),
       kpi("إعلانات", money((sum["إعلانات"] || 0) + (b.ads || 0))),
       kpi("اشتراكات وخدمات ومصاريف أخرى", money((sum["اشتراكات وخدمات"] || 0) + (sum["مصاريف أخرى"] || 0) + (b.other || 0))),
-      kpi("إجمالي المصروفات", r0 ? money(r0.expenses) : "—", "رواتب المعلمين وحوافزهم وما سبق", "hl")
+      kpi("إجمالي المصروفات", r0 && FIN.rep === "ok" ? money(r0.expenses) : "…", FIN.rep === "err" ? "تعذّرت المطابقة" : FIN.rep === "load" ? "جارٍ التحديث" : "رواتب المعلمين وحوافزهم وما سبق", "hl")
     ].join("");
     var h = "";
     X_KINDS.forEach(function (k) {
@@ -1520,15 +1725,11 @@
     if (!tabs || !inv) return;
     inv.insertAdjacentHTML("beforebegin", '<button type="button" class="tab" data-atab="payments">الدفعات</button>');
     $("adminView").insertAdjacentHTML("beforeend",
-      '<div id="aPay" hidden>' +
+      '<div id="aPay" hidden><div id="pyRegBox">' +
       '<section class="card" id="pySearchCard"><h2>تسجيل دفعة — <span id="pyCur"></span></h2>' +
       '<div class="field"><label for="pyQ">ابحث عن ولي الأمر (بالاسم أو اسم الطالب أو المعرّف)</label>' +
       '<input id="pyQ" type="search" autocomplete="off" placeholder="مثال: أماني أو حمزة أو س.0001" style="width:100%"></div>' +
       '<div id="pyResults"></div></section>' +
-      '<section class="card" id="pyDueCard"><h2>متابعة التحصيل — الشهر الحالي</h2>' +
-      '<div class="min-row"><button type="button" class="chip on" data-pdue="none">لم تدفع بعد <span id="pyCNone">…</span></button>' +
-      '<button type="button" class="chip" data-pdue="part">دفعت جزءًا <span id="pyCPart">…</span></button></div>' +
-      '<div class="note" id="pyDueTotal"></div><div id="pyDueList"><div class="loading">جارٍ التحميل…</div></div></section>' +
       '<section class="card" id="pyFamCard" hidden>' +
       '<div class="min-row" style="justify-content:space-between"><div><h2 style="margin:0" id="pyName"></h2><div class="note" id="pyMeta" style="margin:2px 0 0"></div></div>' +
       '<button type="button" class="link-btn" id="pyChange">تغيير</button></div>' +
@@ -1548,7 +1749,13 @@
       '<div class="confirm" id="pyConfirm" hidden></div>' +
       '<div class="actions"><button type="button" class="primary" id="pySave">تسجيل الدفعة</button></div></section>' +
       '<section class="card" id="pyHistCard" hidden><h2>آخر الدفعات المسجَّلة لهذه الأسرة</h2><div id="pyHist"></div></section>' +
+      '</div>' +
+      '<div id="pyDueBox" hidden><section class="card" id="pyDueCard"><h2>متابعة التحصيل — الشهر الحالي</h2>' +
+      '<div class="min-row"><button type="button" class="chip on" data-pdue="none">لم تدفع بعد <span id="pyCNone">…</span></button>' +
+      '<button type="button" class="chip" data-pdue="part">دفعت جزءًا <span id="pyCPart">…</span></button></div>' +
+      '<div class="note" id="pyDueTotal"></div><div id="pyDueList"><div class="loading">جارٍ التحميل…</div></div></section></div>' +
       '</div>');
+    PAYSUB = subTabs("aPay", [{ k: "reg", label: "تسجيل دفعة", ids: ["pyRegBox"] }, { k: "due", label: "متابعة التحصيل", ids: ["pyDueBox"] }], "reg");
 
     $("pyQ").addEventListener("input", payResults);
     $("pyQ").addEventListener("keydown", function (e) {
@@ -1614,11 +1821,12 @@
         '</small></span><span class="inv-rem">' + pmoney(f.remaining, f.usd) + "</span></div>";
     }).join("") : '<div class="note">لا توجد أسر في هذه القائمة.</div>';
   }
+  var PAYSUB = null;
   function paySelect(id) {
     if (pSaving || !PAY) return;
     pSel = PAY.families.filter(function (f) { return f.id === id; })[0];
     if (!pSel) return;
-    clearMsg();
+    clearMsg(); if (PAYSUB) PAYSUB.show("reg", true);
     $("pySearchCard").hidden = true; $("pyDueCard").hidden = true;
     $("pyName").textContent = pSel.name;
     $("pyMeta").textContent = pSel.id + (pSel.kids ? " — " + pSel.kids : "");
@@ -1658,6 +1866,7 @@
     pSel = null; pStat = null;
     $("pyFamCard").hidden = true; $("pyHistCard").hidden = true;
     $("pySearchCard").hidden = false; $("pyDueCard").hidden = false;
+    if (PAYSUB) PAYSUB.show("reg", true);
     $("pyQ").value = ""; payResults(); payDueRender(); $("pyQ").focus();
   }
   function payResetConfirm() {
@@ -2775,8 +2984,12 @@
       '<section class="card" id="crCard"><div class="min-row" style="justify-content:space-between"><h2 style="margin:0">الأسر المتأخرة في السداد</h2>' +
       '<button type="button" class="ghost small" id="crLoad">عرض التقرير</button></div>' +
       '<div class="note">قائمة الأسر التي بقي عليها مبلغ في الشهر المالي الحالي، مرتبةً من الأكبر، مع آخر دفعة لكل أسرة. للقراءة فقط.</div>' +
-      '<div id="crBody"></div></section>');
-    $("crLoad").addEventListener("click", loadCollect);
+      '<div id="crBody"></div></section>' +
+      '<section class="card" id="lgCard"><div class="min-row" style="justify-content:space-between"><h2 style="margin:0">فحص سجل المدفوعات</h2>' +
+      '<button type="button" class="ghost small" id="lgLoad">عرض الفحص</button></div>' +
+      '<div class="note">يكشف الدفعات التي لا تُعرف أسرتها، والمتطابقة في اليوم نفسه، وذات التاريخ الآجل. للقراءة فقط.</div>' +
+      '<div id="lgBody"></div></section>');
+    $("crLoad").addEventListener("click", loadCollect); $("lgLoad").addEventListener("click", loadCollect);
     $("crBody").addEventListener("click", function (e) {
       var w = e.target.closest("[data-crwa]");
       if (w) { var f = CR.late[Number(w.getAttribute("data-crwa"))]; if (f) window.open(crWaUrl(f), "_blank"); return; }
@@ -2799,11 +3012,11 @@
     else window.prompt("انسخ الرسالة:", crMsg(f));
   }
   function loadCollect() {
-    $("crBody").innerHTML = '<div class="loading">جارٍ قراءة الملخص وسجل المدفوعات…</div>';
-    $("crLoad").disabled = true;
+    $("crBody").innerHTML = $("lgBody").innerHTML = '<div class="loading">جارٍ قراءة الملخص وسجل المدفوعات…</div>';
+    $("crLoad").disabled = true; $("lgLoad").disabled = true;
     api("collectReport", {}).then(function (r) { CR = r; renderCollect(); })
-      .catch(function (e) { $("crBody").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; })
-      .then(function () { $("crLoad").disabled = false; $("crLoad").textContent = "تحديث التقرير"; });
+      .catch(function (e) { $("crBody").innerHTML = $("lgBody").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; })
+      .then(function () { $("crLoad").disabled = false; $("lgLoad").disabled = false; $("crLoad").textContent = "تحديث التقرير"; $("lgLoad").textContent = "تحديث الفحص"; });
   }
   function crDays(f) {
     var n = f.daysSince;
@@ -2830,7 +3043,7 @@
       }).join("");
     }
     var hl = r.health, bad = hl.unknown.length + hl.duplicates.length + hl.future.length;
-    h += '<h2 style="margin-top:18px">فحص سجل المدفوعات</h2>';
+    $("crBody").innerHTML = h; h = "";
     if (!bad) h += '<div class="note">✓ لا توجد مشكلات ظاهرة في ' + numf(r.payments) + " دفعة: كل دفعة لها أسرة معروفة، ولا تكرار في اليوم نفسه، ولا تواريخ مستقبلية.</div>";
     else {
       h += hl.unknown.length ? '<div class="confirm"><b>دفعات لا تُعرف أسرتها (' + hl.unknown.length + ")</b> — الاسم لا يطابق أي أسرة في الملخص، فلا تُحسب لأحد:" +
@@ -2841,7 +3054,7 @@
         hl.future.map(function (x) { return "<br>الصف " + x.row + ": " + esc(x.name) + " — " + numf(x.amount, 2) + " — " + esc(fmtDate(x.date)); }).join("") + "</div>" : "";
       h += '<div class="note">قد يكون التطابق مقصودًا (دفعتان بمبلغ واحد). لا يُحذف شيء تلقائيًا، وراجع الصفوف المذكورة في «سجل المدفوعات».</div>';
     }
-    $("crBody").innerHTML = h;
+    $("lgBody").innerHTML = h;
   }
 
   /* ---------- قوائم انتظار الدورات ---------- */
@@ -3542,7 +3755,9 @@
   }
   function tShow(v) {
     ["app", "myStats", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
-    document.querySelectorAll("#tNav [data-tv]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-tv") === v); });
+    var ev = v === "tEval" || v === "tEvg";
+    document.querySelectorAll("#tNav [data-tv]").forEach(function (b) { var k = b.getAttribute("data-tv"); b.classList.toggle("on", k === v || (ev && k === "tEval")); });
+    if ($("tEvSeg")) { $("tEvSeg").hidden = !ev; [].forEach.call($("tEvSeg").querySelectorAll("[data-tv]"), function (b) { b.classList.toggle("on", b.getAttribute("data-tv") === v); }); }
     if (v === "tStu") loadTStu();
     if (v === "tAcc") loadTAcc();
     if (v === "tReq") loadTReq();
@@ -3583,6 +3798,11 @@
   });
 
   // حسابي
+  $("tAcc") && $("tAcc").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-ta]"); if (!b || !$("taA")) return;
+    var k = b.getAttribute("data-ta"); $("taA").hidden = k !== "a"; $("taB").hidden = k !== "b";
+    [].forEach.call($("taSeg").querySelectorAll("button"), function (x) { x.classList.toggle("on", x === b); });
+  });
   function loadTAcc() {
     var box = $("tAcc");
     box.innerHTML = '<section class="card"><h2>حسابي — ' + esc(curMonth()) + '</h2><div class="loading">جارٍ التحميل…</div></section>';
@@ -3592,15 +3812,15 @@
         '<dl class="kv">' + (sal.extra ? "<dt>حافز إضافي</dt><dd>+" + money(sal.extra) + "</dd>" : "") + (sal.deduct ? "<dt>خصم</dt><dd>−" + money(sal.deduct) + "</dd>" : "") +
         (sal.note ? "<dt>السبب</dt><dd>" + esc(sal.note) + "</dd>" : "") + (t.ok ? "<dt>الصافي</dt><dd><b>" + money(Math.round((t.salary + (sal.extra || 0) - (sal.deduct || 0)) * 100) / 100) + "</b></dd>" : "") +
         "<dt>القبض</dt><dd>" + (sal.paid ? "قُبض" + (sal.paidDate ? " في " + esc(sal.paidDate) : "") : "لم يُصرف بعد") + "</dd></dl>" : '<div class="note">لا حوافز إضافية ولا خصومات مسجّلة لهذا الشهر.</div>';
-      box.innerHTML = '<section class="card"><h2>حسابي — ' + esc(t.month || curMonth()) + "</h2>" + (t.ok ? statsCards(t) : '<div class="note">⚠ ' + esc(t.error || "") + "</div>") +
-        '<h3 style="margin:10px 0 6px">الحوافز والخصومات</h3>' + adj + "</section>" +
-        '<div class="t-grid"><section class="card"><h2>بياناتي</h2><dl class="kv"><dt>الاسم</dt><dd>' + esc(me.name) + "</dd><dt>البريد</dt><dd>" + esc(me.email) + "</dd>" +
+      box.innerHTML = '<div class="seg sm" id="taSeg"><button type="button" class="on" data-ta="a">الشهر والحوافز</button><button type="button" data-ta="b">بياناتي والأمان</button></div><div id="taA"><section class="card"><h2>حسابي — ' + esc(t.month || curMonth()) + "</h2>" + (t.ok ? statsCards(t) : '<div class="note">⚠ ' + esc(t.error || "") + "</div>") +
+        '<h3 style="margin:10px 0 6px">الحوافز والخصومات</h3>' + adj + "</section></div>" +
+        '<div id="taB" hidden><div class="t-grid"><section class="card"><h2>بياناتي</h2><dl class="kv"><dt>الاسم</dt><dd>' + esc(me.name) + "</dd><dt>البريد</dt><dd>" + esc(me.email) + "</dd>" +
         (me.tags && me.tags.length ? "<dt>التخصصات</dt><dd>" + esc(me.tags.join("، ")) + "</dd>" : "") + '</dl><p class="note">لتعديل الاسم أو البريد تواصل مع الإدارة.</p></section>' +
         '<section class="card t-pw"><h2>تغيير كلمة السر</h2><div class="field"><label for="pwOld">كلمة السر الحالية</label><input id="pwOld" type="password" autocomplete="current-password"></div>' +
         '<div class="field"><label for="pwN1">كلمة السر الجديدة (8 أحرف على الأقل)</label><input id="pwN1" type="password" autocomplete="new-password"></div>' +
         '<div class="field"><label for="pwN2">أعد كتابة كلمة السر الجديدة</label><input id="pwN2" type="password" autocomplete="new-password"></div>' +
         '<div class="msg" id="pwMsg" hidden></div><div class="actions"><button type="button" class="primary" id="pwGo">تغيير كلمة السر</button></div></section>' +
-        '<section class="card t-tfa"><h2>رمز التأكيد عند الدخول</h2><div id="tfaBox"></div></section></div>';
+        '<section class="card t-tfa"><h2>رمز التأكيد عند الدخول</h2><div id="tfaBox"></div></section></div></div>';
       tfaRender(me);
       $("pwGo").onclick = function () {
         var m = $("pwMsg"), b = this, say = function (t, bad) { m.hidden = false; m.className = "msg " + (bad ? "err" : "ok"); m.textContent = t; };
@@ -3824,7 +4044,8 @@
   var TEVG = [];
   (function buildEvgPage() {
     if (!NX || !$("tNav")) return;
-    $("tNav").querySelector('[data-tv="tEval"]').insertAdjacentHTML("afterend", '<button type="button" data-tv="tEvg">طلاب يبحثون عن مجموعة <span class="badge warn" id="evgBadge" hidden></span></button>');
+    $("tEval").insertAdjacentHTML("beforebegin", '<div class="seg sm" id="tEvSeg" hidden><button type="button" data-tv="tEval" class="on">طلبات التقييم</button><button type="button" data-tv="tEvg">طلاب يبحثون عن مجموعة <span class="badge warn" id="evgBadge" hidden></span></button></div>');
+    $("tEvSeg").addEventListener("click", function (e) { var b = e.target.closest("[data-tv]"); if (b) tShow(b.getAttribute("data-tv")); });
     $("tStu").insertAdjacentHTML("beforebegin", '<section id="tEvg" hidden></section>');
     $("tEvg").addEventListener("click", evgTeacherClick);
     $("tEvg").addEventListener("change", function (e) {
@@ -4571,6 +4792,8 @@
       $("aMonth").hidden = own; $("aFresh").hidden = own;
       if (t === "evals") { if (EVSUB) EVSUB.reload(); else { loadEvals(); loadEvBooked(); loadEvg(); } }
       if (t === "today" && AD) loadAHome();
+      if (t === "pay" || t === "money") finLoad(t);
+      finStatus();
       if (t === "invoices") { loadInvoices(); loadReady(); }
       document.querySelectorAll("[data-sec]").forEach(function (x) { x.hidden = x.getAttribute("data-sec") !== t; });
       if (t === "arch") $("aQ").focus();
@@ -4949,25 +5172,49 @@
 
   // ---------- المعلم ----------
   var THM = null;
+  // طلبات التنبيهات ثانوية: تنتظر حتى يفرغ المعلم من طلباته (نقرة أو حفظ أو طلب في الطابور) بحد أقصى 8 ث
+  function apiCalm(action, payload, maxWait) {
+    var t0 = Date.now();
+    return new Promise(function (res) {
+      (function chk() { if ((!apiWaitFg.length && Date.now() >= apiFgUntil && apiBusy < 2 && !saving) || Date.now() - t0 > (maxWait || 8000)) res(); else setTimeout(chk, 250); })();
+    }).then(function () { return api(action, payload); });
+  }
+  // رئيسية المعلم: كل قسم يظهر أول ما تصل بياناته، وخطؤه (مهلة أو انقطاع) يُعرض داخل القسم نفسه مع «أعد المحاولة»
+  function thmSave(me, ck) { if (THM !== me) return; me.at = Date.now(); viewCacheSet(ck, me); }
+  function tStats(me, ck) {
+    me.sErr = "";
+    if (!me.stats) renderTHome(false);
+    return api("stats", { month: me.month }).then(function (r) { me.stats = r.stats; me.sErr = ""; }, function (e) { me.sErr = String((e && e.message) || e).split(" (")[0]; })
+      .then(function () { if (THM !== me) return; thmSave(me, ck); renderTHome(false); PERF.mark(me.sErr ? "tstats-err" : "tstats"); });
+  }
+  function tAlerts(me, ck) {
+    me.alState = "load"; me.alErr = "";
+    if (me.ev !== undefined || me.stats) renderTHome(!!me.at);
+    var bad = 0, fail = function (e) { bad++; me.alErr = String((e && e.message) || e).split(" (")[0]; };
+    var jobs = [
+      apiCalm("evMine", {}).then(function (r) { me.ev = (r.list || []).map(function (x) { return { s: x.state, st: x.start, n: x.name }; }); }),
+      apiCalm("evgMine", {}).then(function (r) { me.evg = (r.list || []).filter(function (x) { return x.open && !x.mine; }).length; }),
+      apiCalm("mrMine", {}).then(function (r) { me.mr = r.months || []; })
+    ].map(function (p) { return p.catch(fail); });
+    return Promise.all(jobs).then(function () { if (THM !== me) return; me.alState = bad ? "err" : "ok"; thmSave(me, ck); renderTHome(false); PERF.mark(bad ? "talerts-err" : "talerts"); });
+  }
   function loadTHome() {
     var box = $("tHome"); if (!box || !D) return;
     if (!(isSession() && ROLE === "teacher")) { box.hidden = true; return; }
     box.hidden = false;
     var ck = "tHome|" + D.teacher + "|" + D.month, c = viewCacheGet(ck);
-    THM = c || { month: D.month };
+    var me = c || { month: D.month };
+    me.month = D.month; me.sErr = ""; me.alState = "load"; me.alErr = "";
+    THM = me;
     renderTHome(!!c);
-    var jobs = [
-      api("stats", { month: D.month }).then(function (r) { THM.stats = r.stats; }),
-      api("evMine", {}).then(function (r) { THM.ev = (r.list || []).map(function (x) { return { s: x.state, st: x.start, n: x.name }; }); }),
-      api("evgMine", {}).then(function (r) { THM.evg = (r.list || []).filter(function (x) { return x.open && !x.mine; }).length; }),
-      api("mrMine", {}).then(function (r) { THM.mr = r.months || []; })
-    ].map(function (p) { return p.catch(function () {}); });
-    Promise.all(jobs).then(function () { THM.month = D.month; viewCacheSet(ck, THM); renderTHome(false); });
+    THM.retry = function (what) { if (THM !== me) return; if (what === "s") tStats(me, ck); else tAlerts(me, ck); };
+    tStats(me, ck).then(function () { return tAlerts(me, ck); });
   }
   function renderTHome(stale) {
     var box = $("tHome"), t = THM.stats, h = '<div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><h2 style="margin:0">ملخص الشهر — ' + esc(THM.month || "") + "</h2>" +
-      (stale ? '<span class="note">⟳ جارٍ التحديث…</span>' : "") + "</div>";
-    if (!t) { box.innerHTML = h + '<div class="loading">جارٍ التحميل…</div>'; return; }
+      (stale ? '<span class="note">⟳ جارٍ التحديث… (آخر نسخة ' + esc(THM.at ? fmtAge(THM.at) : "") + ")</span>" : "") + "</div>";
+    var retryBtn = function (w) { return ' <button type="button" class="link-btn" data-tretry="' + w + '">أعد المحاولة</button>'; };
+    if (!t) { box.innerHTML = h + (THM.sErr ? '<div class="note">⚠ تعذّر تحميل ملخص الشهر (' + esc(THM.sErr) + ")." + retryBtn("s") + "</div>" : '<div class="loading">جارٍ التحميل…</div>'); return; }
     if (!t.ok) { box.innerHTML = h + '<div class="note">⚠ ' + esc(t.error || "") + "</div>"; return; }
     var segs = DZ_ST.map(function (s) { return { l: s[1], v: t.counts ? t.counts[s[0]] || 0 : 0, c: s[2] }; });
     var alerts = [], now = Date.now();
@@ -4981,14 +5228,17 @@
         m.late || left < 0 ? "فات آخر موعد (" + esc(fmtDate(m.deadline)) + ")" : "آخر موعد " + esc(fmtDate(m.deadline)) + (left <= 1 ? " — غدًا أو اليوم" : " — بعد " + left + " أيام"), "tMr", true, "data-tgo"));
     });
     recLockedAlerts().forEach(function (x) { alerts.push(x); });
+    var alHtml = alerts.length ? '<h3 style="margin:14px 0 2px;font-size:15.5px">يحتاج انتباهك</h3>' + alerts.join("") : "";
+    if (THM.alState === "load" && !alerts.length) alHtml = '<div class="note" style="margin-top:12px">⏳ جارٍ تحميل التنبيهات…</div>';
+    if (THM.alState === "err") alHtml += '<div class="note" style="margin-top:10px">⚠ تعذّر تحميل بعض التنبيهات' + (THM.alErr ? " (" + esc(THM.alErr) + ")" : "") + "." + retryBtn("a") + "</div>";
     box.innerHTML = h + '<div class="home-grid" style="margin:10px 0 0"><div>' + donut(segs, numf(t.sessions), "مجلسًا") + "</div><div>" +
       hk([["ساعات التدريس", numf(t.hours, 1)], ["التقييمات", numf(t.evaluations)], ["المرتب حتى الآن", money(t.salary)], [t.bonus > 0 ? "حافز الإنترنت" : "يبقى للحافز", t.bonus > 0 ? money(t.bonus) : (t.bonusLimit ? sessionsWord(Math.max(t.bonusLimit - t.sessions, 0)) : "—")]]) +
-      "</div></div>" + (alerts.length ? '<h3 style="margin:14px 0 2px;font-size:15.5px">يحتاج انتباهك</h3>' + alerts.join("") : "");
+      "</div></div>" + alHtml;
   }
   (function buildTHome() {
     if (!$("app")) return;
     $("app").insertAdjacentHTML("afterbegin", '<section class="card" id="tHome" hidden></section>');
-    $("tHome").addEventListener("click", function (e) { var g = e.target.closest("[data-tgo]"); if (g && typeof tShow === "function") tShow(g.getAttribute("data-tgo")); });
+    $("tHome").addEventListener("click", function (e) { var r = e.target.closest("[data-tretry]"); if (r && THM && THM.retry) { THM.retry(r.getAttribute("data-tretry")); return; } var g = e.target.closest("[data-tgo]"); if (g && typeof tShow === "function") tShow(g.getAttribute("data-tgo")); });
   })();
 
   // ---------- الإدارة ----------
@@ -5846,7 +6096,21 @@
     }, 300);
   }
 
-  /* ---------------- البدء ---------------- */
+    /* ---------- أقسام فرعية داخل التبويبات الإدارية (شريط صغير في أعلى كل تبويب) ---------- */
+  ;(function buildAdminSubs() {
+    var cs = $("crsCard"), ms = $("aMoneySec");
+    var xc = $("xCard"), ss = $("aSalSec"); if (xc && ss && xc.parentNode !== ss) ss.appendChild(xc);
+    if (cs && ms) ms.appendChild(cs);   // رسوم الدورات تحت «المالية» لا «الرواتب»
+    function grp(k, label, ids, load) { var g = { k: k, label: label, ids: ids.filter(function (i) { return $(i); }) }; if (load) g.load = load; return g; }
+    function secId(inner, id) { var e = $(inner), sec = e && e.closest("section"); if (sec && !sec.id) sec.id = id; return id; }
+    subTabs("aMoneySec", [grp("sum", "الملخص", ["mSumBox"]), grp("late", "التحصيل والمتأخرون", ["crCard"]), grp("ledger", "فحص سجل المدفوعات", ["lgCard"]), grp("crs", "رسوم الدورات", ["crsCard"])], "sum");
+    subTabs("aSalSec", [grp("t", "المعلمون", ["sTeachBox"]), grp("s", "الموظفون والمصروفات", ["xCard"])], "t");
+    subTabs("aStatSec", [grp("k", "المؤشرات", ["sKpis"]), grp("t", "جدول المعلمين", ["sTblBox"])], "k");
+    if ($("accList")) subTabs("aAcc", [grp("a", "الحسابات", [secId("accList", "accSecA")]), grp("p", "صلاحيات المناصب", [secId("permBox", "accSecP")]), grp("l", "سجل التعديلات", [(function () { var p = $("accSecP"), n = p && p.nextElementSibling; if (n && !n.id) n.id = "accSecL"; return n ? n.id : ""; })()])], "a");
+    if ($("reqPend")) subTabs("aReq", [grp("p", "بانتظار الرد", [secId("reqPend", "reqSecP")]), grp("d", "رُدّ عليها", [secId("reqDone", "reqSecD")])], "p");
+  })();
+
+/* ---------------- البدء ---------------- */
   takeTokenFromUrl();
   if (!window.PORTAL_DEMO && (!window.PORTAL_API || window.PORTAL_API.indexOf("http") !== 0)) {
     $("loading").hidden = true; $("gate").hidden = false;
