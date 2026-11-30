@@ -182,3 +182,7 @@ html.ga-dark #theme::after { content: "الوضع الفاتح"; }
 @keyframes nxSpin { to { transform: rotate(360deg); } }
 #refresh.spin::before { animation: nxSpin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { #refresh.spin::before { animation: none; opacity: .5; } }
+
+/* أزرار الأقسام داخل التبويب: مدمجة بعرض محتواها */
+.seg.sm { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+.seg.sm button { flex: 0 0 auto; padding: 5px 14px; font-size: 13px; border-radius: 999px; }
