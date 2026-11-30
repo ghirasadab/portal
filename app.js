@@ -1389,7 +1389,7 @@
   (function buildCrs() {
     var host = $("xCard"); if (!host) return;
     host.insertAdjacentHTML("afterend",
-      '<section class="card" id="crCard"><h2>رسوم الدورات — <span class="mLbl"></span></h2>' +
+      '<section class="card" id="crsCard"><h2>رسوم الدورات — <span class="mLbl"></span></h2>' +
       '<div class="note">رسوم دورة تدفعها الأسرة مقدمًا (مثل «النحو للمبتدئين»). تدخل في «مجموع الوارد» بالتقرير المالي لهذا الشهر، ولا تظهر في رصيد الأسرة ولا فواتيرها.</div>' +
       '<div class="cards" id="crKpis"></div><div id="crList"><div class="note">جارٍ التحميل…</div></div>' +
       '<div class="chk-h" id="crFormH" style="font-weight:700;margin:12px 0 4px">إضافة رسم</div>' +
@@ -1400,8 +1400,8 @@
       '<div class="field"><label for="crNote">ملاحظة (اختياري)</label><input id="crNote" maxlength="200"></div>' +
       '<div class="actions"><button type="button" class="primary" id="crSave">إضافة</button><button type="button" class="ghost" id="crCancel" hidden>إلغاء التعديل</button></div>' +
       '<div class="note">يُحفظ فور الضغط في تبويب «رسوم الدورات» بالشيت الرئيسي، وكل إضافة أو تعديل أو حذف يُسجَّل في «سجل تعديل رسوم الدورات».</div></section>' +
-      '<style>#crCard .xrow{display:grid;grid-template-columns:minmax(0,1.4fr) 90px auto;gap:6px;align-items:center;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}' +
-      '#crCard .xrow small{color:var(--muted)}#crCard input{width:100%;box-sizing:border-box}#crCard .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}</style>');
+      '<style>#crsCard .xrow{display:grid;grid-template-columns:minmax(0,1.4fr) 90px auto;gap:6px;align-items:center;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}' +
+      '#crsCard .xrow small{color:var(--muted)}#crsCard input{width:100%;box-sizing:border-box}#crsCard .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}</style>');
     function crReset() { crsEdit = ""; crsFam = null; $("crPicked").hidden = true; $("crQ").value = ""; $("crCourse").value = ""; $("crAmt").value = ""; $("crNote").value = ""; $("crSave").textContent = "إضافة"; $("crCancel").hidden = true; $("crFormH").textContent = "إضافة رسم"; }
     function crDone() { crsBusy = false; $("crSave").disabled = false; crReset(); loadCrs(OV.month); refreshRep(); }
     function crFail(e) { crsBusy = false; $("crSave").disabled = false; $("crSave").textContent = crsEdit ? "حفظ التعديل" : "إضافة"; showMsg("⚠ " + (e.message || e), false); }
@@ -1447,7 +1447,7 @@
     });
   })();
   function loadCrs(month) {
-    if (!$("crCard")) return;
+    if (!$("crsCard")) return;
     FIN.crs = "load";
     api("crsList", { month: month }).then(function (r) {
       if (!OV || OV.month !== month) return;
@@ -1459,7 +1459,7 @@
     });
   }
   function renderCrs() {
-    if (!$("crCard") || !CRS || !OV || CRS.month !== OV.month) return;
+    if (!$("crsCard") || !CRS || !OV || CRS.month !== OV.month) return;
     $("crKpis").innerHTML = kpi("رسوم الدورات", money(CRS.total), CRS.rows.length + " رسم", "hl");
     $("crList").innerHTML = CRS.rows.length ? CRS.rows.map(function (x) {
       return '<div class="xrow"><span><b>' + esc(x.course) + "</b><br><small>" + esc(x.familyName || x.family) + " — " + esc(x.family) + (x.note ? " — " + esc(x.note) : "") + "</small></span><b>" + money(x.amount) + "</b>" +
@@ -1725,15 +1725,11 @@
     if (!tabs || !inv) return;
     inv.insertAdjacentHTML("beforebegin", '<button type="button" class="tab" data-atab="payments">الدفعات</button>');
     $("adminView").insertAdjacentHTML("beforeend",
-      '<div id="aPay" hidden>' +
+      '<div id="aPay" hidden><div id="pyRegBox">' +
       '<section class="card" id="pySearchCard"><h2>تسجيل دفعة — <span id="pyCur"></span></h2>' +
       '<div class="field"><label for="pyQ">ابحث عن ولي الأمر (بالاسم أو اسم الطالب أو المعرّف)</label>' +
       '<input id="pyQ" type="search" autocomplete="off" placeholder="مثال: أماني أو حمزة أو س.0001" style="width:100%"></div>' +
       '<div id="pyResults"></div></section>' +
-      '<section class="card" id="pyDueCard"><h2>متابعة التحصيل — الشهر الحالي</h2>' +
-      '<div class="min-row"><button type="button" class="chip on" data-pdue="none">لم تدفع بعد <span id="pyCNone">…</span></button>' +
-      '<button type="button" class="chip" data-pdue="part">دفعت جزءًا <span id="pyCPart">…</span></button></div>' +
-      '<div class="note" id="pyDueTotal"></div><div id="pyDueList"><div class="loading">جارٍ التحميل…</div></div></section>' +
       '<section class="card" id="pyFamCard" hidden>' +
       '<div class="min-row" style="justify-content:space-between"><div><h2 style="margin:0" id="pyName"></h2><div class="note" id="pyMeta" style="margin:2px 0 0"></div></div>' +
       '<button type="button" class="link-btn" id="pyChange">تغيير</button></div>' +
@@ -1753,7 +1749,13 @@
       '<div class="confirm" id="pyConfirm" hidden></div>' +
       '<div class="actions"><button type="button" class="primary" id="pySave">تسجيل الدفعة</button></div></section>' +
       '<section class="card" id="pyHistCard" hidden><h2>آخر الدفعات المسجَّلة لهذه الأسرة</h2><div id="pyHist"></div></section>' +
+      '</div>' +
+      '<div id="pyDueBox" hidden><section class="card" id="pyDueCard"><h2>متابعة التحصيل — الشهر الحالي</h2>' +
+      '<div class="min-row"><button type="button" class="chip on" data-pdue="none">لم تدفع بعد <span id="pyCNone">…</span></button>' +
+      '<button type="button" class="chip" data-pdue="part">دفعت جزءًا <span id="pyCPart">…</span></button></div>' +
+      '<div class="note" id="pyDueTotal"></div><div id="pyDueList"><div class="loading">جارٍ التحميل…</div></div></section></div>' +
       '</div>');
+    PAYSUB = subTabs("aPay", [{ k: "reg", label: "تسجيل دفعة", ids: ["pyRegBox"] }, { k: "due", label: "متابعة التحصيل", ids: ["pyDueBox"] }], "reg");
 
     $("pyQ").addEventListener("input", payResults);
     $("pyQ").addEventListener("keydown", function (e) {
@@ -1819,11 +1821,12 @@
         '</small></span><span class="inv-rem">' + pmoney(f.remaining, f.usd) + "</span></div>";
     }).join("") : '<div class="note">لا توجد أسر في هذه القائمة.</div>';
   }
+  var PAYSUB = null;
   function paySelect(id) {
     if (pSaving || !PAY) return;
     pSel = PAY.families.filter(function (f) { return f.id === id; })[0];
     if (!pSel) return;
-    clearMsg();
+    clearMsg(); if (PAYSUB) PAYSUB.show("reg", true);
     $("pySearchCard").hidden = true; $("pyDueCard").hidden = true;
     $("pyName").textContent = pSel.name;
     $("pyMeta").textContent = pSel.id + (pSel.kids ? " — " + pSel.kids : "");
@@ -1863,6 +1866,7 @@
     pSel = null; pStat = null;
     $("pyFamCard").hidden = true; $("pyHistCard").hidden = true;
     $("pySearchCard").hidden = false; $("pyDueCard").hidden = false;
+    if (PAYSUB) PAYSUB.show("reg", true);
     $("pyQ").value = ""; payResults(); payDueRender(); $("pyQ").focus();
   }
   function payResetConfirm() {
@@ -2980,8 +2984,12 @@
       '<section class="card" id="crCard"><div class="min-row" style="justify-content:space-between"><h2 style="margin:0">الأسر المتأخرة في السداد</h2>' +
       '<button type="button" class="ghost small" id="crLoad">عرض التقرير</button></div>' +
       '<div class="note">قائمة الأسر التي بقي عليها مبلغ في الشهر المالي الحالي، مرتبةً من الأكبر، مع آخر دفعة لكل أسرة. للقراءة فقط.</div>' +
-      '<div id="crBody"></div></section>');
-    $("crLoad").addEventListener("click", loadCollect);
+      '<div id="crBody"></div></section>' +
+      '<section class="card" id="lgCard"><div class="min-row" style="justify-content:space-between"><h2 style="margin:0">فحص سجل المدفوعات</h2>' +
+      '<button type="button" class="ghost small" id="lgLoad">عرض الفحص</button></div>' +
+      '<div class="note">يكشف الدفعات التي لا تُعرف أسرتها، والمتطابقة في اليوم نفسه، وذات التاريخ الآجل. للقراءة فقط.</div>' +
+      '<div id="lgBody"></div></section>');
+    $("crLoad").addEventListener("click", loadCollect); $("lgLoad").addEventListener("click", loadCollect);
     $("crBody").addEventListener("click", function (e) {
       var w = e.target.closest("[data-crwa]");
       if (w) { var f = CR.late[Number(w.getAttribute("data-crwa"))]; if (f) window.open(crWaUrl(f), "_blank"); return; }
@@ -3004,11 +3012,11 @@
     else window.prompt("انسخ الرسالة:", crMsg(f));
   }
   function loadCollect() {
-    $("crBody").innerHTML = '<div class="loading">جارٍ قراءة الملخص وسجل المدفوعات…</div>';
-    $("crLoad").disabled = true;
+    $("crBody").innerHTML = $("lgBody").innerHTML = '<div class="loading">جارٍ قراءة الملخص وسجل المدفوعات…</div>';
+    $("crLoad").disabled = true; $("lgLoad").disabled = true;
     api("collectReport", {}).then(function (r) { CR = r; renderCollect(); })
-      .catch(function (e) { $("crBody").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; })
-      .then(function () { $("crLoad").disabled = false; $("crLoad").textContent = "تحديث التقرير"; });
+      .catch(function (e) { $("crBody").innerHTML = $("lgBody").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; })
+      .then(function () { $("crLoad").disabled = false; $("lgLoad").disabled = false; $("crLoad").textContent = "تحديث التقرير"; $("lgLoad").textContent = "تحديث الفحص"; });
   }
   function crDays(f) {
     var n = f.daysSince;
@@ -3035,7 +3043,7 @@
       }).join("");
     }
     var hl = r.health, bad = hl.unknown.length + hl.duplicates.length + hl.future.length;
-    h += '<h2 style="margin-top:18px">فحص سجل المدفوعات</h2>';
+    $("crBody").innerHTML = h; h = "";
     if (!bad) h += '<div class="note">✓ لا توجد مشكلات ظاهرة في ' + numf(r.payments) + " دفعة: كل دفعة لها أسرة معروفة، ولا تكرار في اليوم نفسه، ولا تواريخ مستقبلية.</div>";
     else {
       h += hl.unknown.length ? '<div class="confirm"><b>دفعات لا تُعرف أسرتها (' + hl.unknown.length + ")</b> — الاسم لا يطابق أي أسرة في الملخص، فلا تُحسب لأحد:" +
@@ -3046,7 +3054,7 @@
         hl.future.map(function (x) { return "<br>الصف " + x.row + ": " + esc(x.name) + " — " + numf(x.amount, 2) + " — " + esc(fmtDate(x.date)); }).join("") + "</div>" : "";
       h += '<div class="note">قد يكون التطابق مقصودًا (دفعتان بمبلغ واحد). لا يُحذف شيء تلقائيًا، وراجع الصفوف المذكورة في «سجل المدفوعات».</div>';
     }
-    $("crBody").innerHTML = h;
+    $("lgBody").innerHTML = h;
   }
 
   /* ---------- قوائم انتظار الدورات ---------- */
@@ -3747,7 +3755,9 @@
   }
   function tShow(v) {
     ["app", "myStats", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
-    document.querySelectorAll("#tNav [data-tv]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-tv") === v); });
+    var ev = v === "tEval" || v === "tEvg";
+    document.querySelectorAll("#tNav [data-tv]").forEach(function (b) { var k = b.getAttribute("data-tv"); b.classList.toggle("on", k === v || (ev && k === "tEval")); });
+    if ($("tEvSeg")) { $("tEvSeg").hidden = !ev; [].forEach.call($("tEvSeg").querySelectorAll("[data-tv]"), function (b) { b.classList.toggle("on", b.getAttribute("data-tv") === v); }); }
     if (v === "tStu") loadTStu();
     if (v === "tAcc") loadTAcc();
     if (v === "tReq") loadTReq();
@@ -3788,6 +3798,11 @@
   });
 
   // حسابي
+  $("tAcc") && $("tAcc").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-ta]"); if (!b || !$("taA")) return;
+    var k = b.getAttribute("data-ta"); $("taA").hidden = k !== "a"; $("taB").hidden = k !== "b";
+    [].forEach.call($("taSeg").querySelectorAll("button"), function (x) { x.classList.toggle("on", x === b); });
+  });
   function loadTAcc() {
     var box = $("tAcc");
     box.innerHTML = '<section class="card"><h2>حسابي — ' + esc(curMonth()) + '</h2><div class="loading">جارٍ التحميل…</div></section>';
@@ -3797,15 +3812,15 @@
         '<dl class="kv">' + (sal.extra ? "<dt>حافز إضافي</dt><dd>+" + money(sal.extra) + "</dd>" : "") + (sal.deduct ? "<dt>خصم</dt><dd>−" + money(sal.deduct) + "</dd>" : "") +
         (sal.note ? "<dt>السبب</dt><dd>" + esc(sal.note) + "</dd>" : "") + (t.ok ? "<dt>الصافي</dt><dd><b>" + money(Math.round((t.salary + (sal.extra || 0) - (sal.deduct || 0)) * 100) / 100) + "</b></dd>" : "") +
         "<dt>القبض</dt><dd>" + (sal.paid ? "قُبض" + (sal.paidDate ? " في " + esc(sal.paidDate) : "") : "لم يُصرف بعد") + "</dd></dl>" : '<div class="note">لا حوافز إضافية ولا خصومات مسجّلة لهذا الشهر.</div>';
-      box.innerHTML = '<section class="card"><h2>حسابي — ' + esc(t.month || curMonth()) + "</h2>" + (t.ok ? statsCards(t) : '<div class="note">⚠ ' + esc(t.error || "") + "</div>") +
-        '<h3 style="margin:10px 0 6px">الحوافز والخصومات</h3>' + adj + "</section>" +
-        '<div class="t-grid"><section class="card"><h2>بياناتي</h2><dl class="kv"><dt>الاسم</dt><dd>' + esc(me.name) + "</dd><dt>البريد</dt><dd>" + esc(me.email) + "</dd>" +
+      box.innerHTML = '<div class="seg sm" id="taSeg"><button type="button" class="on" data-ta="a">الشهر والحوافز</button><button type="button" data-ta="b">بياناتي والأمان</button></div><div id="taA"><section class="card"><h2>حسابي — ' + esc(t.month || curMonth()) + "</h2>" + (t.ok ? statsCards(t) : '<div class="note">⚠ ' + esc(t.error || "") + "</div>") +
+        '<h3 style="margin:10px 0 6px">الحوافز والخصومات</h3>' + adj + "</section></div>" +
+        '<div id="taB" hidden><div class="t-grid"><section class="card"><h2>بياناتي</h2><dl class="kv"><dt>الاسم</dt><dd>' + esc(me.name) + "</dd><dt>البريد</dt><dd>" + esc(me.email) + "</dd>" +
         (me.tags && me.tags.length ? "<dt>التخصصات</dt><dd>" + esc(me.tags.join("، ")) + "</dd>" : "") + '</dl><p class="note">لتعديل الاسم أو البريد تواصل مع الإدارة.</p></section>' +
         '<section class="card t-pw"><h2>تغيير كلمة السر</h2><div class="field"><label for="pwOld">كلمة السر الحالية</label><input id="pwOld" type="password" autocomplete="current-password"></div>' +
         '<div class="field"><label for="pwN1">كلمة السر الجديدة (8 أحرف على الأقل)</label><input id="pwN1" type="password" autocomplete="new-password"></div>' +
         '<div class="field"><label for="pwN2">أعد كتابة كلمة السر الجديدة</label><input id="pwN2" type="password" autocomplete="new-password"></div>' +
         '<div class="msg" id="pwMsg" hidden></div><div class="actions"><button type="button" class="primary" id="pwGo">تغيير كلمة السر</button></div></section>' +
-        '<section class="card t-tfa"><h2>رمز التأكيد عند الدخول</h2><div id="tfaBox"></div></section></div>';
+        '<section class="card t-tfa"><h2>رمز التأكيد عند الدخول</h2><div id="tfaBox"></div></section></div></div>';
       tfaRender(me);
       $("pwGo").onclick = function () {
         var m = $("pwMsg"), b = this, say = function (t, bad) { m.hidden = false; m.className = "msg " + (bad ? "err" : "ok"); m.textContent = t; };
@@ -4029,7 +4044,8 @@
   var TEVG = [];
   (function buildEvgPage() {
     if (!NX || !$("tNav")) return;
-    $("tNav").querySelector('[data-tv="tEval"]').insertAdjacentHTML("afterend", '<button type="button" data-tv="tEvg">طلاب يبحثون عن مجموعة <span class="badge warn" id="evgBadge" hidden></span></button>');
+    $("tEval").insertAdjacentHTML("beforebegin", '<div class="seg sm" id="tEvSeg" hidden><button type="button" data-tv="tEval" class="on">طلبات التقييم</button><button type="button" data-tv="tEvg">طلاب يبحثون عن مجموعة <span class="badge warn" id="evgBadge" hidden></span></button></div>');
+    $("tEvSeg").addEventListener("click", function (e) { var b = e.target.closest("[data-tv]"); if (b) tShow(b.getAttribute("data-tv")); });
     $("tStu").insertAdjacentHTML("beforebegin", '<section id="tEvg" hidden></section>');
     $("tEvg").addEventListener("click", evgTeacherClick);
     $("tEvg").addEventListener("change", function (e) {
@@ -6080,7 +6096,21 @@
     }, 300);
   }
 
-  /* ---------------- البدء ---------------- */
+    /* ---------- أقسام فرعية داخل التبويبات الإدارية (شريط صغير في أعلى كل تبويب) ---------- */
+  ;(function buildAdminSubs() {
+    var cs = $("crsCard"), ms = $("aMoneySec");
+    var xc = $("xCard"), ss = $("aSalSec"); if (xc && ss && xc.parentNode !== ss) ss.appendChild(xc);
+    if (cs && ms) ms.appendChild(cs);   // رسوم الدورات تحت «المالية» لا «الرواتب»
+    function grp(k, label, ids, load) { var g = { k: k, label: label, ids: ids.filter(function (i) { return $(i); }) }; if (load) g.load = load; return g; }
+    function secId(inner, id) { var e = $(inner), sec = e && e.closest("section"); if (sec && !sec.id) sec.id = id; return id; }
+    subTabs("aMoneySec", [grp("sum", "الملخص", ["mSumBox"]), grp("late", "التحصيل والمتأخرون", ["crCard"]), grp("ledger", "فحص سجل المدفوعات", ["lgCard"]), grp("crs", "رسوم الدورات", ["crsCard"])], "sum");
+    subTabs("aSalSec", [grp("t", "المعلمون", ["sTeachBox"]), grp("s", "الموظفون والمصروفات", ["xCard"])], "t");
+    subTabs("aStatSec", [grp("k", "المؤشرات", ["sKpis"]), grp("t", "جدول المعلمين", ["sTblBox"])], "k");
+    if ($("accList")) subTabs("aAcc", [grp("a", "الحسابات", [secId("accList", "accSecA")]), grp("p", "صلاحيات المناصب", [secId("permBox", "accSecP")]), grp("l", "سجل التعديلات", [(function () { var p = $("accSecP"), n = p && p.nextElementSibling; if (n && !n.id) n.id = "accSecL"; return n ? n.id : ""; })()])], "a");
+    if ($("reqPend")) subTabs("aReq", [grp("p", "بانتظار الرد", [secId("reqPend", "reqSecP")]), grp("d", "رُدّ عليها", [secId("reqDone", "reqSecD")])], "p");
+  })();
+
+/* ---------------- البدء ---------------- */
   takeTokenFromUrl();
   if (!window.PORTAL_DEMO && (!window.PORTAL_API || window.PORTAL_API.indexOf("http") !== 0)) {
     $("loading").hidden = true; $("gate").hidden = false;
