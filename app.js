@@ -5742,7 +5742,12 @@
           '<label class="chk"><input type="checkbox" class="evg-a" style="width:auto"' + (s.adab ? " checked" : "") + "> يدرّس الأدب</label></div>"; }).join("") +
       '<div class="ev-acts"><button type="button" class="primary small" data-evgteachsave="1">حفظ</button><button type="button" class="ghost small" data-evgteachclose="1">إغلاق</button></div></div>';
   }
-  function evgOpenAsk(x) { $("evgForm").innerHTML = evgAskHtml(x); $("evgForm").scrollIntoView({ block: "nearest" }); }
+  function evgOpenAsk(x) {
+    if (EVSUB && $("evgCard").hidden) EVSUB.show("evg", true);
+    var form = $("evgForm");
+    form.innerHTML = evgAskHtml(x);
+    form.scrollIntoView({ block: "nearest" });
+  }
   function evgAdminClick(e) {
     if (e.target.id === "evgTeachBtn") { if (!EVG) return; var tb = $("evgTeach"); tb.hidden = !tb.hidden; if (!tb.hidden) tb.innerHTML = evgTeachHtml(); return; }
     if (e.target.closest("[data-evgteachclose]")) { $("evgTeach").hidden = true; return; }
