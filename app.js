@@ -528,6 +528,7 @@
 
     if (!keepInputs) {
       ["rStudied", "rPerf", "rNotes", "rHome", "rInd", "rOther", "rVerses"].forEach(function (k) { $(k).value = ""; });
+      quranFields.forEach(function (f) { $("rq_" + f[0]).value = ""; });
       segSet("rLevel", ""); segSet("rDiff", "متوسط");
       // الحالة الافتراضية: المسجّلة إن وُجدت، وإلا "حضر"
       var known = cur.map(function (c) { return c[1]; }).filter(function (s) { return s && stMeta(s); });
@@ -665,6 +666,7 @@
     $("minutesBox").hidden = group || !(st && st.minutes);
     $("membersBox").hidden = !(group && st && st.minutes);
     $("members").classList.toggle("all-absent", status === "absent");
+    renderCouncilTemplate();
     $("reportBox").hidden = !held;
     renderLastNote();
   }
@@ -687,6 +689,29 @@
   // تقرير المجلس الذي حضره الطالب: الخانات الإلزامية
   function segVal2(id) { var b = $(id).querySelector("button.on"); return b ? b.getAttribute("data-v") : ""; }
   function segSet(id, v) { $(id).querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x.getAttribute("data-v") === v); }); }
+  function councilReportKind(cat) {
+    var text = String(cat || "").replace(/[ًٌٍَُِّْـ]/g, "").replace(/[أإآ]/g, "ا");
+    if (/قران|قرءان|تجويد|تحفيظ/.test(text)) return "quran";
+    if (/ادب|تاسيس/.test(text)) return "literature";
+    return /^(|مجلس فردي|فردي|مجموعة|جماعي)$/.test(text.trim()) ? "literature" : "other";
+  }
+  var quranFields = [["ayahCount","عدد الآيات"],["previous","الحفظ القديم (المراجعة)"],["newMem","الحفظ الجديد"],["memoryQuality","جودة الحفظ"],["readingQuality","جودة القراءة"]];
+  var quranBox = document.createElement("div");
+  quranBox.hidden = true;
+  quranBox.innerHTML = quranFields.map(function (pair, i) {
+    var id = "rq_" + pair[0];
+    return '<div class="field"><label for="' + id + '">' + pair[1] + '</label><input id="' + id + '"' + (i === 0 ? ' inputmode="numeric"' : '') + '></div>';
+  }).join("");
+  $("rStudied").closest(".field").before(quranBox);
+  quranBox.addEventListener("input", resetSave);
+  function renderCouncilTemplate() {
+    var kind = councilReportKind(unit.cat);
+    quranBox.hidden = kind !== "quran";
+    $("rVerses").closest(".rep-top").hidden = kind !== "literature";
+    $("rOther").closest(".field").hidden = kind !== "literature";
+    $("rStudied").closest(".field").hidden = kind === "quran";
+    $("rStudiedLbl").textContent = kind === "literature" && NX ? "ما دُرس في المجلس (الأدب) *" : "ما دُرس في المجلس *";
+  }
   function reqMissing() {
     var miss = [], group = unit.type === "group", st = stMeta(status);
     if (st && st.minutes) {
@@ -698,9 +723,16 @@
         if (badM) miss.push("مدة كل طالب");
       } else if (!(Number(digits($("minutes").value)) > 0)) miss.push("مدة المجلس");
     }
-    var v = digits($("rVerses").value);
-    if (v === "" || !(Number(v) >= 0) || Number(v) !== Math.floor(Number(v))) miss.push("عدد الأبيات (رقم)");
-    if (!$("rStudied").value.trim()) miss.push("ما دُرس في الأدب");
+    var kind = councilReportKind(unit.cat);
+    if (kind === "quran") {
+      quranFields.forEach(function (f, i) {
+        var value = $("rq_" + f[0]).value.trim();
+        if (!value || (i === 0 && !/^\d+$/.test(digits(value)))) miss.push(f[1]);
+      });
+    } else {
+      if (kind === "literature" && !/^\d+$/.test(digits($("rVerses").value))) miss.push("عدد الأبيات");
+      if (!$("rStudied").value.trim()) miss.push("ما دُرس في المجلس");
+    }
     if (!segVal2("rLevel")) miss.push(group ? "أداء الطلاب" : "أداء الطالب");
     return miss;
   }
@@ -735,6 +767,17 @@
       homework: $("rHome").value, individual: group ? $("rInd").value : "",
       other: $("rOther").value, verses: digits($("rVerses").value), difficulty: segVal2("rDiff"), level: segVal2("rLevel")
     } : null;
+    if (report && councilReportKind(unit.cat) !== "literature") {
+      report.verses = report.difficulty = report.other = "";
+      if (councilReportKind(unit.cat) === "quran") {
+        report.quran = {};
+        report.studied = quranFields.map(function (f, i) {
+          var value = $("rq_" + f[0]).value.trim();
+          report.quran[f[0]] = i === 0 ? digits(value) : value;
+          return f[1] + ": " + report.quran[f[0]];
+        }).join("\n");
+      }
+    }
     if (report && NX && repImgs.length) report.images = repImgs.slice();
     return { members: members, report: report };
   }
@@ -886,7 +929,7 @@
     }
     function sec(icon, title, txt) { if (String(txt || "").trim()) { lines.push(""); lines.push(icon + " *" + title + ":*"); lines.push(String(txt).trim()); } }
     if (String(r.verses || "") !== "") { lines.push(""); lines.push("📜 *عدد الأبيات:* " + r.verses); }
-    sec("📖", "ما دُرس في المجلس (الأدب)", r.studied);
+    sec("📖", councilReportKind(u.cat) === "literature" ? "ما دُرس في المجلس (الأدب)" : "ما دُرس في المجلس", r.studied);
     sec("📚", "ما دُرس في المجلس (غير الأدب)", r.other);
     sec("⭐", u.type === "group" ? "أداء الطلاب" : "أداء الطالب", [r.level, r.performance].filter(function (x) { return String(x || "").trim(); }).join("\n"));
     sec("⚠️", "ملاحظات وتنبيهات", r.notes);
@@ -5436,6 +5479,8 @@
         (x.age ? ' <span class="badge">' + esc(x.age) + "</span>" : "") + ' <span class="badge">' + esc(x.category) + "</span>" +
         ' <span class="badge' + (x.status === "جديد" ? " warn" : "") + '">' + esc(x.status) + (x.assigned ? ": " + esc(x.assigned) : "") + "</span></div>" +
         '<div class="note">قيّمه ' + pfTeacherLink(x.teacher) + " — " + esc(fmtDate(x.date)) + "</div>" +
+        '<div class="note"><b>ولي الأمر:</b> ' + esc(x.parent || "غير مسجّل") +
+        (x.parentPhone ? ' · ' + (waBad(x.parentPhone) ? esc(x.parentPhone) : '<a target="_blank" rel="noopener" href="https://wa.me/' + waNorm(x.parentPhone) + '">واتساب <bdi>' + esc(x.parentPhone) + '</bdi></a>') : ' · رقم التواصل غير مسجّل') + '</div>' +
         '<div class="rep">' + esc(x.report) + "</div>" + evgLine(x) +
         '<div class="asg"><select class="date-sel evT">' + opts(x.assigned) + '</select><input class="evN" placeholder="ملاحظة (اختياري)" value="' + esc(x.assignNote || "") + '" style="flex:1;min-width:120px">' +
         (x.status !== "وُزّع" ? '<button type="button" class="primary small" data-reg="1">➕ تسجيله وإضافته إلى معلم</button>' : "") +
