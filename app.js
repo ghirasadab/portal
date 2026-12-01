@@ -4115,7 +4115,7 @@
           }).catch(function (err) { select.disabled = false; select.value = ""; evgKindUI(f); showMsg(err.message, false); });
         }
       }
-      if (e.target.classList.contains("evg-grp") || e.target.classList.contains("evg-student")) { var o = e.target.selectedOptions[0]; if (o && o.getAttribute("data-days")) f.querySelector(".evg-days").value = o.getAttribute("data-days"); }
+      if (e.target.classList.contains("evg-grp") || e.target.classList.contains("evg-student")) { evgKindUI(f); var o = e.target.selectedOptions[0]; if (o && o.getAttribute("data-days")) f.querySelector(".evg-days").value = o.getAttribute("data-days"); }
     });
   })();
   function evgBadge(list) {
@@ -4141,15 +4141,16 @@
   }
   function evgFormHtml(x, p) {
     var gs = evgMyGroups(), kind = p ? p.kind : "";
+    var singles = ((D && D.units) || []).filter(function (u) { return u.type === "single"; });
     return '<div class="evb-form evg-f" data-id="' + esc(x.id) + '"><div class="field"><label>هل لديك مجموعة تناسبه؟</label><select class="evg-kind"><option value="">— اختر —</option><option value="none"' + (kind === "none" ? " selected" : "") + '>ليست لدي مجموعة تناسبه</option><option value="group"' + (kind === "group" ? " selected" : "") + '>لدي مجموعة تناسبه</option><option value="pair"' + (kind === "pair" ? " selected" : "") + '>إضافته في مجموعة مع طالب فردي لدي</option></select></div>' +
       '<div class="evg-gw"><div class="field"><label>المجموعة</label><select class="evg-grp"><option value="">— اختر —</option>' +
       gs.map(function (u) { var v = u.title; return '<option data-days="' + esc(u.days || "") + '"' + (p && p.group === v ? " selected" : "") + ">" + esc(v) + "</option>"; }).join("") +
       "</select>" + (gs.length ? "" : '<div class="note">لا مجموعات في جدولك هذا الشهر.</div>') + "</div></div>" +
-      '<div class="field evg-pair"><label>الطالب الفردي</label><select class="evg-student"><option value="">— اختر الطالب —</option>' +
-      ((D && D.units) || []).filter(function (u) { return u.type === "single"; }).map(function (u) {
+      '<div class="field evg-pair"><label>اختر الطالب الفردي من جدولك<select class="evg-student" style="width:100%" size="' + Math.min(6, singles.length + 1) + '"' + (singles.length ? '' : ' disabled') + '><option value="">— اختر الطالب —</option>' +
+      singles.map(function (u) {
         var name = u.members && u.members[0] ? u.members[0].name : u.title;
         return '<option data-days="' + esc(u.days || "") + '"' + (p && p.kind === "pair" && name === p.group ? " selected" : "") + ">" + esc(name) + "</option>";
-      }).join("") + '</select></div>' +
+      }).join("") + '</select></label>' + (singles.length ? '' : '<p class="note">لا تظهر مجالس فردية في جدولك لهذا الشهر.</p>') + '</div>' +
       '<div class="row2"><div class="field"><label>الأيام</label><input class="evg-days" placeholder="مثال: الأحد والأربعاء" value="' + esc(p ? p.days : "") + '"></div>' +
       '<div class="field evg-tw"><label>الساعة (بتوقيت القاهرة)</label><input class="evg-time" placeholder="مثال: 5:00 م" value="' + esc(p ? p.time : "") + '"></div></div>' +
       '<div class="field"><label>ملاحظة للإدارة (اختياري)</label><input class="evg-note" maxlength="300" placeholder="مثال: مستوى المجموعة قريب منه" value="' + esc(p ? p.note : "") + '"></div>' +
@@ -4162,7 +4163,7 @@
     Array.from(f.children).slice(1).forEach(function (el) { el.hidden = !(g || pair); });
     f.querySelector(".evg-gw").hidden = !g;
     f.querySelector(".evg-pair").hidden = !pair;
-    f.querySelector('[data-evgreply]').disabled = !(g || pair);
+    f.querySelector('[data-evgreply]').disabled = !(g || pair) || (pair && !f.querySelector(".evg-student").value);
     f.querySelector(".evg-tw").querySelector("label").textContent = g || pair ? "الساعة (اختياري)" : "الساعة (بتوقيت القاهرة)";
   }
   function evgTeacherRender() {
