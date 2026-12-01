@@ -4104,8 +4104,18 @@
     $("tEvg").addEventListener("click", evgTeacherClick);
     $("tEvg").addEventListener("change", function (e) {
       var f = e.target.closest(".evg-f"); if (!f) return;
-      if (e.target.classList.contains("evg-kind")) evgKindUI(f);
-      if (e.target.classList.contains("evg-grp")) { var o = e.target.selectedOptions[0]; if (o && o.getAttribute("data-days")) f.querySelector(".evg-days").value = o.getAttribute("data-days"); }
+      if (e.target.classList.contains("evg-kind")) {
+        evgKindUI(f);
+        if (e.target.value === "none") {
+          var select = e.target, id = f.dataset.id;
+          select.disabled = true;
+          api("evgReply", { id: id, kind: "none" }).then(function (r) {
+            TEVG.forEach(function (x) { if (x.id === id) x.mine = r.mine; });
+            evgBadge(TEVG); evgTeacherRender();
+          }).catch(function (err) { select.disabled = false; select.value = ""; evgKindUI(f); showMsg(err.message, false); });
+        }
+      }
+      if (e.target.classList.contains("evg-grp") || e.target.classList.contains("evg-student")) { var o = e.target.selectedOptions[0]; if (o && o.getAttribute("data-days")) f.querySelector(".evg-days").value = o.getAttribute("data-days"); }
     });
   })();
   function evgBadge(list) {
@@ -4125,16 +4135,21 @@
       .catch(function (e) { box.innerHTML = '<section class="card"><h2>طلاب يبحثون عن مجموعة</h2><div class="note">⚠ ' + esc(e.message) + "</div></section>"; });
   }
   function evgPropTxt(p) {
+    if (p.kind === "pair") return "إضافته في مجموعة مع " + p.group + (p.days ? " — " + p.days : "") + (p.time ? "، " + p.time : "") + (p.note ? " (" + p.note + ")" : "");
+    if (p.kind === "none") return "ليست لدي مجموعة تناسبه";
     return (p.kind === "group" ? "ينضم إلى مجموعة: " + p.group + (p.days ? " — " + p.days : "") : "مجلس جديد: " + [p.days, p.time].filter(Boolean).join("، ")) + (p.note ? " (" + p.note + ")" : "");
   }
   function evgFormHtml(x, p) {
-    var gs = evgMyGroups(), kind = p ? p.kind : (gs.length ? "group" : "new");
-    return '<div class="evb-form evg-f" data-id="' + esc(x.id) + '">' +
-      '<div class="field"><label>اقتراحك</label><select class="evg-kind"><option value="group"' + (kind === "group" ? " selected" : "") + ">ينضم إلى مجموعة عندي</option>" +
-      '<option value="new"' + (kind === "new" ? " selected" : "") + ">مجلس جديد في وقت متاح عندي</option></select></div>" +
+    var gs = evgMyGroups(), kind = p ? p.kind : "";
+    return '<div class="evb-form evg-f" data-id="' + esc(x.id) + '"><div class="field"><label>هل لديك مجموعة تناسبه؟</label><select class="evg-kind"><option value="">— اختر —</option><option value="none"' + (kind === "none" ? " selected" : "") + '>ليست لدي مجموعة تناسبه</option><option value="group"' + (kind === "group" ? " selected" : "") + '>لدي مجموعة تناسبه</option><option value="pair"' + (kind === "pair" ? " selected" : "") + '>إضافته في مجموعة مع طالب فردي لدي</option></select></div>' +
       '<div class="evg-gw"><div class="field"><label>المجموعة</label><select class="evg-grp"><option value="">— اختر —</option>' +
       gs.map(function (u) { var v = u.title; return '<option data-days="' + esc(u.days || "") + '"' + (p && p.group === v ? " selected" : "") + ">" + esc(v) + "</option>"; }).join("") +
       "</select>" + (gs.length ? "" : '<div class="note">لا مجموعات في جدولك هذا الشهر.</div>') + "</div></div>" +
+      '<div class="field evg-pair"><label>الطالب الفردي</label><select class="evg-student"><option value="">— اختر الطالب —</option>' +
+      ((D && D.units) || []).filter(function (u) { return u.type === "single"; }).map(function (u) {
+        var name = u.members && u.members[0] ? u.members[0].name : u.title;
+        return '<option data-days="' + esc(u.days || "") + '"' + (p && p.kind === "pair" && name === p.group ? " selected" : "") + ">" + esc(name) + "</option>";
+      }).join("") + '</select></div>' +
       '<div class="row2"><div class="field"><label>الأيام</label><input class="evg-days" placeholder="مثال: الأحد والأربعاء" value="' + esc(p ? p.days : "") + '"></div>' +
       '<div class="field evg-tw"><label>الساعة (بتوقيت القاهرة)</label><input class="evg-time" placeholder="مثال: 5:00 م" value="' + esc(p ? p.time : "") + '"></div></div>' +
       '<div class="field"><label>ملاحظة للإدارة (اختياري)</label><input class="evg-note" maxlength="300" placeholder="مثال: مستوى المجموعة قريب منه" value="' + esc(p ? p.note : "") + '"></div>' +
@@ -4143,22 +4158,26 @@
   }
   function evgKindUI(f) {
     var g = f.querySelector(".evg-kind").value === "group";
+    var pair = f.querySelector(".evg-kind").value === "pair";
+    Array.from(f.children).slice(1).forEach(function (el) { el.hidden = !(g || pair); });
     f.querySelector(".evg-gw").hidden = !g;
-    f.querySelector(".evg-tw").querySelector("label").textContent = g ? "الساعة (اختياري)" : "الساعة (بتوقيت القاهرة)";
+    f.querySelector(".evg-pair").hidden = !pair;
+    f.querySelector('[data-evgreply]').disabled = !(g || pair);
+    f.querySelector(".evg-tw").querySelector("label").textContent = g || pair ? "الساعة (اختياري)" : "الساعة (بتوقيت القاهرة)";
   }
   function evgTeacherRender() {
     var open = TEVG.filter(function (x) { return x.open; }), picked = TEVG.filter(function (x) { return x.picked; });
     var card = function (x) {
       return '<div class="ev-row" style="display:block" data-evgi="' + esc(x.id) + '"><div><b>' + esc(x.name) + "</b> " +
-        (x.mine ? '<span class="ev-pill">أرسلت اقتراحك</span>' : '<span class="ev-pill warn">ينتظر اقتراحك</span>') +
+        (x.mine ? '<span class="ev-pill">' + (x.mine.kind === "none" ? "تم الرد" : "أرسلت اقتراحك") + '</span>' : '<span class="ev-pill warn">ينتظر اقتراحك</span>') +
         '<div class="note">' + esc([x.age, x.gender, x.evaluator ? "قيّمه " + x.evaluator : ""].filter(Boolean).join(" · ")) + "</div>" +
         (x.note ? '<div class="note">ملاحظة الإدارة: ' + esc(x.note) + "</div>" : "") +
         '<details style="margin:6px 0"><summary class="link-btn">تقرير التقييم</summary><div class="rep" style="white-space:pre-wrap">' + esc(x.report || "") + "</div></details></div>" +
-        '<div class="evg-slot">' + (x.mine ? '<div class="note"><b>اقتراحك:</b> ' + esc(evgPropTxt(x.mine)) + "</div>" +
+        '<div class="evg-slot">' + (x.mine && x.mine.kind === "none" ? evgFormHtml(x,x.mine) : x.mine ? '<div class="note"><b>اقتراحك:</b> ' + esc(evgPropTxt(x.mine)) + "</div>" +
           '<div class="ev-acts" style="margin-top:4px"><button type="button" class="link-btn" data-evgedit="' + esc(x.id) + '">تعديل الاقتراح</button>' +
           '<button type="button" class="link-btn" style="color:#b3261e" data-evgwithdraw="' + esc(x.id) + '">سحب الاقتراح</button></div>' : evgFormHtml(x, null)) + "</div></div>";
     };
-    $("tEvg").innerHTML = '<section class="card"><h2>طلاب يبحثون عن مجموعة</h2><p class="note">طلاب أدب قيّمناهم ونبحث لهم عن مجموعة. إن كانت عندك مجموعة تناسب أحدهم، أو وقت لمجلس جديد، فأرسل اقتراحك، وتتفق الإدارة مع الأسرة ثم تبلغك إن اختير.</p>' +
+    $("tEvg").innerHTML = '<section class="card"><h2>طلاب يبحثون عن مجموعة</h2><p class="note">طلاب أدب قيّمناهم ونبحث لهم عن مجموعة. يمكنك اقتراح مجموعة قائمة أو ضمّ الطالب إلى طالب فردي لديك، وتتفق الإدارة مع الأسرة ثم تبلغك إن اختير.</p>' +
       (open.length ? open.map(card).join("") : '<div class="note">لا طلاب يبحثون عن مجموعة الآن.</div>') + "</section>" +
       (picked.length ? '<section class="card"><h2>اختيرت اقتراحاتك</h2>' + picked.map(function (x) {
         return '<div class="ev-row"><div><b>' + esc(x.name) + '</b> <span class="ev-pill">اختارت الإدارة اقتراحك</span><div class="note">' + esc(x.mine ? evgPropTxt(x.mine) : "") + '</div><div class="note">ستضيفه الإدارة إلى جدولك.</div></div></div>';
@@ -4180,9 +4199,9 @@
     }
     var sv = e.target.closest("[data-evgreply]"); if (!sv) return;
     var f = sv.closest(".evg-f"), q = function (c) { return f.querySelector(c).value.trim(); }, id = sv.getAttribute("data-evgreply");
-    var p = { id: id, kind: q(".evg-kind"), group: q(".evg-kind") === "group" ? q(".evg-grp") : "", days: q(".evg-days"), time: q(".evg-time"), note: q(".evg-note") };
-    if (p.kind === "group" && !p.group) return showMsg("⚠ اختر المجموعة، أو اختر «مجلس جديد».", false);
-    if (p.kind === "new" && (!p.days || !p.time)) return showMsg("⚠ اكتب الأيام والساعة المقترحة للمجلس الجديد.", false);
+    var p = { id: id, kind: q(".evg-kind"), group: q(".evg-kind") === "group" ? q(".evg-grp") : q(".evg-kind") === "pair" ? q(".evg-student") : "", days: q(".evg-days"), time: q(".evg-time"), note: q(".evg-note") };
+    if (p.kind === "group" && !p.group) return showMsg("⚠ اختر المجموعة المناسبة.", false);
+    if (p.kind === "pair" && !p.group) return showMsg("اختر الطالب الفردي.", false);
     var old = sv.textContent; sv.disabled = true; sv.textContent = "جارٍ الإرسال…";
     api("evgReply", p).then(function (r) {
       TEVG.forEach(function (y) { if (y.id === id) y.mine = r.mine; }); evgBadge(TEVG); evgTeacherRender();
@@ -5695,14 +5714,14 @@
     var item = function (x) {
       var waiting = x.to.filter(function (n) { return !x.props.some(function (p) { return p.teacher === n; }); });
       return '<div class="ev-row" style="display:block" id="evg-' + esc(x.id) + '"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b>' + esc(x.name) + "</b> " +
-        '<span class="ev-pill' + (x.props.length ? "" : " mut") + '">' + (x.props.length ? x.props.length + " اقتراح" : "لا اقتراحات بعد") + "</span>" +
+        '<span class="ev-pill' + (x.props.length ? "" : " mut") + '">' + (x.props.length ? x.props.filter(function (p) { return p.kind !== "none"; }).length + " اقتراح" : "لا اقتراحات بعد") + "</span>" +
         '<div class="note">' + esc([x.age, x.gender].filter(Boolean).join(" · ")) + " · أرسله " + esc(x.by) + " " + esc(x.at) + "</div>" + (x.note ? '<div class="note">ملاحظتك: ' + esc(x.note) + "</div>" : "") + "</div>" +
         '<div class="ev-acts" style="margin:0;flex-direction:column;align-items:flex-end;gap:4px"><button type="button" class="link-btn" data-evgmore="' + esc(x.id) + '">إرسال لمعلمين آخرين</button>' +
         '<button type="button" class="link-btn" style="color:#b3261e" data-evgend="' + esc(x.id) + '">إغلاق الطلب بلا اختيار</button></div></div>' +
         x.props.map(function (p) {
           return '<div class="evb-form" style="margin:6px 0;padding:8px 12px"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b>' + pfTeacherLink(p.teacher) + "</b>" +
             '<div>' + esc(evgPropTxt(p)) + '</div><div class="note">' + esc(p.at) + "</div></div>" +
-            '<button type="button" class="primary small" style="width:auto" data-evgpick="' + esc(x.id) + '" data-t="' + esc(p.teacher) + '">اختيار هذا الاقتراح</button></div></div>';
+            (p.kind === "none" ? "" : '<button type="button" class="primary small" style="width:auto" data-evgpick="' + esc(x.id) + '" data-t="' + esc(p.teacher) + '">اختيار هذا الاقتراح</button>') + "</div></div>";
         }).join("") +
         (waiting.length ? '<div class="note">لم يرد بعد: ' + esc(waiting.join("، ")) + "</div>" : "") + "</div>";
     };
