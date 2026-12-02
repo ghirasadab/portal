@@ -16,13 +16,17 @@
   $("app").insertAdjacentHTML("beforebegin", '<nav id="legacyNav" class="portal-drawer" aria-label="تنقل المعلم" hidden>' +
     '<button type="button" data-legacy-tab="app">المجالس</button>' +
     '<button type="button" data-legacy-tab="myStats">إحصاءاتي</button></nav>');
-  var trigger = $("navBtn"), legacy = $("legacyNav"), teacher = $("tNav");
+  var trigger = document.createElement("button"), legacy = $("legacyNav"), teacher = $("tNav");
+  trigger.type = "button";
+  trigger.id = "navBtn";
+  trigger.textContent = "☰";
+  trigger.hidden = true;
   var drawer = null;
   tabs.id = "adminNav";
   tabs.classList.add("portal-drawer");
   if (teacher) teacher.classList.add("portal-drawer");
   document.body.classList.add("portal-navigation");
-  var header = trigger.closest("header");
+  var header = document.querySelector(".top");
   if (header && typeof ResizeObserver === "function") {
     new ResizeObserver(function () {
       document.body.style.setProperty("--portal-header-height", Math.ceil(header.getBoundingClientRect().height + 8) + "px");
@@ -32,7 +36,8 @@
   function setOpen(open) {
     document.body.classList.toggle("nav-open", open);
     trigger.setAttribute("aria-expanded", String(open));
-    trigger.setAttribute("aria-label", open ? "طي القائمة" : "توسيع القائمة");
+    trigger.title = open ? "طي القائمة" : "توسيع القائمة";
+    trigger.setAttribute("aria-label", trigger.title);
   }
   function nameButtons(nav) {
     nav.querySelectorAll("[data-atab], [data-tv], [data-legacy-tab]").forEach(function (button) {
@@ -58,8 +63,11 @@
     document.body.classList.toggle("has-teacher-nav", !!drawer && !on);
     if (drawer) nameButtons(drawer);
     document.body.classList.toggle("has-portal-nav", !!drawer);
-    if (drawer) trigger.setAttribute("aria-controls", drawer.id);
-    else trigger.removeAttribute("aria-controls");
+    trigger.hidden = !drawer;
+    if (drawer) {
+      if (trigger.parentElement !== drawer) drawer.prepend(trigger);
+      trigger.setAttribute("aria-controls", drawer.id);
+    } else trigger.removeAttribute("aria-controls");
     var archive = tabs.querySelector('[data-atab="arch"]');
     $("gSearch").hidden = !on || !archive || archive.hidden;
     if (on) route();
