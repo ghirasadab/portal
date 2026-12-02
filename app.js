@@ -5153,10 +5153,11 @@
   }
   function pfLessonForm(c, code) {
     if (!c.column) return "";
-    return '<details><summary>تعديل نوع المجلس وموعده في جدول المعلم</summary><form data-pf-lesson data-code="' + esc(code) +
+    return '<details><summary>تعديل نوع المجلس وموعده' + (c.rate !== undefined ? ' وأجر المعلم' : '') + '</summary><form data-pf-lesson data-code="' + esc(code) +
       '" data-teacher="' + esc(c.teacher) + '" data-month="' + esc(c.month) + '" data-column="' + c.column + '" data-group="' + esc(c.groupKey || "") + '">' +
       '<label>نوع المجلس <input name="cat" value="' + esc(c.cat) + '" maxlength="80" required></label> ' +
       '<label>الموعد <input name="days" value="' + esc(c.days) + '" maxlength="200"></label>' +
+      (c.rate !== undefined ? '<label>أجر المعلم للساعة <input name="rate" inputmode="decimal" maxlength="12" value="' + esc(c.rate) + '"></label><p class="note">يُطبّق الأجر على جدول هذا الشهر. في المجلس الجماعي يُحتسب للمجموعة كلها.</p>' : '') +
       (c.groupKey ? '<p><label><input name="confirmGroup" type="checkbox" required> تطبيق التعديل على جميع طلاب المجموعة</label></p>' : "") +
       '<div class="actions"><button class="primary">حفظ المجلس</button></div><p class="note" role="status"></p></form></details>';
   }
@@ -5182,6 +5183,7 @@
         if (lesson) {
           data = { code: form.dataset.code, teacher: form.dataset.teacher, month: form.dataset.month, column: form.dataset.column,
             groupKey: form.dataset.group, cat: fields.cat.value, days: fields.days.value, confirmGroup: !!(fields.confirmGroup && fields.confirmGroup.checked) };
+          if (fields.rate && fields.rate.value.trim() !== fields.rate.defaultValue.trim()) data.rate = fields.rate.value;
         } else {
           data = { pkg: fields.pkg.value, price: fields.price.value, scope: fields.scope.value };
           if (data.pkg === "" && data.price === "") { status.textContent = "أدخل الباقة الجديدة أو رسوم المجلس الجديدة."; return; }
@@ -5335,8 +5337,6 @@
     if (r.canStop) h += pfStopForm("student", r.code, r.name,
       Array.from(new Set(r.courses.map(function (c) { return c.cat; }).filter(Boolean))));
     h += "</section>" + (r.canEditPackage ? pfPackageForm(r, false) : "") + pfIniHtml(r) + pfProgressHtml(r.progress || [], teach);
-    if (r.entry && r.entry.report) h += '<section class="card"><details><summary class="link-btn" style="font-weight:700">تقرير تقييم الدخول (' + esc(pfDate(r.entry.date)) + ")</summary>" + (r.entry.teacher ? '<p class="note">' + pfTeacherLink(r.entry.teacher) + '</p>' : "") +
-      '<p class="pf-rep">' + esc(r.entry.report) + "</p></details></section>";
     return h + pfRecordPanels(r);
   }
   // ---------- التقييم المبدئي وتعديل السن ----------
@@ -5352,8 +5352,14 @@
   function pfSkillSel(id, val) { var o = ""; for (var i = 1; i <= 10; i++) o += "<option" + (String(i) === String(val) ? " selected" : "") + ">" + i + "</option>"; return '<select id="' + id + '"><option value="">—</option>' + o + "</select>"; }
   function pfIniHtml(r) {
     var i = r.ini, h = '<section class="card" id="pfIni" data-code="' + esc(r.code) + '"><h3>التقييم المبدئي</h3>';
-    if (!i) h += '<div class="note">لم يُسجَّل تقييم مبدئي لهذا الطالب بعد.</div>';
-    else {
+    var entry = r.entry && r.entry.report ? r.entry : null;
+    if (entry) {
+      h += '<details><summary>تقرير تقييم الدخول' + (entry.date ? ' (' + esc(pfDate(entry.date)) + ')' : '') + '</summary>' +
+        (entry.teacher ? '<p class="note">' + pfTeacherLink(entry.teacher) + '</p>' : "") +
+        '<p class="pf-rep">' + esc(entry.report) + '</p></details>';
+    }
+    if (!i && !entry) h += '<div class="note">لم يُسجَّل تقييم مبدئي لهذا الطالب بعد.</div>';
+    if (i) {
       var cls = i.status === "معتمد" ? "" : i.status === "أُعيد للمعلم" ? " b" : " w";
       h += '<p style="margin:0 0 6px"><span class="pf-st' + cls + '">' + (i.status === "معتمد" || i.status === "بانتظار المراجعة" ? "محفوظ" : esc(i.status)) + "</span> " +
         '<small class="note">كتبه ' + pfTeacherLink(i.teacher, i.full) + (i.saved ? "، " + esc(pfDate(String(i.saved).slice(0, 10))) : "") + "</small></p>" +
@@ -5361,7 +5367,7 @@
         '<div class="pf-kv"><div><span>المستوى</span><b>' + esc(i.lv || "—") + "</b></div></div>" +
         (i.sum ? '<p class="pf-rep"><b>الخلاصة:</b> ' + esc(i.sum) + "</p>" : "");
     }
-    if (r.canIni) h += '<p style="margin:10px 0 0"><button type="button" class="ghost small" data-pfa="ini-edit">' + (i ? "تعديل التقييم المبدئي" : "كتابة التقييم المبدئي") + "</button></p>";
+    if (r.canIni && (i || !entry)) h += '<p style="margin:10px 0 0"><button type="button" class="ghost small" data-pfa="ini-edit">' + (i ? "تعديل التقييم المبدئي" : "كتابة التقييم المبدئي") + "</button></p>";
     return h + '<div id="pfIniForm"></div><div id="pfIniMsg" class="note" role="status"></div></section>';
   }
   function pfIniForm(r) {
