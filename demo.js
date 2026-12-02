@@ -5,7 +5,7 @@
   var DEMO_ROLE = (/[?&]demo=(admin|sub|cs)/.exec(location.search) || [0, ""])[1];   // admin | sub | cs
   var DEMO_PERMS = { sub: { overview: true, salaries: false, money: false, evals: true, archive: true, holidays: true, students: true, waitlist: true, requests: true, mreports: true, messages: true },
     cs: { overview: false, salaries: false, money: false, evals: true, archive: true, holidays: false, students: false, waitlist: true, requests: true, mreports: false, messages: true } };
-  var demoProfilePermissions = ["familyPhone", "familyEdit", "familyPay", "familyHistory", "familyRegister", "studentLessons", "studentLessonDetails", "studentPackage", "familyPackage"];
+  var demoProfilePermissions = ["familyPhone", "familyEdit", "familyPay", "familyHistory", "familyRegister", "studentLessons", "studentLessonDetails", "studentLessonRate", "studentPackage", "familyPackage"];
   Object.keys(DEMO_PERMS).forEach(function (role) {
     demoProfilePermissions.forEach(function (key) { DEMO_PERMS[role][key] = true; });
   });
@@ -201,7 +201,7 @@
     return unit.members.map(function (member) {
       var fid = member.parent === "أسرة تجريبية" ? "س.0002" : member.parent === "أسرة ثانية" || member.parent === "أسرة ثالثة" ? "س.0003" : "س.0001";
       return { code: member.code, name: member.name, age: "9", fid: fid, active: true, pkg: 8, price: 100,
-        courses: [{ teacher: demoTeachers[0], cat: unit.cat, days: unit.days, group: unit.type === "group", groupKey: unit.type === "group" ? unit.key : "", column: member.col, month: DATA.month }] };
+        courses: [{ teacher: demoTeachers[0], cat: unit.cat, days: unit.days, rate: unit.type === "group" ? 130 : 70, group: unit.type === "group", groupKey: unit.type === "group" ? unit.key : "", column: member.col, month: DATA.month }] };
     });
   });
   var demoSequence = 9100;
@@ -220,6 +220,13 @@
     return family;
   }
   function demoFamilyKids(fid) { return demoStudents.filter(function (student) { return student.fid === fid; }); }
+  function demoCourses(student, viewer) {
+    return student.active ? student.courses.map(function (course) {
+      var result = Object.assign({}, course);
+      if (!demoPermit(viewer, "salaries")) delete result.rate;
+      return result;
+    }) : [];
+  }
   function demoProfileAction(p, viewer) {
     var staff = viewer !== "teacher", manage = demoPermit(viewer, "students");
     var finance = demoPermit(viewer, "money"), family, students, student;
@@ -268,7 +275,7 @@
     if (p.action === "pfFamilyRegister") {
       family = demoFamily(p.fid);
       student = { code: "ط." + (++demoSequence), name: p.name, age: p.age, fid: family.id, active: true, pkg: Number(p.package) || 0,
-        price: Number(p.price), courses: p.teacher ? [{ teacher: p.teacher, cat: p.category || "مجلس فردي", days: p.days || "", column: demoSequence, month: DATA.month }] : [] };
+        price: Number(p.price), courses: p.teacher ? [{ teacher: p.teacher, cat: p.category || "مجلس فردي", days: p.days || "", rate: Number(p.rate) || 0, column: demoSequence, month: DATA.month }] : [] };
       demoStudents.push(student);
       return { reg: { code: student.code, name: student.name, parent: family.name, familyId: family.id, price: student.price }, message: p.teacher ? "أُضيف الطالب إلى المعلم." : "" };
     }
@@ -286,11 +293,19 @@
     }
     student = students[0];
     if (p.action === "pfLessonSave") {
+      var rate;
+      if (p.rate !== undefined) {
+        if (!demoPermit(viewer, "salaries") || !demoPermit(viewer, "studentLessonRate")) throw new Error("ليست لديك صلاحية تعديل أجر المعلم.");
+        var rateText = String(p.rate).trim().replace(/[٠-٩]/g, function (digit) { return digit.charCodeAt(0) - 0x0660; }).replace("٫", ".");
+        if (!/^\d+(?:\.\d{1,2})?$/.test(rateText) || Number(rateText) > 10000) throw new Error("أدخل أجرًا صحيحًا للساعة من 0 إلى 10000.");
+        rate = Number(rateText);
+      }
       var selected = student.courses.find(function (course) { return course.column === Number(p.column) && course.teacher === p.teacher; });
       if (!selected || (selected.group && !p.confirmGroup)) throw new Error("اختر مجلسًا وأكّد تعديل المجموعة.");
       demoStudents.forEach(function (s) { s.courses.forEach(function (course) {
         if (course === selected || (selected.groupKey && selected.groupKey === course.groupKey)) {
           course.cat = p.cat; course.days = p.days;
+          if (rate !== undefined) course.rate = rate;
         }
       }); });
       return { saved: true };
@@ -299,7 +314,7 @@
     if (p.operation === "stuLeave") {
       student.courses = student.courses.filter(function (course) { return course.teacher !== p.teacher || !course.group; });
     }
-    student.courses.push({ teacher: p.teacher, cat: p.category || "مجلس فردي", days: p.days || "", column: ++demoSequence, month: DATA.month });
+    student.courses.push({ teacher: p.teacher, cat: p.category || "مجلس فردي", days: p.days || "", rate: Number(p.rate) || 0, column: ++demoSequence, month: DATA.month });
     return { message: "حُفظ تعديل دروس الطالب." };
   }
   function DEMO_PF(p) {
@@ -334,6 +349,7 @@
     if (p.action === "pfIniList") return { list: PF_INI_DEMO && PF_INI_DEMO.status === "بانتظار المراجعة" ? [{ code: "ط.9002", name: "طالبة أولى", teacher: "أ. معلم تجريبي" }] : [] };
     if (p.action === "pfAge") { PF_AGE = String(p.age || ""); return DEMO_PF({ action: "pfStudent", code: p.code, as: p.as }); }
     if (p.action === "pfIniSave") {
+      if (!PF_INI_DEMO && (p.code === "ط.9001" || p.code === "ط.9002")) throw new Error("تقرير تقييم الدخول محفوظ بالفعل ضمن التقييم المبدئي.");
       var q = p.p || {}, adm = viewer === "admin" || viewer === "sub";
       if (viewer === "cs") throw new Error("هذه العملية للمعلم والإدارة.");
       if (!p.draft && (!q.lv || !q.hf || !q.tk || !q.lz || !String(q.sum || "").trim())) throw new Error("أكمل الخانات المطلوبة.");
@@ -355,7 +371,7 @@
           { month: "أكتوبر 2026", teacher: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"], lv: "جيد", hf: "60%", tk: "70%", lz: "يتأخر أحيانًا", sum: "يحفظ جيدًا ويحتاج إلى ضبط الحركات.", nx: "" },
           { month: "نوفمبر 2026", teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], lv: "جيد جدًا", hf: "80%", tk: "70%", lz: "ملتزم دائمًا", sum: "تقدّم واضح في الإلقاء، ويحتاج إلى مراجعة الأبيات القديمة.", nx: "مراجعة لامية العرب كاملة." }],
         entry: { date: "2026-09-08", teacher: "أ. معلم تجريبي", report: "يقرأ قراءة جيدة مع أخطاء في الضبط، ويحفظ بسرعة، وخجول في الإلقاء.\nيُقترح له مجموعة الأدب المتوسطة." } };
-      r.name = s.name; r.age = s.age; r.active = s.active; r.courses = s.active ? s.courses.slice() : [];
+      r.name = s.name; r.age = s.age; r.active = s.active; r.courses = demoCourses(s, viewer);
       r.teachers = Array.from(new Set(r.courses.map(function (course) { return course.teacher; }))).map(function (name) { return { name: name, full: names[name] }; });
       if (viewer !== "teacher") { r.parent = parent.name; r.fid = parent.id; r.pkg = s.pkg; }
       r.canManageLessons = r.canEditLesson = r.canStop = s.active && demoPermit(viewer, "students");
@@ -363,6 +379,7 @@
       if (r.canEditPackage) r.packageInfo = { pkg: s.pkg, rate: s.price };
       r.canReadFinance = demoPermit(viewer, "money");
       r.canReadCouncils = viewer === "teacher" || demoPermit(viewer, "archive");
+      if (p.code !== "ط.9001" && p.code !== "ط.9002") r.entry = null;
       if (p.code === "ط.9006") {
         r.progress = [{ month: "نوفمبر 2026", teacher: demoTeachers[0], lv: "جيد جدًا", hf: "80%", tk: "90%", lz: "ملتزم دائمًا", sum: "أتقن قراءة سورة الملك وراجع الآيات العشر الأولى.", nx: "متابعة حفظ السورة." }];
         r.entry = null;
@@ -385,7 +402,7 @@
       var fam = { viewer: viewer, fid: f.id, name: f.name, joined: "2026-09-10", canEdit: demoPermit(viewer, "familyEdit"),
         canReadCouncils: demoPermit(viewer, "archive"), canReadMonthly: demoPermit(viewer, "mreports"), canReadFinance: finance, canReadPayments: finance,
         canRegister: manage, canEditPackage: manage, canEditLesson: manage, canStop: manage && demoFamilyKids(f.id).some(function (s) { return s.active; }),
-        kids: demoFamilyKids(f.id).map(function (s) { return Object.assign({}, s, { courses: s.active ? s.courses.slice() : [] }); }) };
+        kids: demoFamilyKids(f.id).map(function (s) { return Object.assign({}, s, { courses: demoCourses(s, viewer) }); }) };
       if (demoPermit(viewer, "familyPhone")) fam.phone = f.phone;
       if (finance) {
         fam.money = Object.assign(PAYS.status(f.id), { month: DATA.month, lastPay: f.payments[0] || null });
