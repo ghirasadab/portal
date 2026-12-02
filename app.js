@@ -6,6 +6,33 @@
   // البورتال الجديد (/next/): الدخول بالحساب وتقرير المجلس الإلزامي. البوابة القديمة (الجذر) تبقى كما كانت حتى التعميم.
   var NX = !!window.PORTAL_LOGIN;
   if (NX) document.documentElement.classList.add("nx");
+  document.head.insertAdjacentHTML("beforeend", `<style>
+    :is(button:not(:disabled), a[href], summary, select:not(:disabled), [role="button"]:not([aria-disabled="true"]),
+        input:is([type="checkbox"], [type="radio"]):not(:disabled),
+        label:has(input:is([type="checkbox"], [type="radio"]):not(:disabled))) { cursor: pointer; }
+    :is(summary, a[href], .link-btn, .pf-link, .pf-edit, .pf-back, .tname-link, .ev-report-name) {
+      color: var(--green);
+      font-weight: 700;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    :is(summary, .link-btn, .pf-link, .pf-edit, .tname-link, .ev-report-name) { cursor: pointer; }
+    summary { width: fit-content; }
+    :is(summary, a[href], .link-btn, .pf-link, .pf-edit):hover { text-decoration-thickness: 2px; }
+    .ghost:not(:disabled) { color: var(--green); background: var(--mint); border-color: var(--green); }
+    :is(.chip, .tab, .st-btn, .seg button):not(.on):not(:disabled) { color: var(--green); }
+    .inv-family-row:is([data-pf], [data-cf], [data-sf], [data-sc], [data-lc], [data-zc], [data-zf], [data-wf]) {
+      cursor: pointer;
+      border-inline-start: 3px solid var(--green);
+    }
+    .inv-family-row:is([data-pf], [data-cf], [data-sf], [data-sc], [data-lc], [data-zc], [data-zf], [data-wf]):hover { background: var(--mint); }
+    :is(button, a[href], summary, select, input, [role="button"]):focus-visible {
+      outline: 2px solid var(--green);
+      outline-offset: 3px;
+    }
+    .link-btn.light { color: #fff; }
+    button:disabled, [role="button"][aria-disabled="true"] { cursor: default; }
+  </style>`);
   var TOKEN_KEY = "ga-portal-token";
   var D = null;            // بيانات الشهر من الخادم
   var dateKey = "";        // اليوم المختار
@@ -4976,7 +5003,6 @@
   var PF_STACK = [], PF_SEQ = 0, PF_STU_PANEL = null;
   (function pfStyles() {
     document.head.insertAdjacentHTML("beforeend", "<style>" +
-      "a.pf-link{color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:var(--orange,#E65100);text-underline-offset:4px;cursor:pointer}" +
       "#pfWrap{position:fixed;inset:0;z-index:58;background:var(--bg);overflow:auto;padding:14px 12px 40px}#pfWrap .pf-in{max-width:760px;margin:0 auto}" +
       ".pf-back{background:none;border:0;color:var(--green);font:inherit;font-weight:700;font-size:14px;padding:4px 0;cursor:pointer;margin:0 0 6px}" +
       ".pf-h{font-family:Kufam,Cairo,sans-serif;color:var(--green);margin:0 0 2px;font-size:22px}.pf-sub{color:var(--muted);font-size:13.5px;margin:0 0 10px}" +
@@ -4991,8 +5017,8 @@
       ".pf-rep{white-space:pre-wrap;font-size:13.5px;margin:6px 0 0}#pfHits{margin:0 0 10px}#pfHits .pf-hit{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 10px;margin:3px 0 0 4px;font-size:13.5px;background:var(--card)}" +
       "</style>");
   })();
-  function pfStu(code, name) { return code ? '<a class="pf-link" data-pst="' + esc(code) + '">' + esc(name) + "</a>" : esc(name); }
-  function pfFam(fid, name) { return fid && ROLE !== "teacher" ? '<a class="pf-link" data-pfm="' + esc(fid) + '">' + esc(name) + "</a>" : esc(name); }
+  function pfStu(code, name) { return code ? '<button type="button" class="link-btn pf-link" data-pst="' + esc(code) + '">' + esc(name) + "</button>" : esc(name); }
+  function pfFam(fid, name) { return fid && ROLE !== "teacher" ? '<button type="button" class="link-btn pf-link" data-pfm="' + esc(fid) + '">' + esc(name) + "</button>" : esc(name); }
   function pfTeacherLink(name, full) {
     return ROLE !== "teacher" && name
       ? '<button type="button" class="link-btn pf-link" data-pft="' + esc(name) + '">' + esc(full || name) + "</button>"
@@ -5037,6 +5063,7 @@
       if (kind === "t") pfBindTeacher(inn, r, seq);
       if (kind === "f") pfBindFamily(inn, r, seq);
       if (kind === "f" || kind === "s") pfBindEdits(inn, kind, r, seq);
+      if (kind === "f" || kind === "s") pfBindReports(inn, r);
       var stuAction = inn.querySelector("[data-pf-stu-panel]");
       if (stuAction) stuAction.onclick = function () { pfStuOpen(inn, kind, id); };
       inn.querySelector(".pf-back").focus();
@@ -5214,6 +5241,61 @@
       }).join("") + "</details>" : "") +
       (list.length < 3 ? '<p class="note" style="margin:8px 0 0">يظهر الرسم البياني للتطور حين تتجمع ثلاثة أشهر من التقارير.</p>' : "") + "</section>";
   }
+  function pfRecordPanels(r) {
+    var panels = [];
+    if (r.canReadCouncils) panels.push(["councils", "تقارير المجالس"]);
+    if (r.canReadMonthly) panels.push(["monthly", "التقارير الشهرية للأسرة"]);
+    if (r.canReadFinance) panels.push(["finance", r.code ? "تفاصيل رسوم الطالب" : "تفاصيل الفاتورة والأرصدة"]);
+    if (!panels.length) return "";
+    return '<section class="card"><h3>' + (r.code ? "أرشيف التقارير" : "التقارير وتفاصيل الحساب") + '</h3>' + panels.map(function (item) {
+      return '<details data-pf-record="' + item[0] + '"><summary>' + item[1] + '</summary>' +
+        (item[0] === "councils" ? '<label>عرض شهر محدد <input type="month" data-pf-council-month></label>' : '') +
+        '<div class="hist-box"></div></details>';
+    }).join("") + '</section>';
+  }
+  function pfBindReports(inn, r) {
+    inn.querySelectorAll("[data-pf-record]").forEach(function (panel) {
+      var loaded = false, seq = 0, box = panel.querySelector(".hist-box");
+      var kind = panel.dataset.pfRecord, monthFilter = panel.querySelector("[data-pf-council-month]");
+      function load() {
+        if (!panel.open || loaded) return;
+        loaded = true;
+        var request = ++seq, month = monthFilter ? monthFilter.value : "";
+        box.textContent = "جارٍ التحميل…";
+        var call = kind === "finance" ? api("famFin", { familyId: r.fid }) :
+          api("pfProfileReports", r.code ? { code: r.code, kind: kind, month: month } : { fid: r.fid, kind: kind, month: month });
+        call.then(function (result) {
+          if (request !== seq) return;
+          if (kind === "monthly") {
+            box.innerHTML = result.months.map(function (month) {
+              return '<div><button type="button" class="link-btn" data-pf-report-month="' + esc(month) + '">فتح تقرير ' + esc(month) + '</button></div>';
+            }).join("") || '<p class="note">لا تقارير شهرية معتمدة لهذه الأسرة.</p>';
+          } else if (kind === "finance") {
+            var currency = result.family && result.family.usd;
+            var kids = r.code ? result.kids.filter(function (k) { return k.code === r.code; }) : result.kids;
+            box.innerHTML = (!r.code && result.family ? '<p class="note">الرصيد السابق: ' + pmoney(result.family.prior, currency) + ' · تقدير الشهر القادم: ' +
+              pmoney(result.family.nextEstimate, currency) + '</p>' : '') +
+              (kids.length ? '<div class="tw"><table class="pf-t"><thead><tr><th>الطالب</th><th>الباقة</th><th>المنجَز</th><th>رسوم المجلس</th><th>الفاتورة</th></tr></thead><tbody>' +
+              kids.map(function (k) { return '<tr><td>' + (r.code ? esc(k.name) : pfStu(k.code, k.name)) + '</td><td>' + esc(k.pkg) + '</td><td>' + esc(k.done) +
+                '</td><td>' + pmoney(k.rate, currency) + '</td><td>' + pmoney(k.invoice, currency) + '</td></tr>'; }).join("") + '</tbody></table></div>' : '<p class="note">لا توجد بنود للفاتورة.</p>');
+          } else {
+            box.innerHTML = result.reports.map(function (x) {
+              return '<div class="hist-item"><b>' + esc(fmtDate(x.date)) + '</b> · ' + esc([x.teacher, x.unit, x.status].filter(Boolean).join(" · ")) +
+                (x.students && x.students.length ? '<div class="note">' + esc(x.students.join("، ")) + '</div>' : '') +
+                reportHtml(x) + '</div>';
+            }).join("") || '<p class="note">لا توجد تقارير مجالس مسجّلة.</p>';
+            if (result.limit && result.reports.length === result.limit) box.insertAdjacentHTML("afterbegin", '<p class="note">أحدث ' + result.limit + ' تقريرًا.</p>');
+          }
+        }).catch(function (err) { if (request === seq) { loaded = false; box.textContent = "⚠ " + err.message; } });
+      }
+      panel.addEventListener("toggle", load);
+      if (monthFilter) monthFilter.addEventListener("change", function () { loaded = false; load(); });
+      box.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-pf-report-month]");
+        if (button) mrOpenFamily(button.dataset.pfReportMonth, r.fid, true);
+      });
+    });
+  }
   function pfMoveTxt(m) {
     var f = pfTeacherLink(m.from, m.fromFull), t = pfTeacherLink(m.to, m.toFull);
     if (m.kind === "نقل") return "نُقل من " + f + " إلى " + t;
@@ -5255,7 +5337,7 @@
     h += "</section>" + (r.canEditPackage ? pfPackageForm(r, false) : "") + pfIniHtml(r) + pfProgressHtml(r.progress || [], teach);
     if (r.entry && r.entry.report) h += '<section class="card"><details><summary class="link-btn" style="font-weight:700">تقرير تقييم الدخول (' + esc(pfDate(r.entry.date)) + ")</summary>" + (r.entry.teacher ? '<p class="note">' + pfTeacherLink(r.entry.teacher) + '</p>' : "") +
       '<p class="pf-rep">' + esc(r.entry.report) + "</p></details></section>";
-    return h;
+    return h + pfRecordPanels(r);
   }
   // ---------- التقييم المبدئي وتعديل السن ----------
   var PF_LVS = ["ممتاز", "جيد جدًا", "جيد", "يحتاج متابعة"],
@@ -5347,6 +5429,10 @@
     var inn = document.querySelector("#pfWrap .pf-in"); if (!inn) return;
     var back = inn.querySelector(".pf-back"), keep = back ? back.outerHTML : "";
     inn.innerHTML = keep + pfStudentHtml(r); PF_CUR = r;
+    pfBindEdits(inn, "s", r, PF_SEQ);
+    pfBindReports(inn, r);
+    var action = inn.querySelector("[data-pf-stu-panel]");
+    if (action) action.onclick = function () { pfStuOpen(inn, "s", r.code); };
   }
   function pfVal(id) { var e = $(id); return e ? e.value : ""; }
   document.addEventListener("click", function (e) {
@@ -5388,7 +5474,7 @@
       return '<div class="pf-kid">' + pfStu(k.code, k.name) + ' <span class="note">· ' + esc(pfAge(k.age)) + "</span>" + (k.active ? "" : ' <span class="mr-pill back">موقوف</span>') +
         (k.courses.length ? k.courses.map(function (c) { return pfCourse(c) + (r.canEditLesson ? pfLessonForm(c, k.code) : ""); }).join("") : '<div class="note">' + (k.active ? "لا معلم مسجّل له الآن." : k.last ? "كان لدى " + esc(k.last) + "." : "") + "</div>") + "</div>";
     }).join("") + "</section>";
-    return h;
+    return h + pfRecordPanels(r);
   }
   function pfBindFamily(inn, r, seq) {
     var card = inn.querySelector(".card"), m = r.money;
