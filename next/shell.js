@@ -1,4 +1,4 @@
-/* بورتال غراس: ربط الشريط الجانبي بصفحة المدير، دون تعديل app.js. */
+/* التنقل والبحث في نسختي البوابة. */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -13,22 +13,59 @@
     var b = tabs.querySelector('[data-atab="' + g[1] + '"]');
     if (b) b.insertAdjacentHTML("beforebegin", '<div class="nav-grp">' + g[0] + "</div>");
   });
-  document.body.insertAdjacentHTML("beforeend", '<div id="navScrim"></div>');
+  document.body.insertAdjacentHTML("beforeend", '<div id="navScrim" aria-hidden="true"></div>' +
+    '<nav id="legacyNav" class="portal-drawer" aria-label="تنقل المعلم" hidden>' +
+    '<button type="button" data-legacy-tab="app">المجالس</button>' +
+    '<button type="button" data-legacy-tab="myStats">إحصاءاتي</button></nav>');
+  var trigger = $("navBtn"), legacy = $("legacyNav"), teacher = $("tNav");
+  var drawer = null;
+  tabs.id = "adminNav";
+  tabs.classList.add("portal-drawer");
+  if (teacher) teacher.classList.add("portal-drawer");
+  [tabs, teacher, legacy].filter(Boolean).forEach(function (nav) { nav.inert = true; });
+  document.body.classList.add("portal-navigation");
 
-  function close() { document.body.classList.remove("nav-open"); }
+  function setOpen(open, restoreFocus) {
+    document.body.classList.toggle("nav-open", open);
+    trigger.setAttribute("aria-expanded", String(open));
+    if (drawer) {
+      drawer.inert = !open;
+      if (open) {
+        var first = drawer.querySelector("button.on:not([hidden]), button[aria-current]:not([hidden])") ||
+          drawer.querySelector("button:not([hidden])");
+        if (first) first.focus();
+      }
+    }
+    if (restoreFocus) trigger.focus();
+  }
   function route() {
     var t = ROUTES[(location.hash || "").slice(1)];
     var cur = tabs.querySelector(".tab.on");
     if (!t || (cur && cur.getAttribute("data-atab") === t)) return;
     var b = tabs.querySelector('[data-atab="' + t + '"]');
-    if (b) b.click();
+    if (b && !b.hidden) b.click();
   }
   function sync() {
     var on = !AV.hidden;
     document.body.classList.toggle("is-admin", on);
-    if (!on) close(); else route();
+    var isLegacy = !on && (!teacher || teacher.hidden) && (!$("app").hidden || !$("myStats").hidden);
+    legacy.hidden = !isLegacy;
+    var next = on ? tabs : teacher && !teacher.hidden ? teacher : isLegacy ? legacy : null;
+    if (next !== drawer) { setOpen(false); drawer = next; }
+    document.body.classList.toggle("has-portal-nav", !!drawer);
+    if (drawer) trigger.setAttribute("aria-controls", drawer.id);
+    else trigger.removeAttribute("aria-controls");
+    var archive = tabs.querySelector('[data-atab="arch"]');
+    $("gSearch").hidden = !on || !archive || archive.hidden;
+    if (on) route();
+    legacy.querySelectorAll("[data-legacy-tab]").forEach(function (button) {
+      if (!$(button.dataset.legacyTab).hidden) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
   }
-  new MutationObserver(sync).observe(AV, { attributes: true, attributeFilter: ["hidden"] });
+  var observer = new MutationObserver(sync);
+  [AV, $("app"), $("myStats"), teacher, tabs.querySelector('[data-atab="arch"]')].filter(Boolean)
+    .forEach(function (node) { observer.observe(node, { attributes: true, attributeFilter: ["hidden"] }); });
   sync();
   window.addEventListener("hashchange", function () { if (!AV.hidden) route(); });
 
@@ -36,32 +73,48 @@
     var b = e.target.closest("[data-atab]"); if (!b) return;
     var n = NAME[b.getAttribute("data-atab")];
     if (n) { try { history.replaceState(null, "", "#" + n); } catch (x) {} }
-    close();
+    if (document.body.classList.contains("nav-open")) setOpen(false, drawer === tabs && tabs.contains(document.activeElement));
   });
-  // على الكمبيوتر يصغّر الزر القائمة إلى أيقونات ويحفظ الاختيار، وعلى الموبايل يفتحها ويغلقها
-  var wide = window.matchMedia("(min-width: 861px)");
-  function mini(on) {
-    document.body.classList.toggle("nav-mini", on);
-    try { localStorage.setItem("ga-nav-mini", on ? "1" : ""); } catch (x) {}
-    document.querySelectorAll(".admin-tabs .tab, #tNav button").forEach(function (b) { if (on) b.title = b.textContent.replace(/\s+/g, " ").trim(); else b.removeAttribute("title"); });
-  }
-  try { if (localStorage.getItem("ga-nav-mini") === "1") document.body.classList.add("nav-mini"); } catch (x) {}
-  $("navBtn").addEventListener("click", function () {
-    if (wide.matches && (document.body.classList.contains("is-admin") || document.body.classList.contains("is-teacher"))) mini(!document.body.classList.contains("nav-mini"));
-    else document.body.classList.toggle("nav-open");
+  if (teacher) teacher.addEventListener("click", function (event) {
+    if (event.target.closest("[data-tv]")) setOpen(false, true);
   });
-  // عناوين الأيقونات للأزرار التي تُضاف بعد التحميل
-  setTimeout(function () { if (document.body.classList.contains("nav-mini")) mini(true); }, 2500);
-  document.addEventListener("mouseover", function (e) { var b = document.body.classList.contains("nav-mini") && e.target.closest && e.target.closest(".admin-tabs .tab, #tNav button"); if (b && !b.title) b.title = b.textContent.replace(/\s+/g, " ").trim(); });
-  $("navScrim").addEventListener("click", close);
+  legacy.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-legacy-tab]");
+    if (!button) return;
+    if ($(button.dataset.legacyTab).hidden) $(button.dataset.legacyTab === "app" ? "msBack" : "myStatsBtn").click();
+    setOpen(false, true);
+  });
+  trigger.addEventListener("click", function () {
+    if (drawer) setOpen(!document.body.classList.contains("nav-open"));
+  });
+  $("navScrim").addEventListener("click", function () { setOpen(false, true); });
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape" || !document.body.classList.contains("nav-open")) return;
+    event.preventDefault();
+    setOpen(false, true);
+  });
   // شعار غراس يعيد المدير إلى «العمل اليومي»
   if ($("brandHome")) $("brandHome").addEventListener("click", function () { if (!AV.hidden) { var b = tabs.querySelector('[data-atab="today"]'); if (b) b.click(); window.scrollTo(0, 0); } });
 
-  // البحث الشامل: ينقل إلى الأرشيف ويشغّل البحث الموجود فيه
-  $("gSearch").addEventListener("keydown", function (e) {
-    if (e.key !== "Enter") return;
-    var q = this.value.trim(); if (!q) return;
-    tabs.querySelector('[data-atab="arch"]').click();
-    $("aQ").value = q; $("aGo").click();
+  // يعرض نتائج الأرشيف مع بقاء المؤشر في خانة البحث العلوية أثناء الكتابة.
+  var search = $("gSearch"), archiveInput = $("aQ");
+  function copySearch(immediate) {
+    var archive = tabs.querySelector('[data-atab="arch"]');
+    if (search.hidden || !archive || archive.hidden) return;
+    if (search.value.trim().length >= 2 && !archive.classList.contains("on")) {
+      archive.click();
+      search.focus();
+    }
+    archiveInput.value = search.value;
+    if (immediate) $("aGo").click();
+    else archiveInput.dispatchEvent(new Event("input"));
+  }
+  search.addEventListener("input", function (event) { if (!event.isComposing) copySearch(false); });
+  search.addEventListener("compositionend", function () { copySearch(false); });
+  search.addEventListener("keydown", function (event) {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    copySearch(true);
   });
+  archiveInput.addEventListener("input", function () { search.value = archiveInput.value; });
 })();
