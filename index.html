@@ -1,13 +1,11 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<!-- [ملف next] يُرفع داخل مجلد next فقط. البورتال الجديد: الدخول بالبريد وكلمة السر -->
+<!-- [ملف الجذر] يُرفع في جذر المستودع جنب app.js -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>بورتال غراس</title>
-<meta name="theme-color" content="#14461A">
-<link rel="manifest" href="manifest.webmanifest?v=202610281805">
+<title>بوابة المعلمين — غراس الأدب</title>
 <script>
   // الوضع الداكن: نفس إعداد موقع غراس الأدب
   (function () {
@@ -19,39 +17,32 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="icon" type="image/png" href="/icon-32.png?v=202610281800" sizes="32x32">
-<link rel="icon" type="image/png" href="/icon-192.png?v=202610281800" sizes="192x192">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=202610281800">
-<link rel="stylesheet" href="/style.css?v=202611302103">
-<link rel="stylesheet" href="admin-shell.css?v=202611221900">
-<link rel="stylesheet" href="nx-theme.css?v=202611300445">
-<script src="/vendor/html2canvas.min.js"></script>
-<script src="/vendor/qrcode.min.js"></script>
-<script src="/vendor/jszip.min.js"></script>
-<script src="/vendor/FileSaver.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Kufam:wght@600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="icon-32.png?v=202610281800" sizes="32x32">
+<link rel="icon" type="image/png" href="icon-192.png?v=202610281800" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=202610281800">
+<link rel="stylesheet" href="style.css?v=202612010040">
+<link rel="stylesheet" href="next/admin-shell.css?v=202611221900">
+<script src="vendor/html2canvas.min.js"></script>
+<script src="vendor/qrcode.min.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/FileSaver.min.js"></script>
 </head>
 <body>
 <header class="top">
-  <div class="top-in nx-top">
-    <div class="top-start">
-      <button type="button" class="icon-btn" id="navBtn" aria-label="القائمة" data-l="القائمة">☰</button>
-      <span class="who" id="who"></span>
-    </div>
-    <div class="top-mid">
+  <div class="top-in">
     <div class="brand">
-      <span class="brand-logo" id="brandHome" title="الرئيسية"><img src="/logo-white.png" alt="غراس الأدب" width="81" height="40"></span>
+      <span class="brand-logo"><img src="https://ghiras-adab.com/wp-content/uploads/2026/10/ghiras-adab-logo-cropped.png" alt="غراس الأدب" width="76" height="46"></span>
       <div class="brand-sub">بوابة المعلمين</div>
     </div>
-    <input id="gSearch" class="gsearch" type="search" placeholder="ابحث: طالب أو أسرة أو رمز أو معلم" aria-label="بحث شامل" autocomplete="off">
-    </div>
-    <div class="top-end">
+    <input id="gSearch" class="gsearch" type="search" placeholder="ابحث في الأرشيف: طالب أو أسرة أو رمز أو معلم" aria-label="بحث شامل" autocomplete="off">
     <div class="top-tools">
+      <button type="button" class="icon-btn" id="navBtn" aria-label="القائمة">☰</button>
+      <span class="who" id="who"></span>
       <select id="month" class="month-sel" aria-label="الشهر" hidden></select>
-      <button type="button" class="icon-btn" id="myStatsBtn" title="إحصاءاتي" aria-label="إحصاءاتي" data-l="إحصاءاتي" hidden>📊</button>
-      <button type="button" class="icon-btn" id="refresh" title="تحديث" aria-label="تحديث" data-l="تحديث">⟳</button>
-      <button type="button" class="icon-btn" id="theme" title="الوضع الداكن" aria-label="تبديل الوضع الداكن" data-l="الوضع الداكن">◐</button>
-    </div>
+      <button type="button" class="icon-btn" id="myStatsBtn" title="إحصاءاتي" aria-label="إحصاءاتي" hidden>📊</button>
+      <button type="button" class="icon-btn" id="refresh" title="تحديث" aria-label="تحديث">⟳</button>
+      <button type="button" class="icon-btn" id="theme" title="الوضع الداكن" aria-label="تبديل الوضع الداكن">◐</button>
     </div>
   </div>
 </header>
@@ -60,7 +51,7 @@
   <div id="msg" class="msg" role="status" hidden></div>
 
   <section id="gate" class="card gate" hidden>
-    <h1>مرحبًا بك في بورتال غراس</h1>
+    <h1>مرحبًا بك في بوابة المعلمين</h1>
     <p id="gateText">افتح البوابة من الرابط الخاص بك الذي أرسلته إليك الإدارة.</p>
   </section>
 
@@ -331,11 +322,9 @@
   </div>
 </main>
 
-<script>window.PORTAL_LOGIN = true;</script>
-<script src="/config.js?v=202611291630"></script>
-<script src="/demo.js?v=202611302100"></script>
-<script src="/app.js?v=202611302105"></script>
-<script src="shell.js?v=202611292345"></script>
-<script src="keys.js?v=202611300150"></script>
+<script src="config.js?v=202611291630"></script>
+<script src="demo.js?v=2026120203"></script>
+<script src="app.js?v=2026120202"></script>
+<script src="next/shell.js?v=202612010140"></script>
 </body>
 </html>

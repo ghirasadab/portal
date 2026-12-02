@@ -4,7 +4,11 @@
   var ADMIN_DEMO = /[?&]demo=(admin|sub|cs)/.test(location.search);
   var DEMO_ROLE = (/[?&]demo=(admin|sub|cs)/.exec(location.search) || [0, ""])[1];   // admin | sub | cs
   var DEMO_PERMS = { sub: { overview: true, salaries: false, money: false, evals: true, archive: true, holidays: true, students: true, waitlist: true, requests: true, mreports: true, messages: true },
-    cs: { overview: false, salaries: false, money: false, evals: true, archive: true, holidays: false, students: true, waitlist: true, requests: true, mreports: false, messages: true } };
+    cs: { overview: false, salaries: false, money: false, evals: true, archive: true, holidays: false, students: false, waitlist: true, requests: true, mreports: false, messages: true } };
+  var demoProfilePermissions = ["familyPhone", "familyEdit", "familyPay", "familyHistory", "familyRegister", "studentLessons", "studentLessonDetails", "studentPackage", "familyPackage"];
+  Object.keys(DEMO_PERMS).forEach(function (role) {
+    demoProfilePermissions.forEach(function (key) { DEMO_PERMS[role][key] = true; });
+  });
   var today = new Date(), y = today.getFullYear(), mo = today.getMonth();
   var months = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
   var wds = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -35,7 +39,9 @@
           { col: 6, name: "طالبة ثانية", code: "ط.9003", parent: "أسرة تجريبية", cells: cells(function (i) { return i % 7 === 3 ? 20 : 0; }) },
           { col: 7, name: "طالبة ثالثة", code: "ط.9004", parent: "أسرة ثانية", cells: cells(function (i) { return i % 7 === 3 ? 10 : 0; }) }] },
       { type: "single", cat: "مجلس تأسيس", days: "السبت", key: "S:ط.9005", title: "طالب تأسيس",
-        members: [{ col: 8, name: "طالب تأسيس", code: "ط.9005", parent: "أسرة ثالثة", cells: cells(function (i) { return i % 7 === 6 ? 45 : 0; }) }] }
+        members: [{ col: 8, name: "طالب تأسيس", code: "ط.9005", parent: "أسرة ثالثة", cells: cells(function (i) { return i % 7 === 6 ? 45 : 0; }) }] },
+      { type: "single", cat: "مجلس قرآن", days: tw, key: "S:ط.9006", title: "طالب القرآن",
+        members: [{ col: 9, name: "طالب القرآن", code: "ط.9006", parent: "ولي أمر تجريبي", cells: cells(function (i) { return i % 7 === 1 ? 45 : 0; }) }] }
     ],
     lastReports: { "S:ط.9001": { date: dates[0].key, studied: "قصيدة «الأطلال» — الأبيات الخمسة الأولى.", performance: "", notes: "", homework: "حفظ الأبيات الخمسة.", individual: "" } }
   };
@@ -143,10 +149,16 @@
     if (p.action === "mrSetting") { MRD.teacherSend = !!p.teacherSend; return { teacherSend: MRD.teacherSend }; }
     if (p.action === "mrFamSent") { MRD.sentFam[p.fid] = key(today) + " 18:40 · المدير"; return { marked: 2, at: MRD.sentFam[p.fid] }; }
     if (p.action === "mrFamily") {
-      if (MRD.st !== "معتمد") throw new Error("لا توجد تقارير معتمدة لهذه الأسرة في نوفمبر 2026.");
-      var f = fams().filter(function (x) { return x.fid === p.fid; })[0], rr = R();
-      return { month: rr.month, fid: f.fid, name: f.name, phone: f.phone, units: rr.units.map(function (u, ui) { return { key: u.key, title: u.title, teacher: "أ. معلم تجريبي", ses: u.ses, gl: u.gl, group: u.members.length > 1,
-        members: u.members.filter(function (m, i) { return MRD.units[ui].members[i].fam === p.fid; }) }; }).filter(function (u) { return u.members.length; }) };
+      var viewer = ADMIN_DEMO && !p.as ? DEMO_ROLE : "teacher";
+      if (!demoPermit(viewer, "mreports") && !(viewer === "teacher" && MRD.teacherSend)) throw new Error("ليست لديك صلاحية عرض تقرير الأسرة.");
+      var family = demoFamily(p.fid), rr = R();
+      return { month: rr.month, from: rr.from, to: rr.to, fid: family.id, name: family.name, phone: viewer === "teacher" ? "" : family.phone,
+        units: demoFamilyKids(family.id).filter(function (s) { return s.courses.length; }).map(function (s) {
+          var course = s.courses[0], quran = /قرآن/.test(course.cat);
+          return { teacher: course.teacher, kind: quran ? "quran" : "adab", group: !!course.group,
+            ses: quran ? "مراجعة سورة الملك." : "التدريب على القراءة ومراجعة المحفوظ.",
+            members: [{ code: s.code, name: s.name, att: 4, p: { lv: "جيد جدًا", sum: "أظهر تقدمًا في المجالس.", nx: "مراجعة ما دُرس." } }] };
+        }) };
     }
     throw new Error("غير متاح في التجربة.");
   }
@@ -183,9 +195,118 @@
   }
   // صفحة الطالب وصفحة الأسرة (وهمية)
   var PF_INI_DEMO = null, PF_AGE = null, PF_TD = {};
+  var demoTeachers = ["أ. معلم تجريبي", "أ. معلمة تجريبية"];
+  var demoMethods = ["فودافون كاش", "إنستاباي", "تحويل بنكي", "نقدًا"];
+  var demoStudents = DATA.units.flatMap(function (unit) {
+    return unit.members.map(function (member) {
+      var fid = member.parent === "أسرة تجريبية" ? "س.0002" : member.parent === "أسرة ثانية" || member.parent === "أسرة ثالثة" ? "س.0003" : "س.0001";
+      return { code: member.code, name: member.name, age: "9", fid: fid, active: true, pkg: 8, price: 100,
+        courses: [{ teacher: demoTeachers[0], cat: unit.cat, days: unit.days, group: unit.type === "group", groupKey: unit.type === "group" ? unit.key : "", column: member.col, month: DATA.month }] };
+    });
+  });
+  var demoSequence = 9100;
+  PAYS.fams.forEach(function (family) { family.phone = "201012345678"; });
+  function demoPermit(viewer, permission) {
+    return viewer === "admin" || !!(DEMO_PERMS[viewer] && DEMO_PERMS[viewer][permission]);
+  }
+  function demoStudent(code) {
+    var student = demoStudents.find(function (item) { return item.code === code; });
+    if (!student) throw new Error("الطالب غير موجود في التجربة.");
+    return student;
+  }
+  function demoFamily(fid) {
+    var family = PAYS.find(fid);
+    if (!family) throw new Error("الأسرة غير موجودة في التجربة.");
+    return family;
+  }
+  function demoFamilyKids(fid) { return demoStudents.filter(function (student) { return student.fid === fid; }); }
+  function demoProfileAction(p, viewer) {
+    var staff = viewer !== "teacher", manage = demoPermit(viewer, "students");
+    var finance = demoPermit(viewer, "money"), family, students, student;
+    if (p.action === "pfProfileReports") {
+      if (p.kind === "monthly") {
+        if (!demoPermit(viewer, "mreports")) throw new Error("ليست لديك صلاحية عرض التقارير الشهرية للأسرة.");
+        demoFamily(p.fid);
+        return { months: ["نوفمبر 2026"] };
+      }
+      if ((!staff && p.fid) || (staff && !demoPermit(viewer, "archive"))) throw new Error("ليست لديك صلاحية عرض التقارير.");
+      students = p.fid ? demoFamilyKids(p.fid) : [demoStudent(p.code)];
+      var councilReports = students.filter(function (s) { return s.courses.length; }).map(function (s) {
+        var course = s.courses[0];
+        return { date: "2026-11-18", teacher: course.teacher, unit: course.cat, students: p.fid ? [s.name] : [], status: "حضر",
+          studied: /قرآن/.test(course.cat) ? "مراجعة سورة الملك." : "مراجعة المادة السابقة والتدريب على القراءة.", homework: "مراجعة ما دُرس." };
+      });
+      var codes = new Set(students.map(function (s) { return s.code; }));
+      var savedReports = DATA.units.filter(function (u) { return u.members.some(function (m) { return codes.has(m.code); }); }).flatMap(function (u) {
+        return (reports[u.key] || []).map(function (r) { return Object.assign({ teacher: DATA.teacher, unit: u.cat }, r); });
+      });
+      return { reports: savedReports.concat(councilReports).filter(function (r) { return !p.month || r.date.slice(0, 7) === p.month; }) };
+    }
+    if (p.action === "pfFamilySave") {
+      if (!demoPermit(viewer, "familyEdit")) throw new Error("ليست لديك صلاحية تعديل الأسرة.");
+      family = demoFamily(p.fid);
+      var name = String(p.name || "").trim(), phone = p.phone === undefined ? family.phone : String(p.phone).replace(/\D/g, "");
+      if (!name || !/^\d{10,15}$/.test(phone)) throw new Error("راجع الاسم ورقم واتساب.");
+      family.name = name; family.phone = phone;
+      return { saved: true };
+    }
+    if (p.action === "pfFamilyPayments" || p.action === "pfFamilyPay" || p.action === "famFin") {
+      if (!finance) throw new Error("ليست لديك صلاحية الماليات.");
+      family = demoFamily(p.fid || p.familyId);
+      if (p.action === "pfFamilyPayments") return { payments: family.payments.slice() };
+      if (p.action === "famFin") return { family: { usd: family.usd, prior: family.previous, nextEstimate: family.invoice }, kids: demoFamilyKids(family.id).map(function (s) {
+        return { code: s.code, name: s.name, pkg: s.pkg, rate: s.price, done: s.active ? 3 : 0, invoice: s.active ? s.pkg * s.price : 0 };
+      }) };
+      var amount = Number(p.amount);
+      if (!(amount > 0) || (p.full && (amount !== family.remaining || p.month !== DATA.month))) throw new Error("راجع مبلغ الدفعة والرصيد المتبقي.");
+      family.paid += amount; family.remaining = Math.max(0, family.invoice + family.previous - family.paid);
+      family.payments.unshift({ date: p.date, amount: amount, month: p.month, method: p.method, notes: p.notes });
+      return { saved: true };
+    }
+    if (!/^(pfFamilyRegister|pfStudentLesson|pfLessonSave|pfPackageSave|pfStopStudent|pfStopFamily)$/.test(p.action)) return null;
+    if (!manage) throw new Error("ليست لديك صلاحية إدارة الطلاب.");
+    if (p.action === "pfFamilyRegister") {
+      family = demoFamily(p.fid);
+      student = { code: "ط." + (++demoSequence), name: p.name, age: p.age, fid: family.id, active: true, pkg: Number(p.package) || 0,
+        price: Number(p.price), courses: p.teacher ? [{ teacher: p.teacher, cat: p.category || "مجلس فردي", days: p.days || "", column: demoSequence, month: DATA.month }] : [] };
+      demoStudents.push(student);
+      return { reg: { code: student.code, name: student.name, parent: family.name, familyId: family.id, price: student.price }, message: p.teacher ? "أُضيف الطالب إلى المعلم." : "" };
+    }
+    students = p.fid ? demoFamilyKids(p.fid).filter(function (s) { return s.active; }) : [demoStudent(p.code)];
+    if (p.action === "pfPackageSave") {
+      return { results: students.map(function (s) {
+        if (p.pkg !== "") s.pkg = Number(p.pkg);
+        if (p.price !== "") s.price = Number(p.price);
+        return { name: s.name, ok: true, message: "حُفظت الباقة والرسوم." };
+      }) };
+    }
+    if (/^pfStop/.test(p.action)) {
+      students.forEach(function (s) { if (p.when === "now") s.active = false; });
+      return { message: p.when === "now" ? "أُوقفت المجالس." : "جُدول إيقاف المجالس للشهر القادم.", warnings: [], sent: 0, missing: [] };
+    }
+    student = students[0];
+    if (p.action === "pfLessonSave") {
+      var selected = student.courses.find(function (course) { return course.column === Number(p.column) && course.teacher === p.teacher; });
+      if (!selected || (selected.group && !p.confirmGroup)) throw new Error("اختر مجلسًا وأكّد تعديل المجموعة.");
+      demoStudents.forEach(function (s) { s.courses.forEach(function (course) {
+        if (course === selected || (selected.groupKey && selected.groupKey === course.groupKey)) {
+          course.cat = p.cat; course.days = p.days;
+        }
+      }); });
+      return { saved: true };
+    }
+    if (p.operation === "stuMove") student.courses = student.courses.filter(function (course) { return course.teacher !== p.fromTeacher; });
+    if (p.operation === "stuLeave") {
+      student.courses = student.courses.filter(function (course) { return course.teacher !== p.teacher || !course.group; });
+    }
+    student.courses.push({ teacher: p.teacher, cat: p.category || "مجلس فردي", days: p.days || "", column: ++demoSequence, month: DATA.month });
+    return { message: "حُفظ تعديل دروس الطالب." };
+  }
   function DEMO_PF(p) {
     var names = { "أ. معلم تجريبي": "معلم تجريبي أحمد", "أ. معلمة تجريبية": "معلمة تجريبية سالم" };
     var viewer = ADMIN_DEMO && !p.as ? DEMO_ROLE : "teacher";
+    var action = demoProfileAction(p, viewer);
+    if (action) return action;
     if (p.action === "pfTeacher") {
       if (viewer === "teacher") throw new Error("ملف المعلم للإدارة.");
       var tn = p.teacher, nm = names[tn] || tn;
@@ -201,7 +322,15 @@
       PF_TD[p.teacher] = Object.assign({}, PF_TD[p.teacher], d); names[p.teacher] = d.name; return { saved: true };
     }
     if (p.action === "pfNames") return { names: names };
-    if (p.action === "pfFind") return { students: [{ code: "ط.9002", name: "طالبة أولى", parent: "أسرة تجريبية", fid: "س.0002", active: true }], families: [{ fid: "س.0002", name: "أسرة تجريبية", kids: ["طالبة أولى", "طالبة ثانية"] }] };
+    if (p.action === "pfFind") {
+      if (viewer === "teacher") throw new Error("البحث العام للإدارة.");
+      var q = String(p.q || "").trim();
+      return { students: demoStudents.filter(function (s) { return (s.name + s.code + demoFamily(s.fid).name).indexOf(q) >= 0; }).map(function (s) {
+        return { code: s.code, name: s.name, parent: demoFamily(s.fid).name, fid: s.fid, active: s.active };
+      }), families: PAYS.fams.filter(function (f) { return (f.name + f.id + demoFamilyKids(f.id).map(function (s) { return s.name; }).join(" ")).indexOf(q) >= 0; }).map(function (f) {
+        return { fid: f.id, name: f.name, kids: demoFamilyKids(f.id).map(function (s) { return s.name; }) };
+      }) };
+    }
     if (p.action === "pfIniList") return { list: PF_INI_DEMO && PF_INI_DEMO.status === "بانتظار المراجعة" ? [{ code: "ط.9002", name: "طالبة أولى", teacher: "أ. معلم تجريبي" }] : [] };
     if (p.action === "pfAge") { PF_AGE = String(p.age || ""); return DEMO_PF({ action: "pfStudent", code: p.code, as: p.as }); }
     if (p.action === "pfIniSave") {
@@ -218,6 +347,7 @@
       return DEMO_PF({ action: "pfStudent", code: p.code, as: p.as });
     }
     if (p.action === "pfStudent") {
+      var s = demoStudent(p.code), parent = demoFamily(s.fid);
       var r = { viewer: viewer, code: p.code, name: p.code === "ط.9001" ? "طالب تجريبي أول" : "طالبة أولى", age: "9", active: true, firstSession: "2026-09-12", joined: "2026-09-10",
         teachers: [{ name: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"] }, { name: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"] }],
         courses: [{ teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], cat: "مجموعة أدب", group: true, days: "الاثنين والخميس" }, { teacher: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"], cat: "قرآن", group: false, days: "السبت" }],
@@ -225,8 +355,19 @@
           { month: "أكتوبر 2026", teacher: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"], lv: "جيد", hf: "60%", tk: "70%", lz: "يتأخر أحيانًا", sum: "يحفظ جيدًا ويحتاج إلى ضبط الحركات.", nx: "" },
           { month: "نوفمبر 2026", teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], lv: "جيد جدًا", hf: "80%", tk: "70%", lz: "ملتزم دائمًا", sum: "تقدّم واضح في الإلقاء، ويحتاج إلى مراجعة الأبيات القديمة.", nx: "مراجعة لامية العرب كاملة." }],
         entry: { date: "2026-09-08", teacher: "أ. معلم تجريبي", report: "يقرأ قراءة جيدة مع أخطاء في الضبط، ويحفظ بسرعة، وخجول في الإلقاء.\nيُقترح له مجموعة الأدب المتوسطة." } };
-      if (viewer !== "teacher") { r.parent = "أسرة تجريبية"; r.fid = "س.0002"; }
-      if (viewer === "admin" || viewer === "sub") { r.pkg = 8;
+      r.name = s.name; r.age = s.age; r.active = s.active; r.courses = s.active ? s.courses.slice() : [];
+      r.teachers = Array.from(new Set(r.courses.map(function (course) { return course.teacher; }))).map(function (name) { return { name: name, full: names[name] }; });
+      if (viewer !== "teacher") { r.parent = parent.name; r.fid = parent.id; r.pkg = s.pkg; }
+      r.canManageLessons = r.canEditLesson = r.canStop = s.active && demoPermit(viewer, "students");
+      r.canEditPackage = demoPermit(viewer, "students");
+      if (r.canEditPackage) r.packageInfo = { pkg: s.pkg, rate: s.price };
+      r.canReadFinance = demoPermit(viewer, "money");
+      r.canReadCouncils = viewer === "teacher" || demoPermit(viewer, "archive");
+      if (p.code === "ط.9006") {
+        r.progress = [{ month: "نوفمبر 2026", teacher: demoTeachers[0], lv: "جيد جدًا", hf: "80%", tk: "90%", lz: "ملتزم دائمًا", sum: "أتقن قراءة سورة الملك وراجع الآيات العشر الأولى.", nx: "متابعة حفظ السورة." }];
+        r.entry = null;
+      }
+      if (viewer === "admin" || viewer === "sub") {
         r.moves = [{ date: "2026-09-10", kind: "تسجيل طالب جديد" }, { date: "2026-09-10", kind: "إضافة", to: "أ. معلمة تجريبية", toFull: names["أ. معلمة تجريبية"] },
           { date: "2026-10-03", kind: "نقل", from: "أ. معلمة تجريبية", fromFull: names["أ. معلمة تجريبية"], to: "أ. معلم تجريبي", toFull: names["أ. معلم تجريبي"] }, { date: "2026-10-20", kind: "إضافة", to: "أ. معلمة تجريبية", toFull: names["أ. معلمة تجريبية"] }]; }
       else r.origin = { kind: "move", date: "2026-10-03", from: "أ. معلمة تجريبية", fromFull: names["أ. معلمة تجريبية"], fromCat: "تأسيس", toCat: "أدب" };
@@ -240,13 +381,16 @@
     }
     if (p.action === "pfFamily") {
       if (viewer === "teacher") throw new Error("صفحة الأسرة للإدارة.");
-      var fam = { viewer: viewer, fid: p.fid, name: "أسرة تجريبية", joined: "2026-09-10", phone: "201012345678",
-        money: { remaining: 0, usd: false, lastPay: { date: "01/11/2026", amount: 1450 } },
-        kids: [{ code: "ط.9002", name: "طالبة أولى", age: "9", active: true, pkg: 8, courses: [{ teacher: "أ. معلم تجريبي", full: names["أ. معلم تجريبي"], cat: "مجموعة أدب", group: true, days: "الاثنين" }, { teacher: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"], cat: "قرآن", group: false, days: "السبت" }] },
-          { code: "ط.9003", name: "طالبة ثانية", age: "7", active: true, pkg: 8, courses: [{ teacher: "أ. معلمة تجريبية", full: names["أ. معلمة تجريبية"], cat: "تأسيس", group: false, days: "الأحد" }] },
-          { code: "ط.9010", name: "طالب ثالث", age: "12", active: false, pkg: 0, courses: [], last: "أ. معلم تجريبي" }] };
-      if (viewer === "cs") delete fam.phone;
-      if (viewer === "cs" || viewer === "sub") delete fam.money;
+      var f = demoFamily(p.fid), finance = demoPermit(viewer, "money"), manage = demoPermit(viewer, "students");
+      var fam = { viewer: viewer, fid: f.id, name: f.name, joined: "2026-09-10", canEdit: demoPermit(viewer, "familyEdit"),
+        canReadCouncils: demoPermit(viewer, "archive"), canReadMonthly: demoPermit(viewer, "mreports"), canReadFinance: finance, canReadPayments: finance,
+        canRegister: manage, canEditPackage: manage, canEditLesson: manage, canStop: manage && demoFamilyKids(f.id).some(function (s) { return s.active; }),
+        kids: demoFamilyKids(f.id).map(function (s) { return Object.assign({}, s, { courses: s.active ? s.courses.slice() : [] }); }) };
+      if (demoPermit(viewer, "familyPhone")) fam.phone = f.phone;
+      if (finance) {
+        fam.money = Object.assign(PAYS.status(f.id), { month: DATA.month, lastPay: f.payments[0] || null });
+        fam.payment = { months: DATA.months, methods: demoMethods };
+      }
       return fam;
     }
     throw new Error("غير متاح في التجربة.");
@@ -273,6 +417,7 @@
     return new Promise(function (ok) {
       setTimeout(function () {
         if (/^pf[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_PF(p))); } catch (e) { return ok(Promise.reject(e)); } }
+        if (p.action === "famFin") { try { return ok(demoProfileAction(p, ADMIN_DEMO && !p.as ? DEMO_ROLE : "teacher")); } catch (e) { return ok(Promise.reject(e)); } }
         if (/^mr[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_MR(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (/^evg[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_EVG(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (/^msg[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_MSG(p))); } catch (e) { return ok(Promise.reject(e)); } }
@@ -311,11 +456,15 @@
               log: [], scope: "quick", checked: 1, total: 2, failed: [] } });
             return ok({ ok: true, result: { message: "✓ تم (" + p.fn + ") " + (a.code || a.fid || a.name || "") } });
           }
-          if (p.action === "stuData") return ok({ ok: true, month: DATA.month, teachers: ["أ. معلم تجريبي", "أ. معلمة تجريبية"],
-            families: [{ id: "س.0001", name: "ولي أمر تجريبي", price: 125 }, { id: "س.0002", name: "أسرة تجريبية", price: 100 }],
-            students: [{ code: "ط.9001", name: "طالب تجريبي أول", parent: "ولي أمر تجريبي", fid: "س.0001", price: 125, teachers: "أ. معلم تجريبي", active: true },
-              { code: "ط.9002", name: "طالبة أولى", parent: "أسرة تجريبية", fid: "س.0002", price: 100, teachers: "أ. معلمة تجريبية", active: true, pkg: 8, used: 3 },
-              { code: "ط.9003", name: "طالبة ثانية", parent: "أسرة تجريبية", fid: "س.0002", price: 100, teachers: "", active: false, lastPkg: 8 }] });
+          if (p.action === "stuData") return ok({ ok: true, month: DATA.month, teachers: demoTeachers,
+            families: PAYS.fams.map(function (f) { return { id: f.id, name: f.name, price: 100 }; }),
+            students: demoStudents.map(function (s) { return Object.assign({}, s, { parent: demoFamily(s.fid).name, teachers: s.courses.map(function (c) { return c.teacher; }).join("، "), used: 3 }); }) });
+          if (p.action === "stuCheck") return ok({ ok: true, candidates: [] });
+          if (p.action === "stuLeaveInfo") {
+            var member = demoStudents.find(function (s) { return s.code === p.code; });
+            var group = member && member.courses.find(function (c) { return c.teacher === p.teacher && c.group; });
+            return ok({ ok: true, inGroup: !!group, groupLabel: group && group.cat, hasSessions: false, others: [], stopped: [], defaultCategory: "مجلس فردي", reason: "الطالب ليس في مجموعة لدى هذا المعلم." });
+          }
           if (p.action === "stuTeacherInfo") return ok({ ok: true, hasStudent: p.code === "ط.9001" && p.teacher === "أ. معلم تجريبي", groups: [{ start: 6, label: "مجموعة أدب: طالبة أولى، طالبة ثانية" }], singles: [{ code: "ط.9001", label: "طالب تجريبي أول (ط.9001) — مجلس فردي" }] });
           if (p.action === "stuRegister") return ok({ ok: true, reg: { code: "ط.9100", name: p.name, parent: p.newFamily ? "أ. " + p.parent : p.parent, familyId: p.newFamily ? "س.0300" : "س.0002", price: p.price,
             firstMonth: p.startDate && p.firstDays ? { applies: true, sessions: 3, monthly: Number(p["package"]), total: 3 * Number(p.price) } : null, evalFee: p.evalFee ? Number(p.evalFee) : 0 },
@@ -335,7 +484,7 @@
           var sch = {}; sch[key(today)] = [{ from: "17:00", to: "18:00", mins: 60, title: DATA.units[1].title, kind: "session", unitKey: DATA.units[1].key },
             { from: "15:00", to: "15:45", mins: 45, title: DATA.units[0].title, kind: "session", unitKey: DATA.units[0].key },
             { from: "18:30", to: "19:00", mins: 30, title: "تقييم يوسف علي", kind: "eval", name: "يوسف علي" },
-            { from: "19:00", to: "20:00", mins: 60, title: "مجلس مريم", kind: "session" }];
+            { from: "19:00", to: "19:45", mins: 45, title: "مجلس قرآن — " + DATA.units[3].title, kind: "session", unitKey: DATA.units[3].key }];
           var d2 = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2); sch[key(d2)] = [{ from: "16:00", to: "17:00", mins: 60, title: DATA.units[2] ? DATA.units[2].title : DATA.units[0].title, kind: "session", unitKey: (DATA.units[2] || DATA.units[0]).key }];
           var nf = {}, nm = new Date(today.getFullYear(), today.getMonth() + 1, 6); nf[DATA.units[1].key] = key(nm);
           return ok(JSON.parse(JSON.stringify(Object.assign({ ok: true, admin: ADMIN_DEMO, schedule: sch, nextFirst: nf, recLimitH: 12, recOpen: DEMO_RECOPEN }, DATA, ADMIN_DEMO ? { teacher: p.as } : {}))));
@@ -344,7 +493,8 @@
           counts: { done: 40, makeup: 4, absent: 2, pTeacher: 1, pStudent: 3 },
           list: [{ name: "طالب تجريبي أول", code: "ط.9001", done: 8, makeup: 1, absent: 0, pTeacher: 0, pStudent: 1, minutes: 540, last: key(today) },
             { name: "طالبة ثانية", code: "ط.9003", done: 5, makeup: 0, absent: 2, pTeacher: 1, pStudent: 2, minutes: 300, last: dates[Math.max(0, today.getDate() - 6)].key },
-            { name: "طالب تأسيس", code: "ط.9005", done: 0, makeup: 0, absent: 0, pTeacher: 0, pStudent: 0, minutes: 0, last: "" }] } });
+            { name: "طالب تأسيس", code: "ط.9005", done: 0, makeup: 0, absent: 0, pTeacher: 0, pStudent: 0, minutes: 0, last: "" },
+            { name: "طالب القرآن", code: "ط.9006", done: 3, makeup: 0, absent: 0, pTeacher: 0, pStudent: 0, minutes: 135, last: key(today) }] } });
         if (p.action === "evaluation") { DATA.evals = DATA.evals || {}; DATA.evals[p.date] = Number(p.count) || ""; return ok({ ok: true, saved: true, date: p.date, count: Number(p.count) || 0 }); }
         if (p.action === "addEval") { DATA.evals[p.date] = (Number(DATA.evals[p.date]) || 0) + 1; EVALS.unshift({ id: "ت." + Date.now(), date: p.date, teacher: "أ. معلم تجريبي", name: p.name, gender: p.gender, age: p.age, category: p.category, report: p.report, status: "جديد" }); return ok({ ok: true, saved: true, count: DATA.evals[p.date] }); }
         if (p.action === "history") return ok({ ok: true, reports: reports[p.unitKey] || [] });
