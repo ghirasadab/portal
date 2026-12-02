@@ -13,8 +13,7 @@
     var b = tabs.querySelector('[data-atab="' + g[1] + '"]');
     if (b) b.insertAdjacentHTML("beforebegin", '<div class="nav-grp">' + g[0] + "</div>");
   });
-  document.body.insertAdjacentHTML("beforeend", '<div id="navScrim" aria-hidden="true"></div>' +
-    '<nav id="legacyNav" class="portal-drawer" aria-label="تنقل المعلم" hidden>' +
+  $("app").insertAdjacentHTML("beforebegin", '<nav id="legacyNav" class="portal-drawer" aria-label="تنقل المعلم" hidden>' +
     '<button type="button" data-legacy-tab="app">المجالس</button>' +
     '<button type="button" data-legacy-tab="myStats">إحصاءاتي</button></nav>');
   var trigger = $("navBtn"), legacy = $("legacyNav"), teacher = $("tNav");
@@ -22,21 +21,25 @@
   tabs.id = "adminNav";
   tabs.classList.add("portal-drawer");
   if (teacher) teacher.classList.add("portal-drawer");
-  [tabs, teacher, legacy].filter(Boolean).forEach(function (nav) { nav.inert = true; });
   document.body.classList.add("portal-navigation");
+  var header = trigger.closest("header");
+  if (header && typeof ResizeObserver === "function") {
+    new ResizeObserver(function () {
+      document.body.style.setProperty("--portal-header-height", Math.ceil(header.getBoundingClientRect().height + 8) + "px");
+    }).observe(header);
+  }
 
-  function setOpen(open, restoreFocus) {
+  function setOpen(open) {
     document.body.classList.toggle("nav-open", open);
     trigger.setAttribute("aria-expanded", String(open));
-    if (drawer) {
-      drawer.inert = !open;
-      if (open) {
-        var first = drawer.querySelector("button.on:not([hidden]), button[aria-current]:not([hidden])") ||
-          drawer.querySelector("button:not([hidden])");
-        if (first) first.focus();
-      }
-    }
-    if (restoreFocus) trigger.focus();
+    trigger.setAttribute("aria-label", open ? "طي القائمة" : "توسيع القائمة");
+  }
+  function nameButtons(nav) {
+    nav.querySelectorAll("[data-atab], [data-tv], [data-legacy-tab]").forEach(function (button) {
+      var label = button.textContent.trim();
+      if (!button.title) button.title = label;
+      if (!button.hasAttribute("aria-label")) button.setAttribute("aria-label", label);
+    });
   }
   function route() {
     var t = ROUTES[(location.hash || "").slice(1)];
@@ -52,6 +55,8 @@
     legacy.hidden = !isLegacy;
     var next = on ? tabs : teacher && !teacher.hidden ? teacher : isLegacy ? legacy : null;
     if (next !== drawer) { setOpen(false); drawer = next; }
+    document.body.classList.toggle("has-teacher-nav", !!drawer && !on);
+    if (drawer) nameButtons(drawer);
     document.body.classList.toggle("has-portal-nav", !!drawer);
     if (drawer) trigger.setAttribute("aria-controls", drawer.id);
     else trigger.removeAttribute("aria-controls");
@@ -73,25 +78,20 @@
     var b = e.target.closest("[data-atab]"); if (!b) return;
     var n = NAME[b.getAttribute("data-atab")];
     if (n) { try { history.replaceState(null, "", "#" + n); } catch (x) {} }
-    if (document.body.classList.contains("nav-open")) setOpen(false, drawer === tabs && tabs.contains(document.activeElement));
-  });
-  if (teacher) teacher.addEventListener("click", function (event) {
-    if (event.target.closest("[data-tv]")) setOpen(false, true);
   });
   legacy.addEventListener("click", function (event) {
     var button = event.target.closest("[data-legacy-tab]");
     if (!button) return;
     if ($(button.dataset.legacyTab).hidden) $(button.dataset.legacyTab === "app" ? "msBack" : "myStatsBtn").click();
-    setOpen(false, true);
   });
   trigger.addEventListener("click", function () {
     if (drawer) setOpen(!document.body.classList.contains("nav-open"));
   });
-  $("navScrim").addEventListener("click", function () { setOpen(false, true); });
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Escape" || !document.body.classList.contains("nav-open")) return;
     event.preventDefault();
-    setOpen(false, true);
+    setOpen(false);
+    trigger.focus();
   });
   // شعار غراس يعيد المدير إلى «العمل اليومي»
   if ($("brandHome")) $("brandHome").addEventListener("click", function () { if (!AV.hidden) { var b = tabs.querySelector('[data-atab="today"]'); if (b) b.click(); window.scrollTo(0, 0); } });
