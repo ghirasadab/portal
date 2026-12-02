@@ -18,7 +18,7 @@
   // الطلبات تمر في طابور: ثلاثة معًا على الأكثر، فلا تتزاحم عند فتح الصفحة الرئيسية.
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
   var API_MAX = 3, apiBusy = 0, apiWait = [], apiWaitFg = [];
-  var API_READ = /^(ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats)$/;
+  var API_READ = /^(teacherAvailability|ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats)$/;
   var API_LONG = /^(evalRegister|paySave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall|pfStopStudent|pfStopFamily)$/;
   // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
@@ -36,7 +36,7 @@
     payload = payload || {};
     payload.action = action;
     payload.token = getToken();
-    if (asTeacher && !payload.as && !/^pfTeacher(?:Stats|Save)?$/.test(action)) payload.as = asTeacher;
+    if (asTeacher && !payload.as && !/^(?:pfTeacher(?:Stats|Save)?|teacherAvailability)$/.test(action)) payload.as = asTeacher;
     if (window.PORTAL_DEMO) return window.PORTAL_DEMO(payload);
     if (PERF.on) payload.perf = 1;   // يطلب من الخادم أزمنته (وضع القياس فقط)
     var fg = Date.now() < apiFgUntil;
@@ -1136,6 +1136,7 @@
     $("month").hidden = true;
     $("aMonth").innerHTML = d.months.map(function (m) { return "<option>" + esc(m) + "</option>"; }).join("");
     ROLE = d.role || ROLE || (d.admin ? "admin" : ""); PERMS = d.perms || PERMS;
+    availabilityAdminButton();
     if (!canG("overview")) {   // منصب بلا إحصاءات: الرئيسية تعرض ما تسمح به صلاحياته فقط
       $("aLoading").hidden = true; $("aBody").hidden = false; $("aUpdated").textContent = "";
       if ($("aTodayCard")) $("aTodayCard").remove();
@@ -1986,7 +1987,8 @@
         '<select id="' + p + 'Target" class="date-sel" style="width:100%;margin-top:6px" hidden></select></div>' +
         '<div id="' + p + 'NewUnit"><div class="row2"><div class="field"><label for="' + p + 'Cat">فئة المجلس</label><input id="' + p + 'Cat" placeholder="مجلس فردي"></div>' +
         '<div class="field"><label for="' + p + 'Rate">أجر الساعة للمعلم</label><input id="' + p + 'Rate" inputmode="decimal" value="70"></div></div>' +
-        '<div class="field" id="' + p + 'DaysWrap"><label for="' + p + 'Days">المواعيد (اختياري)</label><input id="' + p + 'Days" placeholder="مثال: الأحد والأربعاء 5:00م"></div></div>';
+        '<div class="field" id="' + p + 'DaysWrap"><label for="' + p + 'Days">المواعيد (اختياري)</label><input id="' + p + 'Days" placeholder="مثال: الأحد والأربعاء 5:00م">' +
+        availabilityButton('data-av-unit="' + p + '"') + '</div></div>';
     };
     $("adminView").insertAdjacentHTML("beforeend",
       '<style>#aStu .row2{grid-template-columns:repeat(2,minmax(0,1fr))}#aStu input:not([type=checkbox]),#aStu select{width:100%;box-sizing:border-box}</style>' +
@@ -2240,6 +2242,7 @@
     var m = $(p + "Mode").value, d = { teacher: $(p + "Teacher").value, mode: m, category: $(p + "Cat").value.trim(), rate: digits($(p + "Rate").value), days: $(p + "Days").value.trim() };
     if (m === "join") d.groupStart = $(p + "Target").value;
     if (m === "pair") d.pairCode = $(p + "Target").value;
+    if (m === "single" || m === "newgroup") d.availability = availabilitySelection($(p + "Days"), d.teacher, p === "sn" ? $("snStart").value : null);
     return d;
   }
   function stUnitCheck(p, d) {
@@ -3127,7 +3130,8 @@
       '<div id="aWl" hidden>' +
       // القائمة
       '<section class="card"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">قوائم انتظار الدورات</h2>' +
-      '<span class="min-row" style="gap:6px"><button type="button" class="ghost small" id="wlCopy">📋 نسخ الأرقام</button><button type="button" class="primary small" id="wlAddBtn">➕ إضافة طالب</button></span></div>' +
+      '<span class="min-row" style="gap:6px;flex-wrap:wrap">' + availabilityButton('data-av-teacher=""') +
+      '<button type="button" class="ghost small" id="wlCopy">📋 نسخ الأرقام</button><button type="button" class="primary small" id="wlAddBtn">➕ إضافة طالب</button></span></div>' +
       '<div class="cards" id="wlKpis" style="margin-top:10px"></div>' +
       '<div class="wl-chips" id="wlCourses"></div>' +
       '<div class="seg" id="wlViewSeg"><button type="button" class="on" data-wv="active">المنتظرون</button><button type="button" data-wv="حُوِّل إلى طالب">حُوِّلوا إلى طلاب</button><button type="button" data-wv="انسحب">انسحبوا</button><button type="button" data-wv="all">الكل</button></div>' +
@@ -4405,6 +4409,8 @@
       ".mr-doc .sub{color:#637266;font-size:13px;margin:0 0 6px}.mr-doc h4{margin:10px 0 4px;color:#1B5E20;font-size:15px}.mr-doc ul{margin:0;padding-inline-start:20px}.mr-doc li{margin:0 0 2px}" +
       ".mr-doc .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.mr-doc .cell{background:#F5F0E1;border-radius:8px;padding:6px 8px;text-align:center}.mr-doc .cell b{display:block;color:#1B5E20;font-size:16px}.mr-doc .cell span{font-size:12px;color:#637266}" +
       ".mr-doc .sum{background:#EAF3E6;border-inline-start:4px solid #E65100;border-radius:8px;padding:8px 10px;margin-top:8px}.mr-doc .ft{text-align:center;color:#637266;font-size:12px;padding:10px;border-top:1px solid #e2dccb}" +
+      ".mr-doc .student-head{border-bottom:2px solid #dce8d9;padding:0 0 8px;margin-bottom:12px}.mr-doc .council+ .council{border-top:1px solid #dce8d9;margin-top:18px;padding-top:12px}" +
+      ".mr-doc .study{border-inline-start:3px solid #a0b89c;padding:2px 12px;margin:0 0 12px}.mr-doc .study p,.mr-doc .mr-personal p{margin:0;overflow-wrap:anywhere}.mr-doc .sum p{margin:0;overflow-wrap:anywhere}.mr-doc .sum h4{margin-top:0}.mr-doc .mr-personal{margin-top:6px}" +
       "</style>");
   })();
 
@@ -4412,6 +4418,12 @@
   function mrSkillLine(p) {
     var s = MR_SK.filter(function (k) { return p[k[0]]; }).map(function (k) { return "<b>" + k[1] + ":</b> " + esc(p[k[0]]) + " من 10"; });
     return s.length ? "<p>" + s.join(" · ") + "</p>" : "";
+  }
+  function mrPersonalTopics(p) {
+    var fields = [["topics", "ما درسه الطالب هذا الشهر"]].concat(quranFields);
+    return fields.filter(function (f) { return p[f[0]]; }).map(function (f) {
+      return '<div class="mr-personal"><h4>' + f[1] + '</h4><p>' + esc(p[f[0]]).replace(/\n/g, "<br>") + '</p></div>';
+    }).join("");
   }
   function mrUnitView(u, staff) {
     var g = u.members.length > 1;
@@ -4424,7 +4436,7 @@
         return "<section><b>" + pfStu(m.code, m.name) + '</b> <span class="note">' + esc(m.code || "") + " · حضر " + mrNum(m.att, "مجلسًا واحدًا", "مجلسين", "مجالس", "مجلسًا") + "</span>" +
           "<p><b>المستوى:</b> " + esc(p.lv || "—") + (p.li ? " · <b>التفاعل:</b> " + esc(p.li) : "") + "</p>" + mrSkillLine(p) +
           "<p><b>الحفظ:</b> " + esc(p.hf || "—") + " · <b>التكليفات:</b> " + esc(p.tk || "—") + " · <b>المواعيد:</b> " + esc(p.lz || "—") + "</p>" +
-          "<p><b>خلاصة التقييم:</b> " + esc(p.sum || "—").replace(/\n/g, "<br>") + "</p>" + (p.nx ? "<p><b>للشهر القادم:</b> " + esc(p.nx).replace(/\n/g, "<br>") + "</p>" : "") + "</section>";
+          mrPersonalTopics(p) + "<p><b>خلاصة التقييم:</b> " + esc(p.sum || "—").replace(/\n/g, "<br>") + "</p>" + (p.nx ? "<p><b>للشهر القادم:</b> " + esc(p.nx).replace(/\n/g, "<br>") + "</p>" : "") + "</section>";
       }).join("") + "</div>";
   }
 
@@ -4506,19 +4518,26 @@
       (R.units.length ? "" : '<div class="note">لا يوجد مجالس ثابتة لك في هذه الفترة (الدورات الموقوتة لا تُكتب لها تقارير شهرية).</div>') +
       R.units.map(function (u, ui) {
         var g = u.members.length > 1, diff = Object.keys(u.diff || {}).map(function (k) { return k + " " + u.diff[k]; }).join("، ");
+        var kind = councilReportKind(u.cat);
         return '<div class="mr-unit" data-u="' + ui + '"><h3>' + (g ? "مجموعة: " : "") + esc(u.title) + "</h3>" +
           '<p class="note">' + esc([u.cat, u.days].filter(String).join(" · ")) + "</p>" +
-          '<div class="mr-info">الأبيات في الشهر: <b>' + (u.verses || 0) + "</b>" + (diff ? " (" + esc(diff) + ")" : "") + ' <span class="note">من تقارير المجالس، وصعوبتها للإدارة فقط.</span></div>' +
-          mrTxt("ses", "ما دُرس في الشهر (جُمع من تقارير المجالس، ويمكنك تعديله)", u.ses, true).replace("<textarea ", '<textarea style="min-height:150px" ') +
+          (kind === "literature" ? '<div class="mr-info">الأبيات في الشهر: <b>' + (u.verses || 0) + "</b>" + (diff ? " (" + esc(diff) + ")" : "") + ' <span class="note">من تقارير المجالس، وصعوبتها للإدارة فقط.</span></div>' : "") +
+          mrTxt("ses", "ما دُرس في المجلس هذا الشهر", u.ses, true, "اذكر المادة المدروسة فقط. اكتب تقييم كل طالب في خانته أدناه.").replace("<textarea ", '<textarea style="min-height:150px" ') +
+          '<p class="note">يظهر هذا الملخص في تقارير الأسر. اكتفِ بالمادة المدروسة وتجنّب ذكر أسماء الطلاب أو تقييماتهم هنا.</p>' +
           (u.autoSes && u.autoSes !== u.ses ? '<button type="button" class="link-btn" data-mr-auto="' + ui + '" style="margin:-6px 0 8px">استرجاع ما جُمع من المجالس</button>' : "") +
-          (g ? mrTxt("gl", "مستوى المجموعة", u.gl, false, "كيف تسير المجموعة معًا هذا الشهر") : "") +
+          (g ? mrTxt("gl", "مستوى المجموعة (للمراجعة الداخلية)", u.gl, false, "كيف تسير المجموعة معًا هذا الشهر") : "") +
           u.members.map(function (m, mi) {
             var p = m.p || {};
             return '<div class="mr-mem" data-m="' + mi + '"><b>' + esc(m.name) + '</b> <span class="note">' + esc(m.code || "") + " · حضر " + mrNum(m.att, "مجلسًا واحدًا", "مجلسين", "مجالس", "مجلسًا") + " في الفترة</span>" +
               '<div class="mr-g" style="margin-top:8px">' + mrSel("lv", "مستوى الطالب", MR_OPT.levels, p.lv, true) + mrSel("li", "التفاعل", MR_OPT.inter, p.li, false) + "</div>" +
-              '<p style="margin:2px 0 6px"><b>المهارات اللغوية (من 1 إلى 10)</b></p>' +
-              MR_SK.map(function (k) { return mrSel(k[0], k[1], ten, p[k[0]], false) + '<div class="mr-guide">' + k[2] + "</div>"; }).join("") +
-              '<div class="mr-g">' + mrSel("hf", "نسبة الحفظ", MR_OPT.pct, p.hf, true) + mrSel("tk", "نسبة أداء التكليفات", MR_OPT.pct, p.tk, true) + mrSel("lz", "الالتزام بالمواعيد", MR_OPT.lz, p.lz, true) + "</div>" +
+              (kind === "literature" ? '<p style="margin:2px 0 6px"><b>المهارات اللغوية (من 1 إلى 10)</b></p>' +
+              MR_SK.map(function (k) { return mrSel(k[0], k[1], ten, p[k[0]], false) + '<div class="mr-guide">' + k[2] + "</div>"; }).join("") : "") +
+              '<div class="mr-g">' + (kind === "literature" ? mrSel("hf", "نسبة الحفظ", MR_OPT.pct, p.hf, true) : "") + mrSel("tk", "نسبة أداء التكليفات", MR_OPT.pct, p.tk, true) + mrSel("lz", "الالتزام بالمواعيد", MR_OPT.lz, p.lz, true) + "</div>" +
+              '<p class="note">تظهر الخانات التالية في تقرير الأسرة. اكتب عن هذا الطالب فقط.</p>' +
+              (kind === "quran" ? quranFields.map(function (f, i) {
+                return i ? mrTxt(f[0], f[1], p[f[0]], false) :
+                  '<div class="mr-f"><label>عدد الآيات</label><input data-k="' + f[0] + '" inputmode="numeric" maxlength="6" value="' + esc(p[f[0]] || "") + '"></div>';
+              }).join("") : mrTxt("topics", "ما درسه الطالب هذا الشهر (اختياري)", p.topics, false)) +
               mrTxt("sum", "خلاصة التقييم", p.sum, true, "ما تقدّم فيه الطالب هذا الشهر، وما يحتاج إليه") +
               mrTxt("nx", "للشهر القادم (اختياري)", p.nx, false) + "</div>";
           }).join("") + "</div>";
@@ -4531,10 +4550,13 @@
     var R = TMR_ED, box = $(MR_BOX);
     var units = R.units.map(function (u, ui) {
       var el = box.querySelector('.mr-unit[data-u="' + ui + '"]'), v = function (sc, k) { var x = sc.querySelector('[data-k="' + k + '"]'); return x ? x.value : ""; };
-      return { key: u.key, title: u.title, verses: u.verses, diff: u.diff, ses: v(el, "ses"), gl: v(el, "gl"),
+      return { key: u.key, title: u.title, cat: u.cat, verses: u.verses, diff: u.diff, ses: v(el, "ses"), gl: v(el, "gl"),
         members: u.members.map(function (m, mi) {
           var me = el.querySelector('.mr-mem[data-m="' + mi + '"]'), p = {};
-          ["lv", "li", "rd", "wr", "sp", "un", "hf", "tk", "lz", "sum", "nx"].forEach(function (k) { p[k] = v(me, k); });
+          ["lv", "li", "rd", "wr", "sp", "un", "hf", "tk", "lz", "sum", "nx", "topics"].concat(quranFields.map(function (f) { return f[0]; })).forEach(function (k) {
+            var input = me.querySelector('[data-k="' + k + '"]');
+            p[k] = input ? input.value : (m.p || {})[k] || "";
+          });
           return { code: m.code, name: m.name, att: m.att, p: p };
         }) };
     });
@@ -4728,21 +4750,37 @@
   // ---------- ملف الأسرة: عرض، وPDF، ومشاركة على واتساب ----------
   var MR_FAM = null;
   function mrFamDoc(f) {
-    return '<div id="mrDoc" class="mr-doc"><div class="hd"><div><h2>تقرير شهر ' + esc(f.month) + "</h2><div>" + esc(f.name) + "</div></div>" +
+    var children = new Map();
+    f.units.forEach(function (u, ui) {
+      u.members.forEach(function (m, mi) {
+        var key = m.code || ui + ":" + mi;
+        if (!children.has(key)) children.set(key, { name: m.name, councils: [] });
+        children.get(key).councils.push({ unit: u, member: m });
+      });
+    });
+    var period = f.from && f.to ? '<div>الفترة من ' + mrDay(f.from) + ' إلى ' + mrDay(f.to) + '</div>' : "";
+    return '<div id="mrDoc" class="mr-doc" dir="rtl"><div class="hd"><div><h2>تقرير شهر ' + esc(f.month) + "</h2><div>" + esc(f.name) + "</div>" + period + "</div>" +
       '<img src="' + (location.pathname.indexOf("/next/") === 0 ? "/" : "") + 'logo-white.png" alt="غراس الأدب" crossorigin="anonymous"></div><div class="bd">' +
-      f.units.map(function (u) {
-        return u.members.map(function (m) {
+      Array.from(children.values()).map(function (child) {
+        return '<section data-mr-child><header class="student-head"><h3>' + esc(child.name) + '</h3></header>' +
+        child.councils.map(function (council) {
+          var u = council.unit, m = council.member;
           var p = m.p || {};
-          var cells = [["المستوى", p.lv], ["نسبة الحفظ", p.hf], ["نسبة التكليفات", p.tk], ["الالتزام بالمواعيد", p.lz], ["التفاعل", p.li], ["مجالس الشهر", m.att ? String(m.att) : ""]].filter(function (c) { return c[1]; });
-          var sk = MR_SK.filter(function (k) { return p[k[0]]; });
-          return "<section><h3>" + esc(m.name) + '</h3><p class="sub">' + esc(u.teacher) + (u.group ? " · مجلس جماعي" : " · مجلس فردي") + "</p>" +
-            '<div class="grid">' + cells.map(function (c) { return '<div class="cell"><b>' + esc(c[1]) + "</b><span>" + c[0] + "</span></div>"; }).join("") + "</div>" +
-            (sk.length ? '<div class="grid" style="grid-template-columns:repeat(' + sk.length + ',1fr)">' + sk.map(function (k) { return '<div class="cell"><b>' + esc(p[k[0]]) + " من 10</b><span>" + k[1] + "</span></div>"; }).join("") + "</div>" : "") +
-            "<h4>ما دُرس في الشهر</h4><ul>" + String(u.ses || "").split("\n").filter(function (x) { return x.trim(); }).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
-            (u.group && u.gl ? "<h4>مستوى المجموعة</h4><p>" + esc(u.gl) + "</p>" : "") +
-            '<div class="sum"><b>خلاصة التقييم:</b> ' + esc(p.sum || "").replace(/\n/g, "<br>") + "</div>" +
-            (p.nx ? "<h4>للشهر القادم</h4><p>" + esc(p.nx).replace(/\n/g, "<br>") + "</p>" : "") + "</section>";
-        }).join("");
+          var literature = !u.kind || u.kind === "literature";
+          var cells = [["المجالس المحضورة", String(m.att || 0)], ["المستوى", p.lv], ["التفاعل", p.li],
+            ["نسبة الحفظ", literature && p.hf], ["نسبة التكليفات", p.tk], ["الالتزام بالمواعيد", p.lz]];
+          if (literature) MR_SK.forEach(function (k) { if (p[k[0]]) cells.push([k[1], p[k[0]] + " من 10"]); });
+          var lessons = String(u.ses || "").split("\n").map(function (line) { return line.trim(); }).filter(Boolean);
+          var track = u.kind === "quran" ? "القرآن" : u.kind === "literature" ? "الأدب والتأسيس" : "";
+          return '<article class="council"><p class="sub">' + esc([u.teacher, track, u.group ? "مجلس جماعي" : "مجلس فردي"].filter(Boolean).join(" · ")) + '</p>' +
+            (lessons.length ? '<div class="study"><h4>' + (u.group ? "ما درسته المجموعة" : "ما دُرس في المجلس") + "</h4>" +
+              lessons.map(function (line) { return "<p>" + esc(line) + "</p>"; }).join("") + "</div>" : "") +
+            '<h4>تقييم الطالب</h4>' +
+            '<div class="grid">' + cells.filter(function (c) { return c[1]; }).map(function (c) { return '<div class="cell"><b>' + esc(c[1]) + "</b><span>" + c[0] + "</span></div>"; }).join("") + "</div>" +
+            mrPersonalTopics(p) +
+            (p.sum ? '<div class="sum"><h4>خلاصة التقييم</h4><p>' + esc(p.sum).replace(/\n/g, "<br>") + "</p></div>" : "") +
+            (p.nx ? "<h4>للشهر القادم</h4><p>" + esc(p.nx).replace(/\n/g, "<br>") + "</p>" : "") + "</article>";
+        }).join("") + "</section>";
       }).join("") + '</div><div class="ft">غراس الأدب · ghiras-adab.com</div></div>';
   }
   function mrWaText(f) { return "السلام عليكم ورحمة الله وبركاته،\nنرسل إليكم تقرير شهر " + f.month + " لأبنائكم في غراس الأدب، نسأل الله لهم التوفيق والسداد."; }
@@ -4752,6 +4790,7 @@
     w = $("mrDocWrap");
     w.addEventListener("click", function (e) { if (e.target === w) w.remove(); });
     api("mrFamily", { month: month, fid: fid }).then(function (f) {
+      if (!w.isConnected) return;
       MR_FAM = f; f.staff = staff;
       var canShare = !!(navigator.canShare && window.File && navigator.canShare({ files: [new File(["x"], "a.pdf", { type: "application/pdf" })] }));
       w.querySelector(".mr-sheet").innerHTML = mrFamDoc(f) +
@@ -4794,41 +4833,56 @@
   // PDF بصفحات A4: صورة للملف كما يظهر، مقسّمة على الصفحات
   function mrPdfBlob(el) {
     if (!window.html2canvas) return Promise.reject(new Error("مكتبة الصور غير محمّلة."));
-    var ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
-    return ready.then(function () {
-      var clone = el.cloneNode(true), holder = document.createElement("div");
-      holder.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;background:#fff;direction:rtl";
-      clone.style.width = "794px"; clone.style.maxWidth = "794px"; clone.removeAttribute("id");
-      holder.appendChild(clone); document.body.appendChild(holder);
-      var done = function () { holder.remove(); };
-      return html2canvas(clone, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false }).then(function (cv) { done(); return mrCanvasPdf(cv); }, function (x) { done(); throw x; });
+    var holder = document.createElement("div");
+    holder.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;background:#fff;direction:rtl";
+    var docs = Array.from(el.querySelectorAll("[data-mr-child]"), function (child) {
+      var clone = el.cloneNode(true);
+      clone.removeAttribute("id");
+      clone.querySelector(".bd").replaceChildren(child.cloneNode(true));
+      holder.appendChild(clone);
+      return clone;
     });
+    if (!docs.length) return Promise.reject(new Error("لا توجد تقارير طلاب في الملف."));
+    document.body.appendChild(holder);
+    return mrPdfMulti(docs).finally(function () { holder.remove(); });
   }
   // عدة أجزاء في ملف واحد، وكل جزء يبدأ في صفحة جديدة (تقرير الشهر عند المعلم: طالب في كل صفحة)
   function mrPdfMulti(els) {
     if (!window.html2canvas) return Promise.reject(new Error("مكتبة الصور غير محمّلة."));
     var pages = [], p = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
     els.forEach(function (el) {
-      p = p.then(function () { return html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false }); })
-        .then(function (cv) { pages = pages.concat(mrCanvasPages(cv)); });
+      p = p.then(function () {
+        var rect = el.getBoundingClientRect();
+        var breaks = Array.from(el.querySelectorAll(".council, .study, .grid, .mr-personal, .sum, .ft"), function (node) {
+          return node.getBoundingClientRect().top - rect.top - 2;
+        });
+        return html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false }).then(function (cv) {
+          pages = pages.concat(mrCanvasPages(cv, breaks.map(function (y) { return Math.floor(y * cv.width / rect.width); })));
+        });
+      });
     });
     return p.then(function () { return mrPagesPdf(pages); });
   }
-  function mrCanvasPdf(cv) { return mrPagesPdf(mrCanvasPages(cv)); }
   var MR_PG = { W: 595.28, H: 841.89, M: 18 };
-  function mrCanvasPages(cv) {
+  function mrCanvasPages(cv, breaks) {
     var W = MR_PG.W, H = MR_PG.H, M = MR_PG.M, cw = W - 2 * M, pagePx = Math.floor(cv.width * (H - 2 * M) / cw);
     var pages = [], y = 0;
     while (y < cv.height) {
       var h = Math.min(pagePx, cv.height - y);
       if (y + h < cv.height) {   // نقطع عند سطر أبيض قريب حتى لا ينقسم سطر بين صفحتين
-        var ctx = cv.getContext("2d"), best = h;
-        for (var t = h; t > h * 0.8; t -= 2) {
-          var row = ctx.getImageData(0, y + t, cv.width, 1).data, white = true;
-          for (var i = 0; i < row.length; i += 16) if (row[i] < 245 || row[i + 1] < 245 || row[i + 2] < 245) { white = false; break; }
-          if (white) { best = t; break; }
+        var limit = y + h, floor = y + h * 0.72;
+        var best = breaks.reduce(function (prev, point) {
+          return point >= floor && point <= limit ? Math.max(prev, point) : prev;
+        }, 0);
+        if (!best) {
+          var ctx = cv.getContext("2d"), inset = Math.floor(cv.width * 0.12);
+          for (var t = limit; t >= floor; t -= 2) {
+            var row = ctx.getImageData(inset, t, cv.width - 2 * inset, 1).data, white = true;
+            for (var i = 0; i < row.length; i += 16) if (row[i] < 245 || row[i + 1] < 245 || row[i + 2] < 245) { white = false; break; }
+            if (white) { best = t; break; }
+          }
         }
-        h = best;
+        if (best) h = best - y;
       }
       var pc = document.createElement("canvas"); pc.width = cv.width; pc.height = h;
       var px = pc.getContext("2d"); px.fillStyle = "#fff"; px.fillRect(0, 0, pc.width, h); px.drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
@@ -5175,6 +5229,144 @@
     return Object.prototype.hasOwnProperty.call(PF_SITE_PHOTOS, key)
       ? "https://ghiras-adab.com/wp-content/uploads/2026/10/" + PF_SITE_PHOTOS[key] + "-300x300.webp" : "";
   }
+  function availabilityButton(attributes) {
+    return '<button type="button" class="ghost small" ' + attributes + '>البحث عن موعد متاح</button>';
+  }
+
+  function canSearchAvailability() {
+    return isSession() && ["admin", "sub", "cs"].indexOf(ROLE) >= 0;
+  }
+
+  function availabilityAdminButton() {
+    var button = $("avAdmin");
+    if (!button) {
+      $("adminView").insertAdjacentHTML("afterbegin", availabilityButton('id="avAdmin" data-av-teacher=""'));
+      button = $("avAdmin");
+    }
+    button.hidden = !canSearchAvailability();
+    $("adminView").querySelectorAll("[data-av-unit], #aWl [data-av-teacher]").forEach(function (el) {
+      el.hidden = button.hidden;
+    });
+  }
+
+  function availabilitySelection(days, teacher, date) {
+    var pick = days.availabilityPick;
+    if (pick && pick.teacher === teacher && days.value === pick.label && (date === null || date === pick.start.slice(0, 10)))
+      return { start: pick.start, second: pick.second, minutes: pick.minutes };
+  }
+
+  function openAvailability(teacher, category, useSlot) {
+    var dialog = document.createElement("dialog");
+    dialog.className = "card";
+    dialog.style.cssText = "width:min(92vw,650px);max-height:85vh;overflow:auto;color:inherit";
+    dialog.setAttribute("dir", "rtl");
+    dialog.setAttribute("aria-label", "البحث عن موعد متاح");
+    dialog.innerHTML = '<div class="min-row" style="justify-content:space-between"><h2>البحث عن موعد متاح</h2>' +
+      '<button type="button" class="ghost small av-close">إغلاق</button></div><p class="note av-status" role="status">جارٍ تحميل أسماء المعلمين…</p>';
+    document.body.appendChild(dialog);
+    dialog.addEventListener("close", function () { dialog.remove(); });
+    dialog.querySelector(".av-close").onclick = function () { dialog.close(); };
+    dialog.showModal();
+    var status = dialog.querySelector(".av-status");
+    api("teacherAvailability", { directory: true }).then(function (directory) {
+      if (!dialog.open) return;
+      status.textContent = "";
+      status.insertAdjacentHTML("beforebegin", '<form class="av-form">' +
+        '<label class="field">طريقة البحث<select name="mode" class="date-sel"><option value="teacher">بالمعلّم</option><option value="start">بالموعد</option></select></label>' +
+        '<label class="field av-by-teacher">المعلّم<select name="teacher" class="date-sel"><option value="">اختر معلّمًا</option>' +
+        directory.teachers.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join("") + '</select></label>' +
+        '<label class="field av-by-start" hidden>التاريخ والساعة (' + esc(directory.tz) + ')<input name="start" type="datetime-local"></label>' +
+        '<label class="field av-second" hidden>موعد أسبوعي ثانٍ مع المعلّم نفسه (اختياري)<input name="second" type="datetime-local"></label>' +
+        '<label class="field av-by-start" hidden>المسار<select name="category" class="date-sel"><option value="">كل المسارات</option>' +
+        directory.categories.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join("") + '</select></label>' +
+        '<div class="row2"><label class="field">مدة المجلس بالدقائق<input name="minutes" type="number" min="15" max="180" value="30" required></label>' +
+        '<label class="field">التكرار<select name="repeat" class="date-sel"><option value="weekly">أسبوعي · ثلاثة مواعيد متتالية</option>' +
+        (useSlot ? "" : '<option value="once">مرة واحدة</option>') + '</select></label></div>' +
+        '<button type="submit" class="primary">بحث</button></form>');
+      var form = dialog.querySelector("form"), fields = form.elements, results = document.createElement("div");
+      status.after(results);
+      fields.teacher.value = teacher || "";
+      fields.category.value = directory.categories.indexOf(category) >= 0 ? category : "";
+      fields.mode.value = fields.teacher.value ? "teacher" : "start";
+      function syncMode() {
+        var byTeacher = fields.mode.value === "teacher";
+        form.querySelector(".av-by-teacher").hidden = !byTeacher;
+        form.querySelectorAll(".av-by-start").forEach(function (el) { el.hidden = byTeacher; });
+        form.querySelector(".av-second").hidden = byTeacher || fields.repeat.value !== "weekly";
+        fields.teacher.required = byTeacher;
+        fields.start.required = !byTeacher;
+      }
+      syncMode();
+      var requestId = 0;
+      form.oninput = function () { requestId++; results.replaceChildren(); status.textContent = ""; };
+      fields.mode.onchange = syncMode;
+      fields.repeat.onchange = syncMode;
+      form.onsubmit = function (e) {
+        e.preventDefault();
+        var n = ++requestId, byTeacher = fields.mode.value === "teacher";
+        var params = { teacher: byTeacher ? fields.teacher.value : "", start: byTeacher ? "" : fields.start.value,
+          category: byTeacher ? "" : fields.category.value, minutes: Number(fields.minutes.value), weekly: fields.repeat.value === "weekly" };
+        if (!byTeacher && params.weekly) params.second = fields.second.value;
+        status.textContent = "جارٍ التحقق من المواعيد…";
+        results.replaceChildren();
+        api("teacherAvailability", params).then(function (r) {
+          if (!dialog.open || requestId !== n) return;
+          status.textContent = (r.total ? "عدد النتائج: " + r.total + (r.total > r.slots.length ? "، يُعرض أول " + r.slots.length : "") : "لا توجد مواعيد مطابقة في البيانات المزامنة.") +
+            " آخر مزامنة: " + r.synced + (r.unverified ? " · تعذّر التحقق من تقويم " + r.unverified + " من المعلّمين." : "");
+          r.slots.forEach(function (slot) {
+            var row = document.createElement("div");
+            row.className = "min-row";
+            row.style.cssText = "justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px";
+            var label = document.createElement("span");
+            label.textContent = slot.teacher + " · " + slot.day + " " + slot.start.slice(0, 10) + " · " + slot.time + " – " + slot.end +
+              (r.second ? "، و" + r.second.day + " " + r.second.start.slice(0, 10) + " · " + r.second.time + " – " + r.second.end : "");
+            row.appendChild(label);
+            if (useSlot) {
+              var pick = document.createElement("button");
+              pick.type = "button";
+              pick.className = "ghost small";
+              pick.textContent = "استخدام هذا الموعد";
+              pick.onclick = function () {
+                if (useSlot(slot, params.minutes, r.second)) dialog.close();
+                else status.textContent = "هذا المعلّم ليس ضمن خيارات الإسناد في النموذج الحالي.";
+              };
+              row.appendChild(pick);
+            }
+            results.appendChild(row);
+          });
+        }).catch(function (err) { if (dialog.open && requestId === n) status.textContent = err.message; });
+      };
+    }).catch(function (err) { status.textContent = err.message; });
+  }
+
+  document.addEventListener("click", function (e) {
+    var button = e.target.closest("[data-av-teacher], [data-av-unit], [data-av-eval]");
+    if (!button || !canSearchAvailability()) return;
+    if ("avTeacher" in button.dataset) return openAvailability(button.dataset.avTeacher, "", null);
+    var prefix = button.dataset.avUnit, form = button.closest(".reg-form");
+    var teacher = prefix ? $(prefix + "Teacher") : form.querySelector(".rf-teacher");
+    var days = prefix ? $(prefix + "Days") : form.querySelector(".rf-days");
+    var date = prefix ? (prefix === "sn" ? $("snStart") : null) : form.querySelector(".rf-start");
+    var firstDays = prefix ? (prefix === "sn" ? $("snPDays") : null) : form.querySelector(".rf-pdays");
+    openAvailability(teacher.value, button.dataset.avEval || "", function (slot, minutes, second) {
+      if (!days.isConnected || !Array.from(teacher.options).some(function (o) { return o.value === slot.teacher; })) return false;
+      teacher.value = slot.teacher;
+      var timeLabel = function (item) {
+        var hour = Number(item.time.slice(0, 2));
+        return item.day + " " + (hour % 12 || 12) + item.time.slice(2) + (hour < 12 ? "ص" : "م");
+      };
+      var label = timeLabel(slot) + (second ? " و" + timeLabel(second) : "");
+      days.value = label;
+      if (date) date.value = slot.start.slice(0, 10);
+      if (firstDays) firstDays.value = slot.day + (second ? " و" + second.day : "");
+      days.availabilityPick = { teacher: slot.teacher, start: slot.start, second: second && second.start, minutes: minutes, label: label };
+      [teacher, days, date, firstDays].filter(Boolean).forEach(function (el) {
+        el.dispatchEvent(new Event(el === teacher ? "change" : "input", { bubbles: true }));
+      });
+      return true;
+    });
+  });
+
   function pfTeacherHtml(r) {
     var d = r.details, photo = "";
     try {
@@ -5185,7 +5377,8 @@
     var h = '<section class="card"><header class="pf-teacher-head"><div class="pf-teacher-avatar">' + photo +
       '<span' + (photo ? ' hidden' : '') + ' aria-hidden="true">' + esc(d.name.split(/\s+/).map(function (n) { return n[0]; }).slice(0, 2).join("")) +
       '</span></div><div><h2 class="pf-h">' + esc(d.name) + '</h2><p class="pf-sub">' +
-      (r.onLeave ? "في إجازة" : r.active ? "معلم نشط" : "معلم غير نشط") + '</p></div></header><div class="pf-kv">' +
+      (r.onLeave ? "في إجازة" : r.active ? "معلم نشط" : "معلم غير نشط") + '</p>' +
+      (r.active && canSearchAvailability() ? availabilityButton('data-av-teacher="' + esc(r.teacher) + '"') : "") + '</div></header><div class="pf-kv">' +
       pfTeacherField("السن", d.age === null ? "" : esc(d.age + " سنة")) +
       pfTeacherField("المؤهل", esc(d.qualification)) + pfTeacherField("الانضمام إلى غراس", esc(pfDate(d.joined))) +
       pfTeacherField("رقم الهاتف", d.phone && '<bdi dir="ltr">' + esc(d.phone) + '</bdi>') +
@@ -5264,7 +5457,7 @@
       var docs = [];
       R.units.forEach(function (u) {
         u.members.forEach(function (m) {
-          docs.push(mrFamDoc({ month: R.month, name: m.name + " — " + full, units: [{ teacher: full, group: u.members.length > 1, ses: u.ses, gl: u.gl, members: [m] }] }).replace(' id="mrDoc"', ""));
+          docs.push(mrFamDoc({ month: R.month, from: R.from, to: R.to, name: full, units: [{ teacher: full, kind: councilReportKind(u.cat), group: u.members.length > 1, ses: u.ses, members: [m] }] }).replace(' id="mrDoc"', ""));
         });
       });
       if (!docs.length) throw new Error("لا طلاب في هذا التقرير.");
@@ -5553,7 +5746,8 @@
       '<option value="join">إلى مجموعة موجودة</option><option value="pair">مع طالب فردي ليصيرا مجموعة</option></select>' +
       '<select class="rf-target date-sel" hidden></select></div>' +
       '<div class="rf-new-unit"><div class="row2"><div class="field"><label>فئة المجلس</label><input class="rf-cat" value="' + esc(cat) + '" data-single="' + esc(cat) + '" data-group="مجموعة ' + esc(x.category) + '"></div>' +
-      '<div class="field"><label>المواعيد</label><input class="rf-days" placeholder="مثال: الأحد والأربعاء 5:00م"></div></div>' +
+      '<div class="field"><label>المواعيد</label><input class="rf-days" placeholder="مثال: الأحد والأربعاء 5:00م">' +
+      (canSearchAvailability() ? availabilityButton('data-av-eval="' + esc(x.category) + '"') : "") + '</div></div>' +
       '<div class="field"><label>أجر الساعة للمعلم (اختياري)</label><input class="rf-rate" inputmode="decimal"></div></div>' +
       '<div class="actions"><button type="button" class="primary small" data-regsave="1">تسجيل الطالب وإضافته</button> <button type="button" class="ghost small" data-regclose="1">إلغاء</button></div></div>';
   }
@@ -5635,6 +5829,7 @@
       startDate: q(".rf-start"), firstDays: q(".rf-pdays"), waPhone: waNorm(q(".rf-wa")) };
     if (mode === "join") p.groupStart = q(".rf-target");
     if (mode === "pair") p.pairCode = q(".rf-target");
+    if (mode === "single" || mode === "newgroup") p.availability = availabilitySelection(f.querySelector(".rf-days"), p.teacher, p.startDate);
     if (!p.parent) return showMsg("⚠ اكتب اسم ولي الأمر.", false);
     if (p.newFamily && waBad(p.waPhone)) return showMsg("⚠ " + waBad(p.waPhone), false);
     if (p.price === "") return showMsg("⚠ اكتب سعر المجلس (0 إن كان تطوّعًا).", false);
