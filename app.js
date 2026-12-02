@@ -369,7 +369,10 @@
   }
   function unitRecorded(u, key) {
     var i = dateIdx(key);
-    return i !== -1 && u.members.some(function (m) { return m.cells[i] && m.cells[i][1]; });
+    return i !== -1 && u.members.some(function (m) { return m.cells[i] && m.cells[i][1] && m.cells[i][1] !== "outsideAssignment"; });
+  }
+  function assignedOn(member, index) {
+    return !member.cells[index] || member.cells[index][1] !== "outsideAssignment";
   }
   // آخر مدة مسجلة للطالب في هذا الشهر قبل اليوم المختار
   function lastMinutes(m, key) {
@@ -491,6 +494,7 @@
     if (!D) return;
     var q = norm($("q").value);
     var list = D.units.filter(function (u) {
+      if (!u.members.some(function (m) { return assignedOn(m, dateIdx(dateKey)); })) return false;
       if (!q) return true;
       return norm(u.title + " " + u.cat + " " + u.members.map(function (m) { return m.code + " " + m.parent; }).join(" ")).indexOf(q) !== -1;
     });
@@ -519,6 +523,8 @@
 
   /* ---------------- فتح المجلس ---------------- */
   function openUnit(u, keepInputs) {
+    var assignmentIndex = dateIdx(dateKey);
+    if (!u.members.some(function (m) { return assignedOn(m, assignmentIndex); })) return closeUnit();
     if ($("recLock")) $("recLock").hidden = true;
     if (D && !D.admin && recLocked(u, dateKey)) return showRecLock(u);
     if ($("recAdminBar")) { var lk = D && D.admin && recLocked(u, dateKey); $("recAdminBar").hidden = !lk;
@@ -528,7 +534,8 @@
     $("app").classList.add("picked");
     $("empty").hidden = true; $("form").hidden = false; $("evalForm").hidden = true;
     $("uCat").textContent = u.cat;
-    $("uTitle").textContent = u.title;
+    $("uTitle").textContent = u.members.filter(function (m) { return assignedOn(m, assignmentIndex); })
+      .map(function (m) { return m.name; }).join("، ");
     var parents = u.members.map(function (m) { return m.parent; }).filter(Boolean);
     parents = parents.filter(function (p, i) { return parents.indexOf(p) === i; });
     $("uMeta").textContent = [u.days ? "أيام الدرس: " + u.days : "", parents.length ? "ولي الأمر: " + parents.join("، ") : ""].filter(Boolean).join(" — ");
@@ -545,15 +552,16 @@
     // الحالة الحالية في الشيت لهذا اليوم
     var i = dateIdx(dateKey);
     var cur = u.members.map(function (m) { return m.cells[i] || ["", ""]; });
-    var recorded = cur.some(function (c) { return c[1]; });
+    var recorded = cur.some(function (c) { return c[1] && c[1] !== "outsideAssignment"; });
     if (recorded) {
       $("existing").hidden = false;
       $("existing").innerHTML = "مسجَّل في الجدول لهذا اليوم: " + u.members.map(function (m, k) {
         var c = cur[k];
+        if (c[1] === "outsideAssignment") return "";
         if (!c[1]) return esc(m.name) + ": لا شيء";
         var st = stMeta(c[1]);
         return esc(m.name) + ": " + esc(st ? st.label : "لون غير معروف") + (c[0] !== "" ? " (" + esc(c[0]) + " د)" : "");
-      }).join("، ") + ". الحفظ سيستبدل هذا التسجيل.";
+      }).filter(Boolean).join("، ") + ". الحفظ سيستبدل هذا التسجيل.";
     } else {
       $("existing").hidden = true;
     }
@@ -672,6 +680,7 @@
     });
     var opts = D.statuses.filter(function (s) { return ["done", "absent", "pStudent"].indexOf(s.key) !== -1; });
     $("members").innerHTML = unit.members.map(function (m, k) {
+      if (!assignedOn(m, dateIdx(dateKey))) return "";
       var c = cur[k] || ["", ""];
       var p = prev[m.col];
       var st = p ? p.st : (c[1] === "absent" || c[1] === "pStudent" ? c[1] : "done");
@@ -786,10 +795,11 @@
       });
     } else {
       var mins = digits($("minutes").value);
-      members = unit.members.map(function (m) {
+      members = unit.members.filter(function (m) { return assignedOn(m, dateIdx(dateKey)); }).map(function (m) {
         return { col: m.col, name: m.name, code: m.code, status: status, minutes: st.minutes ? mins : "" };
       });
     }
+    if (!members.length) throw new Error("لا يوجد طلاب مُسندون لهذا المجلس في التاريخ المختار.");
     for (var i = 0; i < members.length; i++) {
       var ms = stMeta(members[i].status);
       if (ms.minutes && !(Number(members[i].minutes) > 0)) throw new Error("اكتب مدة المجلس بالدقائق" + (group ? " لـ" + members[i].name : "") + ".");
@@ -2357,10 +2367,13 @@
     if (mv) {
       d.fromTeacher = $("suFrom").value;
       if (!d.fromTeacher) return showMsg("⚠ اختر المعلم المنقول منه.", false);
-      if (d.fromTeacher === d.teacher) return showMsg("⚠ المعلم السابق والجديد هو المعلم نفسه.", false);
+      if (d.fromTeacher === d.teacher && d.mode !== "join" && d.mode !== "newgroup")
+        return showMsg("⚠ اختر مجموعة قائمة أو جديدة للنقل داخل جدول المعلم.", false);
     }
     var key = JSON.stringify(d) + mv;
-    if (!stArm("suSave", "suConfirm", key, (mv ? "سيُنقل " + stPick.name + " من " + d.fromTeacher + " إلى " + d.teacher : "سيُضاف " + stPick.name + " إلى " + d.teacher) + " (" + stUnitTxt("su", d) + ").")) return;
+    if (!stArm("suSave", "suConfirm", key, (mv ? "سيُنقل " + stPick.name +
+      (d.fromTeacher === d.teacher ? " داخل جدول " + d.teacher + " من اليوم" : " من " + d.fromTeacher + " إلى " + d.teacher)
+      : "سيُضاف " + stPick.name + " إلى " + d.teacher) + " (" + stUnitTxt("su", d) + ").")) return;
     var st = stPick;
     stSend(mv ? "stuMove" : "stuAdd", d, "suSave", 1, function (r) {
       var names = st.teachers ? String(st.teachers).split("، ") : [];
@@ -2404,7 +2417,8 @@
     });
   }
   function stSend(action, p, btn, attempt, done) {
-    if (attempt === 1 && !p.fillChecked && /^(stuAdd|stuMove|stuRegister)$/.test(action) && p.teacher) {
+    if (attempt === 1 && !p.fillChecked && /^(stuAdd|stuMove|stuRegister)$/.test(action) && p.teacher &&
+        !(action === "stuMove" && p.fromTeacher === p.teacher)) {
       stBusy = true; $(btn).disabled = true; $(btn).textContent = "جارٍ فحص أعمدة المعلم…";
       return fillCheck(p, function () { stBusy = false; $(btn).disabled = false; stSend(action, p, btn, 1, done); }, function () { stBusy = false; $(btn).disabled = false; stDisarm(); });
     }
@@ -4481,6 +4495,7 @@
       ".mr-row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:10px 0}.mr-row:last-child{border-bottom:0}" +
       ".mr-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.mr-kid{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin:2px 0 0 4px}" +
       ".mr-kid.ok{border-color:#9fd3ab;background:#eef8f0}.mr-bad{outline:2px solid #e5484d;outline-offset:1px}" +
+      "html.ga-dark #mrFams .mr-kid.ok{background:#294C30;border-color:#62936B;color:#EAF4E8}" +
       ".mr-view section{border-top:1px solid var(--line);padding:10px 0}.mr-view h4{margin:8px 0 4px;color:var(--green)}.mr-view ul{margin:4px 0;padding-inline-start:20px}.mr-view p{margin:4px 0}" +
       "#mrDocWrap{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;overflow:auto;padding:16px}#mrDocWrap .mr-sheet{max-width:820px;margin:0 auto;background:var(--card);border-radius:14px;padding:14px}" +
       ".mr-doc{background:#fff;color:#1d2a1f;width:100%;max-width:794px;margin:0 auto;font-family:Cairo,sans-serif;line-height:1.85;border:1px solid #e2dccb}" +
@@ -5778,12 +5793,13 @@
     });
   }
   // نتائج الطلاب والأسر أعلى البحث في الأرشيف (والبحث العلوي يمر عليه)
-  function pfFindHits(q) {
+  function pfFindHits(q, isCurrent) {
     if (ROLE === "teacher") return;
     var box = $("pfHits");
     if (!box) { $("aResults").insertAdjacentHTML("beforebegin", '<div id="pfHits"></div>'); box = $("pfHits"); }
     box.innerHTML = "";
     api("pfFind", { q: q }).then(function (r) {
+      if (!isCurrent()) return;
       var s = r.students.map(function (x) { return '<span class="pf-hit">' + pfStu(x.code, x.name) + ' <small class="note">' + esc(x.code) + (x.active ? "" : " · موقوف") + "</small></span>"; }).join("");
       var f = r.families.map(function (x) { return '<span class="pf-hit">أسرة ' + pfFam(x.fid, x.name) + ' <small class="note">' + esc(x.fid) + "</small></span>"; }).join("");
       box.innerHTML = s || f ? (s ? '<div class="note" style="margin-top:6px"><b>الطلاب:</b></div>' + s : "") + (f ? '<div class="note" style="margin-top:6px"><b>الأسر:</b></div>' + f : "") : "";
@@ -6618,21 +6634,41 @@
     return out;
   }
 
-  function archSearch() {
+  var archTimer, archRevision = 0;
+  function archSearch(immediate) {
+    clearTimeout(archTimer);
+    var revision = ++archRevision;
     var q = $("aQ").value.trim();
-    if (q.length < 2) return showMsg("⚠ اكتب حرفين على الأقل للبحث.", false);
+    if ($("pfHits")) $("pfHits").innerHTML = "";
+    if (q.length < 2) {
+      $("aResults").innerHTML = "";
+      if (immediate) showMsg("⚠ اكتب حرفين على الأقل للبحث.", false);
+      return;
+    }
     clearMsg();
     $("aResults").innerHTML = '<div class="note">جارٍ البحث…</div>';
-    pfFindHits(q);
-    api("search", { q: q }).then(function (res) {
+    function isCurrent() { return revision === archRevision; }
+    function run() {
+      pfFindHits(q, isCurrent);
+      api("search", { q: q }).then(function (res) {
+        if (!isCurrent()) return;
       $("aResults").innerHTML = res.reports.length ? res.reports.map(function (r) {
         return '<div class="arch-item"><div class="hd">' + esc(fmtDate(r.date)) + " — " + esc(r.unit) + "</div>" +
           '<div class="note">' + pfTeacherLink(r.teacher) + " — " + esc(r.status) + (r.minutes ? " — " + esc(r.minutes) + " د" : "") + (r.by === "المدير" ? " — سجّله المدير" : "") + "</div>" + reportHtml(r) + "</div>";
       }).join("") : '<div class="note">لا توجد تقارير مطابقة.</div>';
-    }).catch(function (e) { $("aResults").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+      }).catch(function (e) {
+        if (isCurrent()) $("aResults").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>";
+      });
+    }
+    if (immediate) run();
+    else archTimer = setTimeout(run, 300);
   }
-  $("aGo").addEventListener("click", archSearch);
-  $("aQ").addEventListener("keydown", function (e) { if (e.key === "Enter") archSearch(); });
+  $("aGo").addEventListener("click", function () { archSearch(true); });
+  $("aQ").addEventListener("input", function (event) { if (!event.isComposing) archSearch(false); });
+  $("aQ").addEventListener("compositionend", function () { archSearch(false); });
+  $("aQ").addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); archSearch(true); }
+  });
 
   /* ======================= الفواتير ======================= */
   var INV = null; // بيانات قائمة الأسر (invoiceList)
