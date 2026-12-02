@@ -18,7 +18,7 @@
   // الطلبات تمر في طابور: ثلاثة معًا على الأكثر، فلا تتزاحم عند فتح الصفحة الرئيسية.
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
   var API_MAX = 3, apiBusy = 0, apiWait = [], apiWaitFg = [];
-  var API_READ = /^(teacherAvailability|ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats)$/;
+  var API_READ = /^(teacherAvailability|evBookingForm|ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats)$/;
   var API_LONG = /^(evalRegister|paySave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall|pfStopStudent|pfStopFamily)$/;
   // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
@@ -1136,7 +1136,6 @@
     $("month").hidden = true;
     $("aMonth").innerHTML = d.months.map(function (m) { return "<option>" + esc(m) + "</option>"; }).join("");
     ROLE = d.role || ROLE || (d.admin ? "admin" : ""); PERMS = d.perms || PERMS;
-    availabilityAdminButton();
     if (!canG("overview")) {   // منصب بلا إحصاءات: الرئيسية تعرض ما تسمح به صلاحياته فقط
       $("aLoading").hidden = true; $("aBody").hidden = false; $("aUpdated").textContent = "";
       if ($("aTodayCard")) $("aTodayCard").remove();
@@ -1987,8 +1986,7 @@
         '<select id="' + p + 'Target" class="date-sel" style="width:100%;margin-top:6px" hidden></select></div>' +
         '<div id="' + p + 'NewUnit"><div class="row2"><div class="field"><label for="' + p + 'Cat">فئة المجلس</label><input id="' + p + 'Cat" placeholder="مجلس فردي"></div>' +
         '<div class="field"><label for="' + p + 'Rate">أجر الساعة للمعلم</label><input id="' + p + 'Rate" inputmode="decimal" value="70"></div></div>' +
-        '<div class="field" id="' + p + 'DaysWrap"><label for="' + p + 'Days">المواعيد (اختياري)</label><input id="' + p + 'Days" placeholder="مثال: الأحد والأربعاء 5:00م">' +
-        availabilityButton('data-av-unit="' + p + '"') + '</div></div>';
+        '<div class="field" id="' + p + 'DaysWrap"><label for="' + p + 'Days">المواعيد (اختياري)</label><input id="' + p + 'Days" placeholder="مثال: الأحد والأربعاء 5:00م"></div></div>';
     };
     $("adminView").insertAdjacentHTML("beforeend",
       '<style>#aStu .row2{grid-template-columns:repeat(2,minmax(0,1fr))}#aStu input:not([type=checkbox]),#aStu select{width:100%;box-sizing:border-box}</style>' +
@@ -2242,7 +2240,6 @@
     var m = $(p + "Mode").value, d = { teacher: $(p + "Teacher").value, mode: m, category: $(p + "Cat").value.trim(), rate: digits($(p + "Rate").value), days: $(p + "Days").value.trim() };
     if (m === "join") d.groupStart = $(p + "Target").value;
     if (m === "pair") d.pairCode = $(p + "Target").value;
-    if (m === "single" || m === "newgroup") d.availability = availabilitySelection($(p + "Days"), d.teacher, p === "sn" ? $("snStart").value : null);
     return d;
   }
   function stUnitCheck(p, d) {
@@ -3130,7 +3127,7 @@
       '<div id="aWl" hidden>' +
       // القائمة
       '<section class="card"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">قوائم انتظار الدورات</h2>' +
-      '<span class="min-row" style="gap:6px;flex-wrap:wrap">' + availabilityButton('data-av-teacher=""') +
+      '<span class="min-row" style="gap:6px;flex-wrap:wrap">' +
       '<button type="button" class="ghost small" id="wlCopy">📋 نسخ الأرقام</button><button type="button" class="primary small" id="wlAddBtn">➕ إضافة طالب</button></span></div>' +
       '<div class="cards" id="wlKpis" style="margin-top:10px"></div>' +
       '<div class="wl-chips" id="wlCourses"></div>' +
@@ -4278,7 +4275,8 @@
     var gone = EVB.list.filter(function (x) { return x.cancelled; }).slice(0, 15);
     var up = wait.filter(function (x) { return !x.past; }).reverse(), late = wait.filter(function (x) { return x.past; }).slice(0, 20);
     var row = function (x) {
-      return '<div class="ev-row" data-evb="' + esc(x.id) + '"><div><b>' + esc(x.name) + "</b> " + (x.past ? '<span class="ev-pill warn">لم يُكتب التقرير</span>' : '<span class="ev-pill mut">قادم</span>') +
+      return '<div class="ev-row" data-evb="' + esc(x.id) + '"><div><button type="button" class="link-btn" data-evb-registration="' +
+        esc(x.id) + '" title="فتح استمارة التسجيل">' + esc(x.name) + "</button> " + (x.past ? '<span class="ev-pill warn">لم يُكتب التقرير</span>' : '<span class="ev-pill mut">قادم</span>') +
         '<div class="note">' + esc([x.age, x.gender, x.course].filter(Boolean).join(" · ")) + "</div>" +
         '<div class="note">' + pfTeacherLink(x.teacher, x.teacher || "بلا معلم") + " — " + esc(x.slot || "بلا موعد") + (x.notified ? " · أُبلغ المعلم" : x.teacher ? " · لم يُبلَّغ بعد" : "") + "</div></div>" +
         '<div class="ev-acts" style="flex-direction:column;align-items:flex-end;gap:4px"><button type="button" class="link-btn" data-evbedit="' + esc(x.id) + '">تغيير المعلم أو الموعد</button>' +
@@ -4288,11 +4286,45 @@
       var why = String(x.bookNote || "").split("\n").filter(function (l) { return /^أُلغي/.test(l); }).pop() || "";
       return '<div class="ev-row" data-evb="' + esc(x.id) + '"><div><b>' + esc(x.name) + '</b> <span class="ev-pill mut">أُلغي</span>' +
         '<div class="note">' + pfTeacherLink(x.teacher, x.teacher || "بلا معلم") + " — " + esc(x.slot || "بلا موعد") + "</div>" + (why ? '<div class="note">' + esc(why) + "</div>" : "") + "</div>" +
-        '<button type="button" class="link-btn" data-evbedit="' + esc(x.id) + '">إعادة الحجز</button></div>';
+        '<div class="ev-acts"><button type="button" class="link-btn" data-evbedit="' + esc(x.id) + '">إعادة الحجز</button>' +
+        (ROLE === "admin" ? '<button type="button" class="link-btn" data-evb-hide="' + esc(x.id) + '">إزالة من القائمة</button>' : "") + '</div></div>';
     };
     $("evbList").innerHTML = (up.length ? up.map(row).join("") : '<div class="note">لا تقييمات قادمة.</div>') +
       (late.length ? '<h3 style="margin:14px 0 4px;font-size:15px">مرّ موعدها ولم يُكتب تقريرها</h3>' + late.map(row).join("") : "") +
-      (gone.length ? '<h3 style="margin:14px 0 4px;font-size:15px">تقييمات أُلغيت</h3>' + gone.map(rowGone).join("") : "");
+      (gone.length ? '<div class="min-row" style="justify-content:space-between;flex-wrap:wrap;margin:14px 0 4px"><h3 style="margin:0;font-size:15px">تقييمات أُلغيت</h3>' +
+        (ROLE === "admin" ? '<button type="button" class="ghost small" data-evb-hide-all>إزالة كل التقييمات الملغية</button>' : "") + '</div>' + gone.map(rowGone).join("") : "");
+  }
+  function evbRegistration(id) {
+    var dialog = document.createElement("dialog");
+    dialog.className = "card";
+    dialog.dir = "rtl";
+    dialog.style.cssText = "width:min(92vw,680px);max-height:85vh;overflow:auto;color:inherit";
+    dialog.setAttribute("aria-labelledby", "evbRegistrationTitle");
+    dialog.innerHTML = '<div class="min-row" style="justify-content:space-between"><h2 id="evbRegistrationTitle">استمارة التسجيل</h2>' +
+      '<form method="dialog"><button class="ghost small">إغلاق</button></form></div><div role="status" class="note">جارٍ تحميل الاستمارة…</div>';
+    document.body.appendChild(dialog);
+    dialog.addEventListener("close", function () { dialog.remove(); });
+    dialog.showModal();
+    var body = dialog.querySelector('[role="status"]');
+    api("evBookingForm", { id: id }).then(function (r) {
+      if (!dialog.open) return;
+      dialog.querySelector("h2").textContent = "استمارة تسجيل " + r.name;
+      body.outerHTML = '<dl>' + r.fields.map(function (f) {
+        return '<dt><b>' + esc(f[0]) + '</b></dt><dd dir="auto" style="margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere">' +
+          esc(f[1] || "غير مسجّل") + '</dd>';
+      }).join("") + '</dl>';
+    }).catch(function (err) { if (dialog.open) body.textContent = err.message; });
+  }
+  function evbHideCancelled(button) {
+    var all = button.hasAttribute("data-evb-hide-all"), id = button.dataset.evbHide;
+    if (!window.confirm(all ? "هل تريد إزالة كل التقييمات الملغية من القائمة؟" : "هل تريد إزالة هذا التقييم الملغى من القائمة؟")) return;
+    button.disabled = true;
+    api("evHideCancelled", all ? { all: true } : { id: id }).then(function (r) {
+      EVB.list = EVB.list.filter(function (x) { return !x.cancelled || (!all && x.id !== id); });
+      viewCacheSet("evBooked", { list: EVB.list, teachers: EVB.teachers });
+      renderEvBooked();
+      showMsg(r.removed ? "أُزيلت التقييمات المحددة من القائمة." : "أُزيلت هذه التقييمات من قبل.", true);
+    }).catch(function (err) { button.disabled = false; showMsg(err.message, false); });
   }
   function evbCancelHtml(x) {
     return '<div class="evb-form"><b>إلغاء تقييم ' + esc(x.name) + "</b>" +
@@ -4314,6 +4346,10 @@
       '<div class="ev-acts"><button type="button" class="primary small" data-evbsave="' + esc(x ? x.id : "") + '">' + (x ? "حفظ وإبلاغ المعلم" : "حجز وإبلاغ المعلم") + '</button><button type="button" class="ghost small" data-evbclose="1">إلغاء</button></div></div>';
   }
   $("evbCard") && $("evbCard").addEventListener("click", function (e) {
+    var registration = e.target.closest("[data-evb-registration]");
+    if (registration) return evbRegistration(registration.dataset.evbRegistration);
+    var hideCancelled = e.target.closest("[data-evb-hide], [data-evb-hide-all]");
+    if (hideCancelled) return evbHideCancelled(hideCancelled);
     if (e.target.id === "evbNew") {
       if (EVB && EVB.teachers && EVB.teachers.length) { $("evbForm").innerHTML = evbFormHtml(null); return; }
       $("evbForm").innerHTML = '<div class="loading">جارٍ تحميل قائمة المعلمين…</div>';
@@ -5229,33 +5265,17 @@
     return Object.prototype.hasOwnProperty.call(PF_SITE_PHOTOS, key)
       ? "https://ghiras-adab.com/wp-content/uploads/2026/10/" + PF_SITE_PHOTOS[key] + "-300x300.webp" : "";
   }
-  function availabilityButton(attributes) {
-    return '<button type="button" class="ghost small" ' + attributes + '>البحث عن موعد متاح</button>';
-  }
-
   function canSearchAvailability() {
-    return isSession() && ["admin", "sub", "cs"].indexOf(ROLE) >= 0;
-  }
-
-  function availabilityAdminButton() {
-    var button = $("avAdmin");
-    if (!button) {
-      $("adminView").insertAdjacentHTML("afterbegin", availabilityButton('id="avAdmin" data-av-teacher=""'));
-      button = $("avAdmin");
-    }
-    button.hidden = !canSearchAvailability();
-    $("adminView").querySelectorAll("[data-av-unit], #aWl [data-av-teacher]").forEach(function (el) {
-      el.hidden = button.hidden;
-    });
+    return isSession() && ["admin", "sub", "cs"].indexOf(ROLE) >= 0 && canG("evals");
   }
 
   function availabilitySelection(days, teacher, date) {
     var pick = days.availabilityPick;
     if (pick && pick.teacher === teacher && days.value === pick.label && (date === null || date === pick.start.slice(0, 10)))
-      return { start: pick.start, second: pick.second, minutes: pick.minutes };
+      return { start: pick.start, second: pick.second, minutes: pick.minutes, repeat: pick.repeat };
   }
 
-  function openAvailability(teacher, category, useSlot) {
+  function openAvailability(teacher, evalId, useSlot) {
     var dialog = document.createElement("dialog");
     dialog.className = "card";
     dialog.style.cssText = "width:min(92vw,650px);max-height:85vh;overflow:auto;color:inherit";
@@ -5268,33 +5288,32 @@
     dialog.querySelector(".av-close").onclick = function () { dialog.close(); };
     dialog.showModal();
     var status = dialog.querySelector(".av-status");
-    api("teacherAvailability", { directory: true }).then(function (directory) {
+    api("teacherAvailability", { directory: true, evalId: evalId }).then(function (directory) {
       if (!dialog.open) return;
       status.textContent = "";
-      status.insertAdjacentHTML("beforebegin", '<form class="av-form">' +
+      status.insertAdjacentHTML("beforebegin", '<form class="av-form"><p class="note">مسار التقييم: ' + esc(directory.category) + '</p>' +
         '<label class="field">طريقة البحث<select name="mode" class="date-sel"><option value="teacher">بالمعلّم</option><option value="start">بالموعد</option></select></label>' +
         '<label class="field av-by-teacher">المعلّم<select name="teacher" class="date-sel"><option value="">اختر معلّمًا</option>' +
         directory.teachers.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join("") + '</select></label>' +
-        '<label class="field av-by-start" hidden>التاريخ والساعة (' + esc(directory.tz) + ')<input name="start" type="datetime-local"></label>' +
-        '<label class="field av-second" hidden>موعد أسبوعي ثانٍ مع المعلّم نفسه (اختياري)<input name="second" type="datetime-local"></label>' +
-        '<label class="field av-by-start" hidden>المسار<select name="category" class="date-sel"><option value="">كل المسارات</option>' +
-        directory.categories.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join("") + '</select></label>' +
+        '<label class="field av-by-start" hidden><span class="av-first-label">التاريخ والساعة</span> (' + esc(directory.tz) + ')<input name="start" type="datetime-local"></label>' +
+        '<label class="field av-second" hidden>أول تاريخ للمجلس الأسبوعي الثاني وساعته<input name="second" type="datetime-local"></label>' +
         '<div class="row2"><label class="field">مدة المجلس بالدقائق<input name="minutes" type="number" min="15" max="180" value="30" required></label>' +
-        '<label class="field">التكرار<select name="repeat" class="date-sel"><option value="weekly">أسبوعي · ثلاثة مواعيد متتالية</option>' +
-        (useSlot ? "" : '<option value="once">مرة واحدة</option>') + '</select></label></div>' +
+        '<label class="field">تكرار المجلس<select name="repeat" class="date-sel"><option value="once">مرة واحدة</option>' +
+        '<option value="weekly" selected>مرة أسبوعيًا</option><option value="twice">مرتين أسبوعيًا</option></select></label></div>' +
         '<button type="submit" class="primary">بحث</button></form>');
       var form = dialog.querySelector("form"), fields = form.elements, results = document.createElement("div");
       status.after(results);
       fields.teacher.value = teacher || "";
-      fields.category.value = directory.categories.indexOf(category) >= 0 ? category : "";
       fields.mode.value = fields.teacher.value ? "teacher" : "start";
       function syncMode() {
-        var byTeacher = fields.mode.value === "teacher";
+        var byTeacher = fields.mode.value === "teacher", twice = fields.repeat.value === "twice";
         form.querySelector(".av-by-teacher").hidden = !byTeacher;
-        form.querySelectorAll(".av-by-start").forEach(function (el) { el.hidden = byTeacher; });
-        form.querySelector(".av-second").hidden = byTeacher || fields.repeat.value !== "weekly";
+        form.querySelector(".av-by-start").hidden = byTeacher && !twice;
+        form.querySelector(".av-first-label").textContent = fields.repeat.value === "once" ? "التاريخ والساعة" : "تاريخ بدء المجلس الأسبوعي وساعته";
+        form.querySelector(".av-second").hidden = !twice;
         fields.teacher.required = byTeacher;
-        fields.start.required = !byTeacher;
+        fields.start.required = !byTeacher || twice;
+        fields.second.required = twice;
       }
       syncMode();
       var requestId = 0;
@@ -5304,15 +5323,17 @@
       form.onsubmit = function (e) {
         e.preventDefault();
         var n = ++requestId, byTeacher = fields.mode.value === "teacher";
-        var params = { teacher: byTeacher ? fields.teacher.value : "", start: byTeacher ? "" : fields.start.value,
-          category: byTeacher ? "" : fields.category.value, minutes: Number(fields.minutes.value), weekly: fields.repeat.value === "weekly" };
-        if (!byTeacher && params.weekly) params.second = fields.second.value;
+        var repeat = fields.repeat.value;
+        var params = { evalId: evalId, teacher: byTeacher ? fields.teacher.value : "", start: !byTeacher || repeat === "twice" ? fields.start.value : "",
+          minutes: Number(fields.minutes.value), repeat: repeat };
+        if (repeat === "twice") params.second = fields.second.value;
         status.textContent = "جارٍ التحقق من المواعيد…";
         results.replaceChildren();
         api("teacherAvailability", params).then(function (r) {
           if (!dialog.open || requestId !== n) return;
           status.textContent = (r.total ? "عدد النتائج: " + r.total + (r.total > r.slots.length ? "، يُعرض أول " + r.slots.length : "") : "لا توجد مواعيد مطابقة في البيانات المزامنة.") +
-            " آخر مزامنة: " + r.synced + (r.unverified ? " · تعذّر التحقق من تقويم " + r.unverified + " من المعلّمين." : "");
+            " آخر مزامنة: " + r.synced + (r.checkedThrough ? " · تم التحقق حتى " + r.checkedThrough : "") +
+            (r.unverified ? " · تعذّر التحقق من تقويم " + r.unverified + " من المعلّمين." : "");
           r.slots.forEach(function (slot) {
             var row = document.createElement("div");
             row.className = "min-row";
@@ -5327,7 +5348,7 @@
               pick.className = "ghost small";
               pick.textContent = "استخدام هذا الموعد";
               pick.onclick = function () {
-                if (useSlot(slot, params.minutes, r.second)) dialog.close();
+                if (useSlot(slot, params.minutes, r.second, repeat)) dialog.close();
                 else status.textContent = "هذا المعلّم ليس ضمن خيارات الإسناد في النموذج الحالي.";
               };
               row.appendChild(pick);
@@ -5339,16 +5360,10 @@
     }).catch(function (err) { status.textContent = err.message; });
   }
 
-  document.addEventListener("click", function (e) {
-    var button = e.target.closest("[data-av-teacher], [data-av-unit], [data-av-eval]");
-    if (!button || !canSearchAvailability()) return;
-    if ("avTeacher" in button.dataset) return openAvailability(button.dataset.avTeacher, "", null);
-    var prefix = button.dataset.avUnit, form = button.closest(".reg-form");
-    var teacher = prefix ? $(prefix + "Teacher") : form.querySelector(".rf-teacher");
-    var days = prefix ? $(prefix + "Days") : form.querySelector(".rf-days");
-    var date = prefix ? (prefix === "sn" ? $("snStart") : null) : form.querySelector(".rf-start");
-    var firstDays = prefix ? (prefix === "sn" ? $("snPDays") : null) : form.querySelector(".rf-pdays");
-    openAvailability(teacher.value, button.dataset.avEval || "", function (slot, minutes, second) {
+  function searchAvailabilityForEvaluation(item, form) {
+    var teacher = form.querySelector(".rf-teacher"), days = form.querySelector(".rf-days");
+    var date = form.querySelector(".rf-start"), firstDays = form.querySelector(".rf-pdays");
+    openAvailability(teacher.value, item.dataset.id, function (slot, minutes, second, repeat) {
       if (!days.isConnected || !Array.from(teacher.options).some(function (o) { return o.value === slot.teacher; })) return false;
       teacher.value = slot.teacher;
       var timeLabel = function (item) {
@@ -5356,16 +5371,17 @@
         return item.day + " " + (hour % 12 || 12) + item.time.slice(2) + (hour < 12 ? "ص" : "م");
       };
       var label = timeLabel(slot) + (second ? " و" + timeLabel(second) : "");
+      if (repeat === "once") label = slot.start.slice(0, 10) + " — " + label + " (مرة واحدة)";
       days.value = label;
       if (date) date.value = slot.start.slice(0, 10);
-      if (firstDays) firstDays.value = slot.day + (second ? " و" + second.day : "");
-      days.availabilityPick = { teacher: slot.teacher, start: slot.start, second: second && second.start, minutes: minutes, label: label };
+      firstDays.value = repeat === "once" ? "" : slot.day + (second ? " و" + second.day : "");
+      days.availabilityPick = { teacher: slot.teacher, start: slot.start, second: second && second.start, minutes: minutes, label: label, repeat: repeat };
       [teacher, days, date, firstDays].filter(Boolean).forEach(function (el) {
         el.dispatchEvent(new Event(el === teacher ? "change" : "input", { bubbles: true }));
       });
       return true;
     });
-  });
+  }
 
   function pfTeacherHtml(r) {
     var d = r.details, photo = "";
@@ -5377,8 +5393,7 @@
     var h = '<section class="card"><header class="pf-teacher-head"><div class="pf-teacher-avatar">' + photo +
       '<span' + (photo ? ' hidden' : '') + ' aria-hidden="true">' + esc(d.name.split(/\s+/).map(function (n) { return n[0]; }).slice(0, 2).join("")) +
       '</span></div><div><h2 class="pf-h">' + esc(d.name) + '</h2><p class="pf-sub">' +
-      (r.onLeave ? "في إجازة" : r.active ? "معلم نشط" : "معلم غير نشط") + '</p>' +
-      (r.active && canSearchAvailability() ? availabilityButton('data-av-teacher="' + esc(r.teacher) + '"') : "") + '</div></header><div class="pf-kv">' +
+      (r.onLeave ? "في إجازة" : r.active ? "معلم نشط" : "معلم غير نشط") + '</p></div></header><div class="pf-kv">' +
       pfTeacherField("السن", d.age === null ? "" : esc(d.age + " سنة")) +
       pfTeacherField("المؤهل", esc(d.qualification)) + pfTeacherField("الانضمام إلى غراس", esc(pfDate(d.joined))) +
       pfTeacherField("رقم الهاتف", d.phone && '<bdi dir="ltr">' + esc(d.phone) + '</bdi>') +
@@ -5696,6 +5711,7 @@
         (x.parentPhone ? ' · ' + (waBad(x.parentPhone) ? esc(x.parentPhone) : '<a target="_blank" rel="noopener" href="https://wa.me/' + waNorm(x.parentPhone) + '">واتساب <bdi>' + esc(x.parentPhone) + '</bdi></a>') : ' · رقم التواصل غير مسجّل') + '</div>' +
         '<div class="rep">' + esc(x.report) + "</div>" + evgLine(x) +
         '<div class="asg"><select class="date-sel evT">' + opts(x.assigned) + '</select><input class="evN" placeholder="ملاحظة (اختياري)" value="' + esc(x.assignNote || "") + '" style="flex:1;min-width:120px">' +
+        (x.report && x.status !== "وُزّع" && canSearchAvailability() ? '<button type="button" class="ghost small" data-av-eval>البحث عن موعد متاح</button>' : "") +
         (x.status !== "وُزّع" ? '<button type="button" class="primary small" data-reg="1">➕ تسجيله وإضافته إلى معلم</button>' : "") +
         '<button type="button" class="ghost small" data-ev="وُزّع">توزيع فقط</button><button type="button" class="ghost small" data-ev="لم يلتحق">لم يلتحق</button>' +
         (x.status !== "جديد" ? '<button type="button" class="ghost small" data-ev="جديد">إعادة إلى الجديد</button>' : "") + "</div></div></details>";
@@ -5746,8 +5762,7 @@
       '<option value="join">إلى مجموعة موجودة</option><option value="pair">مع طالب فردي ليصيرا مجموعة</option></select>' +
       '<select class="rf-target date-sel" hidden></select></div>' +
       '<div class="rf-new-unit"><div class="row2"><div class="field"><label>فئة المجلس</label><input class="rf-cat" value="' + esc(cat) + '" data-single="' + esc(cat) + '" data-group="مجموعة ' + esc(x.category) + '"></div>' +
-      '<div class="field"><label>المواعيد</label><input class="rf-days" placeholder="مثال: الأحد والأربعاء 5:00م">' +
-      (canSearchAvailability() ? availabilityButton('data-av-eval="' + esc(x.category) + '"') : "") + '</div></div>' +
+      '<div class="field"><label>المواعيد</label><input class="rf-days" placeholder="مثال: الأحد والأربعاء 5:00م"></div></div>' +
       '<div class="field"><label>أجر الساعة للمعلم (اختياري)</label><input class="rf-rate" inputmode="decimal"></div></div>' +
       '<div class="actions"><button type="button" class="primary small" data-regsave="1">تسجيل الطالب وإضافته</button> <button type="button" class="ghost small" data-regclose="1">إلغاء</button></div></div>';
   }
@@ -5786,6 +5801,8 @@
   var rfPrevT = null;
   function rfPreview(f) {
     var q = function (c) { return f.querySelector(c).value.trim(); }, box = f.querySelector(".rf-prev");
+    var pick = availabilitySelection(f.querySelector(".rf-days"), q(".rf-teacher"), q(".rf-start"));
+    if (pick && pick.repeat === "once") { box.textContent = "الموعد لمرة واحدة. تُسجَّل الباقة دون احتساب جدول أسبوعي من هذا الموعد."; return; }
     var pkg = digits(q(".rf-pkg"));
     if (pkg === "" || isNaN(Number(pkg))) { box.textContent = "اكتب الباقة الشهرية أولًا."; return; }
     var start = q(".rf-start"), days = q(".rf-pdays") || q(".rf-days");
@@ -5800,12 +5817,19 @@
     clearTimeout(rfPrevT); rfPrevT = setTimeout(function () { rfPreview(f); }, 500);
   });
   $("evList").addEventListener("click", function (e) {
-    var rg = e.target.closest("[data-reg]");
+    var rg = e.target.closest("[data-reg], [data-av-eval]");
     if (rg) {
-      var item = rg.closest(".ev-item");
-      if (item.querySelector(".reg-form")) return;
+      var item = rg.closest(".ev-item"), search = rg.hasAttribute("data-av-eval");
       var x0 = EV.evals.filter(function (y) { return y.id === item.getAttribute("data-id"); })[0];
-      return setupReady(function () { item.insertAdjacentHTML("beforeend", regForm(x0)); rfModeUI(item.querySelector(".reg-form")); });
+      return setupReady(function () {
+        if (!item.isConnected || !x0) return;
+        var form = item.querySelector(".reg-form");
+        if (!form) { item.insertAdjacentHTML("beforeend", regForm(x0)); form = item.querySelector(".reg-form"); rfModeUI(form); }
+        if (!search) return;
+        if (["join", "pair"].indexOf(form.querySelector(".rf-mode").value) >= 0)
+          return showMsg("اختر مجلسًا فرديًا أو مجموعة جديدة للبحث عن موعد متاح.", false);
+        searchAvailabilityForEvaluation(item, form);
+      });
     }
     if (e.target.closest("[data-regclose]")) return e.target.closest(".reg-form").remove();
     var sv = e.target.closest("[data-regsave]");
