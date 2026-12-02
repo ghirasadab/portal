@@ -21,32 +21,74 @@ body.is-admin .admin-tabs .date-sel, body.is-admin .admin-tabs .ghost { width: 1
 .tab[data-atab="arch"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4z'/%3E%3Cpath d='M20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z'/%3E%3C/svg%3E"); }
 .tab[data-atab="invoices"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z'/%3E%3Cpath d='M14 3v6h6M8 13h8M8 17h5'/%3E%3C/svg%3E"); }
 .tab[data-atab="holidays"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E"); }
-#navScrim { display: none; }
 body.has-portal-nav #navBtn { display: inline-grid; place-items: center; }
-body.portal-navigation .portal-drawer {
-  position: fixed;
-  inset: 0 0 0 auto;
-  z-index: 40;
+body.has-portal-nav {
+  --portal-nav-width: 56px;
+  --portal-nav-gap: 14px;
+}
+body.has-portal-nav.nav-open { --portal-nav-width: min(236px, 40vw); }
+body.has-portal-nav.is-admin #adminView,
+body.has-portal-nav.has-teacher-nav main.wrap {
+  display: grid;
+  grid-template-columns: var(--portal-nav-width) minmax(0, 1fr);
+  column-gap: var(--portal-nav-gap);
+  align-items: start;
+}
+body.has-portal-nav.is-admin #adminView > *,
+body.has-portal-nav.has-teacher-nav main.wrap > * { grid-column: 2; min-width: 0; }
+body.has-portal-nav.is-admin #adminView > .portal-drawer,
+body.has-portal-nav.has-teacher-nav main.wrap > .portal-drawer {
+  grid-column: 1;
+  grid-row: 1 / span 30;
+  position: sticky;
+  top: var(--portal-header-height, 76px);
   box-sizing: border-box;
-  width: min(290px, 86vw);
-  max-height: none;
+  min-width: 0;
+  max-height: calc(100vh - var(--portal-header-height, 76px) - 12px);
   margin: 0;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) 10px calc(12px + env(safe-area-inset-bottom, 0px));
+  padding: 8px 5px;
   display: flex;
   flex-flow: column nowrap;
   align-items: stretch;
   gap: 4px;
   overflow: auto;
-  overscroll-behavior: contain;
+  border-radius: 14px;
   background: var(--side, var(--card));
   color: var(--side-fg, var(--ink));
-  box-shadow: var(--shadow);
-  visibility: hidden;
-  transform: translateX(100%);
-  transition: transform .2s, visibility .2s;
 }
-body.portal-navigation.nav-open .portal-drawer { visibility: visible; transform: none; }
-body.nav-open #navScrim { display: block; position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.4); }
+body.has-portal-nav.nav-open .portal-drawer { padding-inline: 9px; }
+body.has-portal-nav:not(.nav-open) .portal-drawer > :is(.nav-grp, .date-sel, .spacer, .ghost, .refresh) { display: none; }
+body.has-portal-nav:not(.nav-open) .portal-drawer > :is([data-atab], [data-tv], [data-legacy-tab]) {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 38px;
+  gap: 0;
+  padding: 8px 0;
+  font-size: 0;
+}
+body.has-portal-nav .portal-drawer > :is([data-atab], [data-tv], [data-legacy-tab])::before {
+  content: "";
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: var(--ic, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='4' y='4' width='16' height='16' rx='4'/%3E%3Cpath d='M8 9h8M8 15h5'/%3E%3C/svg%3E")) center / contain no-repeat;
+}
+body.has-portal-nav.nav-open .portal-drawer > :is([data-tv], [data-legacy-tab]) { display: flex; align-items: center; gap: 10px; }
+body.has-portal-nav:not(.nav-open) .portal-drawer > button .badge {
+  position: absolute;
+  inset-inline-end: 2px;
+  top: 1px;
+  margin: 0;
+  padding-inline: 3px;
+  font-size: 9px;
+}
+@media (max-width: 600px) {
+  body.has-portal-nav { --portal-nav-width: 43px; --portal-nav-gap: 7px; }
+  body.has-portal-nav.nav-open { --portal-nav-width: min(170px, 40vw); }
+}
 .portal-drawer > button[data-tv], .portal-drawer > button[data-legacy-tab] {
   border: 0;
   text-align: start;
@@ -74,7 +116,6 @@ html:not(.ga-dark) body.portal-navigation .portal-drawer > .tab:hover:not(.on) {
 @media (max-width: 860px) {
   body.is-admin .gsearch { flex-basis: 100%; max-width: none; order: 5; }
 }
-@media (prefers-reduced-motion: reduce) { body.portal-navigation .portal-drawer { transition: none; } }
 .tab[data-atab="students"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='4'/%3E%3Cpath d='M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M19 8v6M16 11h6'/%3E%3C/svg%3E"); }
 .tab[data-atab="status"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z'/%3E%3Cpath d='m8.5 12 2.5 2.5 4.5-5'/%3E%3C/svg%3E"); }
 .tab[data-atab="payments"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='5' width='20' height='14' rx='2'/%3E%3Cpath d='M2 10h20M6 15h4'/%3E%3C/svg%3E"); }
