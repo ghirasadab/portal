@@ -270,8 +270,15 @@
       family.payments.unshift({ date: p.date, amount: amount, month: p.month, method: p.method, notes: p.notes });
       return { saved: true };
     }
-    if (!/^(pfFamilyRegister|pfStudentLesson|pfLessonSave|pfPackageSave|pfStopStudent|pfStopFamily)$/.test(p.action)) return null;
+    if (!/^(pfFamilyRegister|pfStudentLesson|pfLessonSave|pfPackageSave|pfStopStudent|pfStopFamily|pfStopCouncilMember)$/.test(p.action)) return null;
     if (!manage) throw new Error("ليست لديك صلاحية إدارة الطلاب.");
+    if (p.action === "pfStopCouncilMember") {
+      var course = demoStudent(p.code).courses.find(function (c) { return c.teacher === p.teacher && c.groupKey && c.groupKey === p.groupKey && c.column === Number(p.column); });
+      if (!course) throw new Error("تعذّر تحديد المجموعة.");
+      if (course.stopPending) throw new Error("إيقاف الطالب مجدول بالفعل.");
+      course.stopPending = true;
+      return { message: "جُدول إيقاف الطالب من المجموعة ابتداءً من الشهر القادم.", warnings: [] };
+    }
     if (p.action === "pfFamilyRegister") {
       family = demoFamily(p.fid);
       student = { code: "ط." + (++demoSequence), name: p.name, age: p.age, fid: family.id, active: true, pkg: Number(p.package) || 0,
@@ -327,7 +334,20 @@
       var tn = p.teacher, nm = names[tn] || tn;
       if (!PF_TD[tn]) PF_TD[tn] = tn === "أ. معلمة تجريبية" ? { name: nm, birth: "", age: null, qualification: "", joined: "", photo: "https://broken.invalid/x.png", phone: "", email: "" }
         : { name: nm, birth: "1990-05-01", age: 36, qualification: "ليسانس لغة عربية", joined: "2024-02-10", photo: "", phone: "201012345678", email: "t@example.com" };
-      return { teacher: tn, details: PF_TD[tn], editable: viewer === "admin", active: true, onLeave: false, month: "نوفمبر 2026", students: [{ code: "ط.9001", name: "طالب تجريبي أول" }, { code: "ط.9002", name: "طالبة أولى" }] };
+      var students = [], councils = Object.create(null), manage = demoPermit(viewer, "students");
+      demoStudents.forEach(function (student) {
+        var lessons = demoCourses(student, viewer).filter(function (c) { return c.teacher === tn; });
+        if (lessons.length) students.push({ code: student.code, name: student.name });
+        var groupCount = lessons.filter(function (c) { return c.groupKey; }).length;
+        lessons.forEach(function (c) {
+          var key = c.groupKey || String(c.column);
+          var unit = councils[key] || (councils[key] = Object.assign({}, c, { code: student.code, group: !!c.groupKey, members: [] }));
+          unit.members.push({ code: student.code, name: student.name, column: c.column, canSplit: groupCount === 1 });
+        });
+      });
+      return { teacher: tn, details: PF_TD[tn], editable: viewer === "admin", active: true, onLeave: false, month: DATA.month,
+        students: students, councils: Object.keys(councils).map(function (key) { return councils[key]; }),
+        canEditLesson: manage, canSplitCouncil: manage, canStopMember: manage };
     }
     if (p.action === "pfTeacherStats") return { available: true, month: "نوفمبر 2026", sessions: 46, hours: 34, evaluations: 2 };
     if (p.action === "pfTeacherSave") {
