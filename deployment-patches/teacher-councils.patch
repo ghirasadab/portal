@@ -1,0 +1,94 @@
+--- a/Profiles.gs
++++ b/Profiles.gs
+@@ -34,0 +35 @@
++  if (a === "pfStopCouncilMember") return pfStopCouncilMember_(t, req);
+@@ -188,0 +190 @@
++  var courses = pfTeacherCourses_(teacher.name);
+@@ -190 +192,36 @@
+-    details: details, students: students, month: monthLabelFromKey_(today) };
++    details: details, students: students, month: monthLabelFromKey_(today),
++    councils: pfTeacherCouncils_(teacher.name, students, courses, pfCanLessonRate_(who)), councilsError: courses._err || "",
++    canEditLesson: pfCanStudentAction_(who, "studentLessonDetails"), canSplitCouncil: pfCanStudentAction_(who, "studentLessons"),
++    canStopMember: pfCanStudentAction_(who, "studentLessons") };
++}
++function pfTeacherCouncils_(teacher, students, courses, showRate) {
++  var units = Object.create(null);
++  students.forEach(function (student) {
++    var lessons = courses[student.code] || [];
++    var groupCount = lessons.filter(function (lesson) { return !!lesson.groupKey; }).length;
++    lessons.forEach(function (lesson) {
++      var id = lesson.groupKey ? "group:" + lesson.groupKey : "column:" + lesson.column;
++      var unit = units[id];
++      if (!unit) {
++        unit = units[id] = { teacher: teacher, cat: lesson.cat, days: lesson.days, month: lesson.month,
++          column: lesson.column, groupKey: lesson.groupKey, group: !!lesson.groupKey, code: student.code, members: [] };
++        if (showRate) unit.rate = lesson.rate == null ? "" : lesson.rate;
++      }
++      unit.members.push({ code: student.code, name: student.name, column: lesson.column, canSplit: groupCount === 1 });
++    });
++  });
++  return Object.keys(units).map(function (id) { return units[id]; });
++}
++
++function pfStopCouncilMember_(t, req) {
++  if (!pfCanStudentAction_(pfWho_(t), "studentLessons") || !pfCanStop_(t)) throw new Error("ليست لديك صلاحية إيقاف المجلس.");
++  var code = normalizeCode_(req.code);
++  var student = pfStudents_().find(function (s) { return s.code === code && s.active; });
++  if (!student) throw new Error("الطالب غير نشط أو غير موجود.");
++  var courses = pfCourses_(student, {});
++  var match = courses.find(function (c) { return pfSameTeacher_(c.teacher, req.teacher) && c.column === Number(req.column) && c.month === req.month && c.groupKey === req.groupKey; });
++  if (!match || !match.groupKey || !match.cat || courses.some(function (c) { return c.missing; })) throw new Error("تعذّر تحديد المجموعة. أعد فتح صفحة المعلم.");
++  if (courses.filter(function (c) { return normalizeText_(c.cat) === normalizeText_(match.cat); }).length !== 1) {
++    throw new Error("للطالب أكثر من مجلس بالتصنيف نفسه. تعذّر إيقاف هذه المجموعة وحدها.");
++  }
++  return pfStopStudent_(t, { code: code, category: courses.length === 1 ? "" : match.cat, when: "next", reason: req.reason, stopToken: req.stopToken });
+@@ -638 +675,2 @@
+-    if (!students.some(function (s) { return s.code === code && s.active; })) throw new Error("الطالب غير نشط أو غير موجود.");
++    var student = students.find(function (s) { return s.code === code && s.active; });
++    if (!student) throw new Error("الطالب غير نشط أو غير موجود.");
+@@ -639,0 +678,8 @@
++    if (req.council) {
++      var groups = pfCourses_(student, {}).filter(function (c) { return c.groupKey && pfSameTeacher_(c.teacher, req.teacher); });
++      var target = req.council;
++      if (action !== "stuLeave" || groups.length !== 1 || groups[0].column !== Number(target.column) ||
++          groups[0].month !== target.month || groups[0].groupKey !== target.groupKey) {
++        throw new Error("تغيّرت مجموعة الطالب أو تعذّر تحديدها. أعد فتح صفحة المعلم.");
++      }
++    }
+@@ -645,0 +692 @@
++  if (req.council) initBump_();
+--- a/StudentManager.gs
++++ b/StudentManager.gs
+@@ -511 +511 @@
+-      removeStudentColumns_(sheet, normalizeCode_(r[2]), false, category);
++      removeStoppedStudentColumns_(sheet, normalizeCode_(r[2]), category);
+@@ -519 +519 @@
+-      var nStop = removeStudentColumns_(sheet, normalizeCode_(r[2]));
++      var nStop = removeStoppedStudentColumns_(sheet, normalizeCode_(r[2]));
+@@ -812 +812,5 @@
+-function removeStudentColumns_(sh, code, groupOnly, category, onlyColumns) {
++function removeStoppedStudentColumns_(sh, code, category) {
++  return removeStudentColumns_(sh, code, false, category, null, true);
++}
++
++function removeStudentColumns_(sh, code, groupOnly, category, onlyColumns, convertStoppedPair) {
+@@ -837 +841,12 @@
+-    if (g && g.isGroup && g.end > g.start && c.col === g.start) {
++    if (convertStoppedPair && g && g.isGroup && g.members.length === 2 &&
++        g.members[0].code && g.members[1].code && g.members[0].code !== g.members[1].code) {
++      var survivor = g.members.find(function (m) { return m.col !== c.col; });
++      var nextCol = survivor.col + (survivor.col < c.col ? 1 : 0);
++      var days = vals[5][g.start], rate = vals[L.rateRow][g.start];
++      var subject = g.category.replace(/مجموعة/g, "").trim();
++      GROUP_MERGE_ROWS.forEach(function (r) { sh.getRange(r + 1, g.start + 1, 1, g.span - g.start + 1).breakApart(); });
++      sh.deleteColumn(col1);
++      sh.getRange(L.catRow + 1, nextCol).setValue(noFormula_("مجلس فردي" + (subject ? " " + subject : "")));
++      sh.getRange(6, nextCol).setValue(noFormula_(days));
++      sh.getRange(L.rateRow + 1, nextCol).setValue(rate);
++    } else if (g && g.isGroup && g.end > g.start && c.col === g.start) {
+@@ -1201 +1216 @@
+-        if (nsh && removeStudentColumns_(nsh, code)) notes.push("حُذف من \"" + next + "\" لدى " + tn);
++        if (nsh && removeStoppedStudentColumns_(nsh, code)) notes.push("حُذف من \"" + next + "\" لدى " + tn);
+@@ -1273 +1288 @@
+-          removeStudentColumns_(target.future, code, false, category);
++          removeStoppedStudentColumns_(target.future, code, category);

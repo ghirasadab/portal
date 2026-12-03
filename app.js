@@ -2495,6 +2495,7 @@
       } else {
         call = "pfStudentLesson";
         body = Object.assign({}, p, { operation: action, code: PF_STU_PANEL.id });
+        if (PF_STU_PANEL.council) body.council = PF_STU_PANEL.council;
       }
     }
     api(call, body).then(function (r) {
@@ -5303,12 +5304,12 @@
     if (family.price != null) $("snPrice").value = family.price;
     stPreview();
   }
-  function pfStuOpen(inn, kind, id) {
+  function pfStuOpen(inn, kind, id, splitTeacher, council) {
     var root = $("aStu");
     if (!root || stBusy || PF_STU_PANEL) return;
     var marker = document.createComment("students");
     root.before(marker);
-    var panel = { kind: kind, id: id, marker: marker, hidden: root.hidden };
+    var panel = { kind: kind, id: id, marker: marker, hidden: root.hidden, council: council };
     PF_STU_PANEL = panel;
     inn.querySelector(".pf-back").textContent = kind === "f" ? "→ رجوع إلى صفحة الأسرة" : "→ رجوع إلى صفحة الطالب";
     Array.from(inn.children).slice(1).forEach(function (el) { el.hidden = true; });
@@ -5337,7 +5338,13 @@
         $("suMode").value = "single"; $("suRate").value = $("lvRate").value = $("lvOther").value = 70;
         suPick(id);
         lvPick(id);
-        stMode("add");
+        stMode(splitTeacher ? "leave" : "add");
+        if (splitTeacher) {
+          $("stSeg").parentElement.hidden = true;
+          $("lvTeacher").value = splitTeacher;
+          $("lvTeacher").disabled = true;
+          lvLoad();
+        }
       }
       $("pfWrap").scrollTop = 0;
     });
@@ -5349,6 +5356,7 @@
     root.hidden = panel.hidden;
     $("snFamSeg").hidden = $("snFamQ").hidden = false;
     $("suQ").parentElement.hidden = $("lvQ").parentElement.hidden = false;
+    $("lvTeacher").disabled = false;
     $("stSeg").querySelector('[data-stm="new"]').hidden = $("stSeg").parentElement.hidden = false;
     $("stDone").hidden = true;
     stFam = stPick = lvPickSt = null;
@@ -5384,7 +5392,7 @@
       '<div class="actions"><button class="primary">حفظ التعديل</button></div><p class="note" role="status"></p></form></details></section>';
   }
   function pfBindEdits(inn, kind, r, seq) {
-    var id = kind === "f" ? r.fid : r.code;
+    var id = kind === "f" ? r.fid : kind === "t" ? r.teacher : r.code;
     inn.querySelectorAll("[data-pf-lesson], [data-pf-package]").forEach(function (form) {
       form.onsubmit = function (event) {
         event.preventDefault();
@@ -5947,14 +5955,49 @@
             '" value="' + esc(d[f[0]]) + '"' + (f[3] ? ' maxlength="' + f[3] + '"' : "") + (f[0] === "name" ? " required" : "") + '></label>';
         }).join("") + '</div><button class="primary" type="submit">حفظ البيانات</button><p class="note" role="status" data-pft-status></p></form></details>';
     }
-    h += '</section><section class="card"><h3>الطلاب الحاليون (' + r.students.length + ')</h3>' +
+    h += '</section>' + pfTeacherCouncilsHtml(r) + '<section class="card"><h3>الطلاب الحاليون (' + r.students.length + ')</h3>' +
       (r.students.length ? '<ul class="pf-teacher-students">' + r.students.map(function (st) {
         return "<li>" + pfStu(st.code, st.name) + ' <small class="note">' + esc(st.code) + "</small></li>";
       }).join("") + "</ul>" : '<p class="note">لا يوجد طلاب نشطون مسجّلون لهذا المعلم.</p>') +
       '</section><section class="card"><h3>ملخص الأداء · ' + esc(r.month) + '</h3><div data-pft-stats class="note" aria-live="polite">جارٍ تحميل الملخص…</div></section>';
     return h;
   }
+  function pfTeacherCouncilsHtml(r) {
+    if (!r.councils) return "";
+    return '<section class="card"><h3>المجالس · ' + esc(r.month) + '</h3>' +
+      (r.councilsError ? '<p class="note">' + esc(r.councilsError) + '</p>' : [false, true].map(function (group) {
+        var units = r.councils.filter(function (unit) { return unit.group === group; });
+        return '<h4>' + (group ? "المجموعات" : "المجالس الفردية") + ' (' + units.length + ')</h4>' + (units.length ? units.map(function (unit) {
+          return '<article class="pf-kid"><strong>' + esc(unit.cat || (group ? "مجموعة" : "مجلس فردي")) + '</strong>' +
+            (unit.days ? ' <span class="note">' + esc(unit.days) + '</span>' : '') +
+            '<ul>' + unit.members.map(function (member) {
+              var attr = ' data-code="' + esc(member.code) + '" data-column="' + esc(member.column) + '" data-month="' +
+                esc(unit.month) + '" data-group="' + esc(unit.groupKey) + '"';
+              return '<li>' + pfStu(member.code, member.name) +
+                (group && r.canSplitCouncil && member.canSplit ? ' <button type="button" class="link-btn" data-pf-council-split' + attr + '>تحويل إلى فردي</button>' : '') +
+                (group && r.canStopMember ? ' <button type="button" class="link-btn" data-pf-council-stop' + attr + '>إيقاف من هذه المجموعة</button>' : '') + '</li>';
+            }).join("") + '</ul>' + (r.canEditLesson ? pfLessonForm(unit, unit.code) : '') +
+            '<p class="note" data-pf-council-status role="status"></p></article>';
+        }).join("") : '<p class="note">لا توجد مجالس.</p>');
+      }).join("")) + '</section>';
+  }
   function pfBindTeacher(inn, r, seq) {
+    pfBindEdits(inn, "t", r, seq);
+    inn.querySelectorAll("[data-pf-council-split], [data-pf-council-stop]").forEach(function (button) {
+      var token = stTok();
+      button.onclick = function () {
+        var data = button.dataset;
+        if (button.hasAttribute("data-pf-council-split")) return pfStuOpen(inn, "s", data.code, r.teacher, { column: data.column, month: data.month, groupKey: data.group });
+        if (!confirm("هل تريد إيقاف الطالب من هذه المجموعة ابتداءً من الشهر القادم؟")) return;
+        var status = button.closest("article").querySelector("[data-pf-council-status]");
+        button.disabled = true;
+        status.textContent = "جارٍ تسجيل الإيقاف…";
+        api("pfStopCouncilMember", { code: data.code, teacher: r.teacher, column: data.column, month: data.month,
+          groupKey: data.group, stopToken: token }).then(function (result) {
+          status.textContent = result.message + (result.warnings && result.warnings.length ? " — " + result.warnings.join("، ") : "");
+        }).catch(function (err) { status.textContent = err.message; button.disabled = false; });
+      };
+    });
     var photo = inn.querySelector(".pf-teacher-photo");
     function hidePhoto() { if (photo.nextElementSibling) photo.nextElementSibling.hidden = false; photo.remove(); }
     if (photo) {
