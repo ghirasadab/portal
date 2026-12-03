@@ -5555,6 +5555,7 @@
     }
     if (r.canStop) h += pfStopForm("student", r.code, r.name,
       Array.from(new Set(r.courses.map(function (c) { return c.cat; }).filter(Boolean))));
+    if (r.canStop && r.canEditPackage) h += pfImmediateStopForm(r);
     h += "</section>" + (r.canEditPackage ? pfPackageForm(r, false) : "") + pfIniHtml(r) + pfProgressHtml(r.progress || [], teach);
     return h + pfRecordPanels(r);
   }
@@ -5611,6 +5612,98 @@
       '<label class="field wide">السبب (اختياري)<input name="reason" maxlength="500"></label><div class="wide"><button type="submit" class="ghost small">تأكيد الإيقاف</button>' +
       '<p class="note" data-stop-result role="status" style="white-space:pre-line"></p></div></form></details>';
   }
+  function pfImmediateStopForm(student) {
+    var lessons = student.courses.filter(function (lesson) { return lesson.cat && lesson.column && !lesson.stopped; });
+    if (!lessons.length) return "";
+    return '<details class="pf-teacher-edit"><summary class="link-btn">إيقاف درس فورًا</summary>' +
+      '<form id="pfImmediateStopForm" class="pf-form"><label class="field">الدرس<select name="lesson" required>' +
+      '<option value="">اختر درسًا</option>' + lessons.map(function (lesson) {
+        var target = { code: student.code, teacher: lesson.teacher, column: lesson.column, month: lesson.month, groupKey: lesson.groupKey };
+        var label = [lesson.cat, lesson.full || lesson.teacher, lesson.days, "العمود " + lesson.column].filter(Boolean).join(" · ");
+        return '<option value="' + esc(JSON.stringify(target)) + '">' + esc(label) + '</option>';
+      }).join("") + '</select></label><button type="button" class="ghost small" data-stop-preview>معاينة الأثر المالي</button>' +
+      '<div class="wide" data-stop-review hidden></div><p class="wide note" role="status"></p></form></details>';
+  }
+
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("#pfImmediateStopForm [data-stop-preview]");
+    if (!button) return;
+    var form = button.form, select = form.elements.lesson, message = form.querySelector("[role=status]");
+    if (!select.reportValidity()) return;
+    var target = JSON.parse(select.value), review = form.querySelector("[data-stop-review]");
+    button.disabled = true;
+    review.hidden = true;
+    form.stopPreview = null;
+    message.textContent = "جارٍ حساب الأثر المالي…";
+    api("pfImmediateStopPreview", target).then(function (data) {
+      if (!form.isConnected || select.value !== JSON.stringify(target)) return;
+      var p = data.preview;
+      form.stopPreview = { data: p, target: target, choice: select.value,
+        token: Date.now().toString(36) + Math.random().toString(36).slice(2) };
+      review.innerHTML = '<p>المجالس المتبقية التي ستتوقف: <b>' + esc(p.remaining) + '</b> · المستهلكة في باقة الطالب: <b>' + esc(p.done) + '</b></p>' +
+        '<p>الباقة الحالية: ' + esc(p.pkg) + ' · سعر المجلس الحالي: ' + esc(p.price) + ' · فاتورة الطالب المسجّلة: ' + esc(p.invoice) + '</p>' +
+        (p.family ? '<p>المدفوع للأسرة: ' + esc(p.family.paid) + ' · المتبقي على الأسرة حاليًا: ' + esc(p.family.remaining) + '</p>' : "") +
+        '<label class="field">الباقة بعد الإيقاف<input name="pkg" type="number" min="' + Math.min(p.done, p.pkg) + '" max="200" step=".01" required value="' + esc(p.suggested) + '"></label>' +
+        '<label class="field">سعر المجلس بعد الإيقاف<input name="price" type="number" min="0" max="10000" step=".01" required value="' + esc(p.price) + '"></label>' +
+        '<label class="field">تطبيق الباقة والسعر<select name="scope"><option value="month">هذا الشهر فقط</option><option value="always">هذا الشهر والأشهر التالية</option></select></label>' +
+        '<label class="field">السبب (اختياري)<input name="reason" maxlength="500"></label>' +
+        '<p data-stop-total aria-live="polite"></p><button type="submit" class="ghost small">تأكيد إيقاف الدرس وحفظ الحساب</button>';
+      review.hidden = false;
+      message.textContent = "";
+      pfImmediateStopTotal(form);
+    }).catch(function (error) { message.textContent = error.message; }).finally(function () { button.disabled = false; });
+  });
+
+  document.addEventListener("change", function (event) {
+    if (!event.target.matches('#pfImmediateStopForm [name="lesson"]')) return;
+    var form = event.target.form;
+    form.stopPreview = null;
+    form.querySelector("[data-stop-review]").hidden = true;
+    form.querySelector("[role=status]").textContent = "";
+  });
+
+  document.addEventListener("input", function (event) {
+    if (event.target.matches('#pfImmediateStopForm :is([name="pkg"], [name="price"])')) pfImmediateStopTotal(event.target.form);
+  });
+
+  function pfImmediateStopTotal(form) {
+    var p = form.stopPreview.data, fields = form.elements;
+    var output = form.querySelector("[data-stop-total]");
+    if (!fields.pkg.validity.valid || !fields.price.validity.valid) { output.textContent = ""; return; }
+    var amount = fields.pkg.valueAsNumber * fields.price.valueAsNumber;
+    var difference = amount - p.pkg * p.price;
+    var format = new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 2 });
+    output.textContent = "قيمة مجالس الباقة بعد التعديل: " + format.format(amount) +
+      " · الفرق قبل الترحيل والمدفوعات: " + format.format(difference);
+  }
+
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (form.id !== "pfImmediateStopForm") return;
+    event.preventDefault();
+    var preview = form.stopPreview, fields = form.elements;
+    if (!preview || preview.choice !== fields.lesson.value || form.stopSaving || !form.reportValidity()) return;
+    if (!confirm("تأكيد إيقاف الدرس المحدد الآن وحفظ الباقة وسعر المجلس؟")) return;
+    var button = form.querySelector('[type="submit"]'), message = form.querySelector("[role=status]");
+    var payload = Object.assign({}, preview.target, { revision: preview.data.revision, stopToken: preview.token,
+      pkg: fields.pkg.value, price: fields.price.value, scope: fields.scope.value, reason: fields.reason.value });
+    form.stopSaving = button.disabled = fields.lesson.disabled = true;
+    form.querySelector("[data-stop-preview]").disabled = true;
+    message.textContent = "جارٍ حفظ الإيقاف…";
+    api("pfImmediateStopSave", payload).then(function (result) {
+      fields.lesson.remove(fields.lesson.selectedIndex);
+      fields.lesson.value = "";
+      form.stopPreview = null;
+      form.querySelector("[data-stop-review]").hidden = true;
+      message.textContent = result.message;
+    }).catch(function (error) {
+      message.textContent = error.message;
+      button.disabled = false;
+    }).finally(function () {
+      form.stopSaving = fields.lesson.disabled = false;
+      form.querySelector("[data-stop-preview]").disabled = false;
+    });
+  });
   document.addEventListener("change", function (e) {
     if (!e.target.matches('#pfStopForm [name="category"]')) return;
     var when = e.target.form.elements.when;
