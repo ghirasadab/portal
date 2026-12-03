@@ -63,7 +63,7 @@
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
   var API_MAX = 3, apiBusy = 0, apiWait = [], apiWaitFg = [];
   var API_READ = /^(myCalendar|teacherAvailability|evBookingForm|ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats)$/;
-  var API_LONG = /^(evalRegister|paySave|pfFamilyPay|pfFamilySave|pfFamilyRegister|pfStudentLesson|pfPackageSave|pfLessonSave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall|pfStopStudent|pfStopFamily)$/;
+  var API_LONG = /^(evalRegister|paySave|pfFamilyPay|pfFamilySave|pfFamilyRegister|pfStudentLesson|pfPackageSave|pfLessonSave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall|pfStopStudent|pfStopFamily|pfTransferGroup)$/;
   // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
   // القراءات الثقيلة والحفظ والعمليات الطويلة على مهلتها القديمة.
@@ -6111,12 +6111,45 @@
                 (group && r.canSplitCouncil && member.canSplit ? ' <button type="button" class="link-btn" data-pf-council-split' + attr + '>تحويل إلى فردي</button>' : '') +
                 (group && r.canStopMember ? ' <button type="button" class="link-btn" data-pf-council-stop' + attr + '>إيقاف من هذه المجموعة</button>' : '') + '</li>';
             }).join("") + '</ul>' + (r.canEditLesson ? pfLessonForm(unit, unit.code) : '') +
+            (group ? pfGroupTransferForm(r, unit) : "") +
             '<p class="note" data-pf-council-status role="status"></p></article>';
         }).join("") : '<p class="note">لا توجد مجالس.</p>');
       }).join("")) + '</section>';
   }
+  function pfGroupTransferForm(profile, unit) {
+    if (!profile.groupTransferTeachers || !profile.groupTransferTeachers.length || unit.members.length < 2) return "";
+    var group = { from: profile.teacher, month: unit.month, column: unit.column, groupKey: unit.groupKey,
+      members: unit.members.map(function (member) { return member.code; }) };
+    return '<details><summary class="link-btn">نقل المجموعة كاملة</summary><form data-pf-group-transfer="' +
+      esc(JSON.stringify(group)) + '"><label>المعلم الجديد <select name="teacher" required><option value="">اختر المعلم</option>' +
+      profile.groupTransferTeachers.map(function (name) { return '<option value="' + esc(name) + '">' + esc(name) + '</option>'; }).join("") +
+      '</select></label><label>تاريخ النقل <input name="date" type="date" required min="' +
+      esc(profile.groupTransferDate) + '" value="' + esc(profile.groupTransferDate) + '"></label>' +
+      '<p class="note">تنتقل المجموعة بأعضائها وموعدها المسجّل. تبقى المجالس المسجّلة لدى المعلم السابق.</p>' +
+      '<button type="submit" class="ghost small">نقل المجموعة</button><p class="note" role="status"></p></form></details>';
+  }
   function pfBindTeacher(inn, r, seq) {
     pfBindEdits(inn, "t", r, seq);
+    inn.querySelectorAll("[data-pf-group-transfer]").forEach(function (form) {
+      form.onsubmit = function (event) {
+        event.preventDefault();
+        var button = form.querySelector("button"), status = form.querySelector("[role=status]");
+        if (button.disabled) return;
+        var target = form.elements.teacher.value, date = form.elements.date.value;
+        var group = JSON.parse(form.dataset.pfGroupTransfer);
+        if (!confirm("هل تريد نقل المجموعة كاملة (" + group.members.length + ") إلى " + target + " بدءًا من " + date + "؟")) return;
+        var key = target + "|" + date;
+        if (form.transferKey !== key) { form.transferKey = key; form.transferToken = stTok(); }
+        button.disabled = true;
+        status.textContent = "جارٍ نقل المجموعة…";
+        api("pfTransferGroup", Object.assign({}, group, { to: target, date: date, token: form.transferToken })).then(function (result) {
+          if (seq === PF_SEQ) pfOpen("t", r.teacher, true, [result.message].concat(result.warnings || []).join("\n"));
+        }).catch(function (error) {
+          status.textContent = error.message;
+          button.disabled = false;
+        });
+      };
+    });
     inn.querySelectorAll("[data-pf-council-split], [data-pf-council-stop]").forEach(function (button) {
       var token = stTok();
       button.onclick = function () {
