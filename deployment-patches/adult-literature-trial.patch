@@ -1,0 +1,151 @@
+--- a/RegistrationWebhook.gs
++++ b/RegistrationWebhook.gs
+@@ -52,0 +53 @@
++  evalMinutes: "مدة حجز التقييم بالدقائق",
+@@ -220,0 +222 @@
++    var booked = bookedEvalSlots(ss), bookings = [];
+@@ -221,0 +224,11 @@
++      var minutes = parseInt(d.student_age, 10) >= 18 && /الأدب|أدب/.test(d.course) && Number(d.eval_minutes) === 60 ? 60 : 30;
++      var start = Date.parse(d.eval_start), end = start + minutes * 60000;
++      var teacher = norm(d.eval_teacher || "");
++      if (teacher && isFinite(start)) {
++        var intervals = booked[teacher] || (booked[teacher] = []);
++        if (intervals.some(function (b) { return start < b[1] && end > b[0]; })) {
++          d.eval_start = d.eval_teacher = "";
++          d.eval_slot = "طلب موعدًا (يحتاج إلى تنسيق)";
++        } else intervals.push([start, end]);
++      }
++      bookings.push({ start: d.eval_start, teacher: d.eval_teacher, slot: d.eval_slot });
+@@ -243,0 +257 @@
++      if (d.eval_start && d.eval_teacher) put("evalMinutes", minutes);
+@@ -255 +269 @@
+-    return json({ status: "ok", codes: codes });
++    return json({ status: "ok", codes: codes, bookings: bookings });
+@@ -301,0 +316 @@
++  var cM = head.indexOf(norm(COL.evalMinutes));
+@@ -304 +319,3 @@
+-    if (v[i][cT] && v[i][cS]) out[norm(v[i][cT]) + "|" + v[i][cS]] = true;
++    var start = Date.parse(v[i][cS]), teacher = norm(v[i][cT] || "");
++    if (!teacher || !isFinite(start)) continue;
++    (out[teacher] || (out[teacher] = [])).push([start, start + (Number(v[i][cM]) || SLOT_MINUTES) * 60000]);
+@@ -345 +362 @@
+-  var slots = [];
++  var slots = [], adultSlots = [];
+@@ -350,0 +368 @@
++    var blocked = g.busy.concat(booked[tNorm] || []);
+@@ -354,5 +372,4 @@
+-        var clash = g.busy.some(function (b) { return t < b[1] && t + step > b[0]; });
+-        if (clash) continue;
+-        var iso = new Date(t).toISOString();
+-        if (booked[tNorm + "|" + iso]) continue;
+-        slots.push({ teacher: g.teacher, start: iso, end: new Date(t + step).toISOString() });
++        [step, step * 2].forEach(function (length) {
++          if (t + length > w[1] || blocked.some(function (b) { return t < b[1] && t + length > b[0]; })) return;
++          (length === step ? slots : adultSlots).push({ teacher: g.teacher, start: new Date(t).toISOString(), end: new Date(t + length).toISOString() });
++        });
+@@ -364 +381 @@
+-  return json({ slots: slots, generated: now.toISOString() });
++  return json({ slots: slots, adultSlots: adultSlots, generated: now.toISOString() });
+--- a/Accounts.gs
++++ b/Accounts.gs
+@@ -733 +733 @@
+-var EV_NEW = { state: "حالة تقرير التقييم", sentAt: "وقت تقرير التقييم", bookNote: "ملاحظة الحجز", grade: "الصف الدراسي",
++var EV_NEW = { minutes: "مدة حجز التقييم بالدقائق", state: "حالة تقرير التقييم", sentAt: "وقت تقرير التقييم", bookNote: "ملاحظة الحجز", grade: "الصف الدراسي",
+@@ -773 +773 @@
+-      country: g("country"), hobbies: g("hobbies"), arabic: g("arabic"), wants: g("wantsEval"), slot: g("slot"), teacher: g("teacher"), start: start,
++      country: g("country"), hobbies: g("hobbies"), arabic: g("arabic"), wants: g("wantsEval"), slot: g("slot"), teacher: g("teacher"), start: start, minutes: Number(g("minutes")) || 30,
+@@ -783,0 +784 @@
++function evAdultLiterature_(age, course) { return parseInt(String(age).replace(/[٠-٩]/g, function (n) { return n.charCodeAt(0) - 1632; }), 10) >= 18 && /الأدب|أدب/.test(course); }
+@@ -829 +830 @@
+-function evCountBump_(t, dayKey, name, cat) {
++function evCountBump_(t, dayKey, name, cat, units) {
+@@ -839 +840 @@
+-      cell.setValue((Number(cell.getValue()) || 0) + 1);
++      cell.setValue((Number(cell.getValue()) || 0) + units);
+@@ -865 +866 @@
+-      try { warn = evCountBump_(t, evDayKey_(x, R.tz) || Utilities.formatDate(new Date(), R.tz, "yyyy-MM-dd"), x.name, cat); }
++      try { warn = evCountBump_(t, evDayKey_(x, R.tz) || Utilities.formatDate(new Date(), R.tz, "yyyy-MM-dd"), x.name, cat, evAdultLiterature_(x.age, x.course) && x.minutes === 60 ? 2 : 1); }
+@@ -934 +935 @@
+-  var mins = Math.min(Math.max(Number(req.mins) || 30, 15), 120), slot = evSlotText_(d, tz, mins);
++  var mins = Math.min(Math.max(Number(req.mins) || 30, 15), 120), slot;
+@@ -939,0 +941,8 @@
++    x = req.id && R.rows.find(function (y) { return y.id === String(req.id); });
++    if (evAdultLiterature_(x ? x.age : req.age, x ? x.course : req.course)) mins = 60;
++    slot = evSlotText_(d, tz, mins);
++    if (R.rows.some(function (y) {
++      var start = Date.parse(y.start);
++      return y !== x && !evCancelled_(y) && sameName_(y.teacher, teacher) &&
++        d.getTime() < start + y.minutes * 60000 && d.getTime() + mins * 60000 > start;
++    })) throw new Error("المعلم لديه تقييم آخر في جزء من هذا الموعد.");
+@@ -941 +949,0 @@
+-      x = R.rows.filter(function (y) { return y.id === String(req.id); })[0];
+@@ -944 +952 @@
+-      var upd = { teacher: teacher, slot: slot, start: d.toISOString(), wantsEval: "نعم", bookNote: note, notified: "" };
++      var upd = { teacher: teacher, slot: slot, start: d.toISOString(), minutes: mins, wantsEval: "نعم", bookNote: note, notified: "" };
+@@ -958 +966 @@
+-      put("course", course); put("gender", req.gender); put("wantsEval", "نعم"); put("slot", slot); put("teacher", teacher); put("start", d.toISOString());
++      put("course", course); put("gender", req.gender); put("wantsEval", "نعم"); put("slot", slot); put("teacher", teacher); put("start", d.toISOString()); put("minutes", mins);
+--- a/ghiras-register.php
++++ b/ghiras-register.php
+@@ -5 +5 @@
+- * Version: 5.0.2
++ * Version: 5.0.3
+@@ -132 +132 @@
+-    if (is_array($cached)) return $cached;
++    if (!$fresh && isset($cached['slots'], $cached['adultSlots'])) return $cached;
+@@ -156 +156 @@
+-function ghiras_reg_get_slots() {
++function ghiras_reg_get_slots($fresh = false) {
+@@ -165 +165 @@
+-    $slots = (isset($data['slots']) && is_array($data['slots'])) ? $data['slots'] : [];
++    $slots = ['slots' => $data['slots'] ?? [], 'adultSlots' => $data['adultSlots'] ?? []];
+@@ -288,0 +289 @@
++    $available = null;
+@@ -296,0 +298 @@
++        $adult_trial = (int) ($s['age'] ?? 0) >= 18 && in_array('مجالس الأدب', $courses, true);
+@@ -312,0 +315,11 @@
++            if ($adult_trial) {
++                if ($available === null) $available = ghiras_reg_get_slots(true);
++                $pools = ghiras_reg_eval_teachers();
++                $gender = $s['gender'] ?? '';
++                $adult_teachers = $gender === 'ذكر' ? $pools['adab_men'] : ($gender === 'أنثى' ? $pools['adab_women'] : []);
++                $adult_teachers = array_map('ghiras_reg_norm_name', $adult_teachers);
++                $cands = array_column(array_filter($available['adultSlots'] ?? [], static function ($slot) use ($start, $adult_teachers) {
++                    return strtotime($slot['start']) === strtotime($start) &&
++                        in_array(ghiras_reg_norm_name($slot['teacher']), $adult_teachers, true);
++                }), 'teacher');
++            }
+@@ -330 +343,2 @@
+-                $label .= ' (الموعد محجوز، ويحتاج إلى تنسيق)';
++                $start = '';
++                $label = 'طلب موعدًا (يحتاج إلى تنسيق)';
+@@ -355,0 +370 @@
++        $d['eval_minutes'] = $adult_trial ? 60 : 30;
+@@ -393,0 +409 @@
++            'eval_minutes'      => $d['eval_minutes'],
+@@ -408 +424,7 @@
+-            $wpdb->update(ghiras_reg_table(), ['sheet_code' => $d['sheet_code']], ['id' => $d['id']]);
++            $booking = $out['bookings'][$i] ?? null;
++            if (is_array($booking)) {
++                $d['eval_start'] = sanitize_text_field($booking['start'] ?? '');
++                $d['eval_teacher'] = sanitize_text_field($booking['teacher'] ?? '');
++                $d['eval_slot'] = sanitize_text_field($booking['slot'] ?? '');
++            }
++            $wpdb->update(ghiras_reg_table(), array_intersect_key($d, array_flip(['sheet_code', 'eval_start', 'eval_teacher', 'eval_slot'])), ['id' => $d['id']]);
+@@ -634 +656,2 @@
+-var SLOTS    = <?php echo wp_json_encode(array_values($slots), $J); ?>;
++var SLOTS    = <?php echo wp_json_encode(array_values($slots['slots'] ?? []), $J); ?>;
++var ADULT_SLOTS = <?php echo wp_json_encode(array_values($slots['adultSlots'] ?? []), $J); ?>;
+@@ -971 +994,6 @@
+-  SLOTS.forEach(function(s){
++  var adultTrial = age >= 18 && st.el.querySelector('input[data-course][value="مجالس الأدب"]:checked');
++  if(adultTrial){
++    wanted = {};
++    (TEACHERS[gender === 'ذكر' ? 'adab_men' : 'adab_women'] || []).forEach(function(t){ wanted[normName(t)] = t; });
++  }
++  (adultTrial ? ADULT_SLOTS : SLOTS).forEach(function(s){
+@@ -982 +1010 @@
+-  if(cur && !byStart[cur]) clearSlot(st);
++  if(cur && (!byStart[cur] || st.adultTrial !== !!adultTrial)) { clearSlot(st); cur = ""; }
+@@ -1010,0 +1039 @@
++        st.adultTrial = !!adultTrial;
