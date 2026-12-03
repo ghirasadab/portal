@@ -31,6 +31,9 @@
       outline-offset: 3px;
     }
     .link-btn.light { color: #fff; }
+    #asBar { background: #ee9652; color: #241508; }
+    #asBar .link-btn { color: #241508; }
+    #asBar :is(.link-btn, select):focus-visible { outline-color: #241508; }
     button:disabled, [role="button"][aria-disabled="true"] { cursor: default; }
   </style>`);
   var TOKEN_KEY = "ga-portal-token";
