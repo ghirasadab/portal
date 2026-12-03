@@ -3955,10 +3955,38 @@
         : "آخر مزامنة للتقويم: " + data.synced + (data.fresh ? "" : " · الإتاحة بانتظار التحديث");
       box.innerHTML = '<section class="card">' + title + "<p>مواعيد الأيام السبعة القادمة</p>" +
         '<p class="note">' + esc(status) + "</p>" + calendarWeekMarkup(data) + "</section>";
+      box.querySelector(".week-cal-grid").addEventListener("click", function (click) {
+        var card = click.target.closest("[data-calendar-event]");
+        if (card) showCalendarEvent(data.events[Number(card.dataset.calendarEvent)]);
+      });
     }).catch(function (error) {
       if (!box.isConnected || box.firstElementChild !== loading || box.hidden) return;
       loading.innerHTML = title + '<p class="note">' + esc(error.message || "تعذّر تحميل الجدول.") + "</p>";
     });
+  }
+
+  function showCalendarEvent(event) {
+    if (!event) return;
+    var kinds = { calendar: "مشغول", evaluation: "تقييم", free: "متاح" };
+    var dayFormat = new Intl.DateTimeFormat("ar-EG", { dateStyle: "full", timeZone: "UTC" });
+    function dateLabel(value) {
+      return dayFormat.format(new Date(value.slice(0, 10) + "T00:00:00Z"));
+    }
+    var date = dateLabel(event.start);
+    var sameDay = event.start.slice(0, 10) === event.end.slice(0, 10);
+    if (!sameDay) date += " – " + dateLabel(event.end);
+    var time = event.start.slice(11) + " – " + event.end.slice(11);
+    var dialog = document.createElement("dialog");
+    dialog.dir = "rtl";
+    dialog.setAttribute("aria-labelledby", "weekCalendarEventTitle");
+    dialog.style.cssText = "box-sizing:border-box;width:min(92vw,400px);max-height:85vh;overflow:auto;padding:16px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px";
+    dialog.innerHTML = '<form method="dialog"><button type="submit" class="link-btn" autofocus>إغلاق</button></form>' +
+      '<h3 id="weekCalendarEventTitle">' + esc(event.title) + '</h3><p class="note">' +
+      esc(kinds[event.kind] || "موعد") + "</p><p>" + esc(date) + '</p><p><bdi dir="ltr">' +
+      esc(time) + "</bdi></p>";
+    dialog.addEventListener("close", function () { dialog.remove(); }, { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
   }
 
   function calendarWeekMarkup(data) {
@@ -3974,11 +4002,11 @@
       var midnight = date.toISOString().slice(0, 10) + " 00:00";
       var next = new Date(date.getTime() + 86400000).toISOString().slice(0, 10) + " 00:00";
       var lanes = [];
-      var events = data.events.map(function (event) {
+      var events = data.events.map(function (event, index) {
         if (event.end <= midnight || event.start >= next) return null;
         var start = event.start < midnight ? 0 : calendarTimeMinutes(event.start.slice(11));
         var end = event.end >= next ? 1440 : calendarTimeMinutes(event.end.slice(11));
-        return { start: start, end: end, title: event.title, kind: event.kind };
+        return { start: start, end: end, title: event.title, kind: event.kind, index: index };
       }).filter(Boolean).sort(function (a, b) { return a.start - b.start; });
       events.forEach(function (event) {
         var lane = lanes.findIndex(function (end) { return end <= event.start; });
@@ -4008,11 +4036,12 @@
         var duration = (event.end - event.start) / 60 * hourHeight;
         var placement = "top:" + top + "px;height:" + duration + "px;inset-inline-start:" +
           (event.lane * 100 / day.lanes) + "%;width:" + (100 / day.lanes) + "%";
-        return '<div class="week-cal-event ' + kind + '" tabindex="0" title="' + esc(time + " · " + name) +
-          '" style="' + placement + '"><bdi>' + time + "</bdi><span>" + esc(name) + "</span></div>";
+        return '<button type="button" class="week-cal-event ' + kind + '" data-calendar-event="' +
+          event.index + '" aria-label="' + esc(time + " · " + name) +
+          '" style="' + placement + '"><bdi>' + time + "</bdi><span>" + esc(name) + "</span></button>";
       }).join("") + "</div>";
     }).join("");
-    return '<style>.week-cal-legend{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.week-cal-key{padding:2px 8px;border-inline-start:3px solid var(--cal-accent)}.week-cal-scroll{overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:10px}.week-cal-grid{display:grid;grid-template-columns:52px repeat(7,minmax(104px,1fr));min-width:780px}.week-cal-day{position:sticky;top:0;z-index:2;padding:8px 4px;text-align:center;background:var(--card);border-bottom:1px solid var(--line);font-weight:700}.week-cal-hours>div{height:56px;box-sizing:border-box;text-align:center;font-size:.77rem;color:var(--muted)}.week-cal-column{position:relative;border-inline-start:1px solid var(--line);background:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 56px)}.week-cal-event{position:absolute;box-sizing:border-box;overflow:hidden;border:1px solid var(--line);border-inline-start:3px solid var(--cal-accent);border-radius:5px;padding:1px 3px;background:var(--card);background:color-mix(in srgb,var(--cal-accent) 24%,var(--card));font-size:.76rem;line-height:1.15}.week-cal-event bdi,.week-cal-event span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.week-cal-event:focus{z-index:1;overflow:visible;height:auto!important;min-height:2.4em;outline:2px solid var(--cal-accent)}.week-cal-key.calendar,.week-cal-event.calendar{--cal-accent:#5189cf}.week-cal-key.evaluation,.week-cal-event.evaluation{--cal-accent:#9299a3}.week-cal-key.free,.week-cal-event.free{--cal-accent:#49a179}</style>' +
+    return '<style>.week-cal-legend{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.week-cal-key{padding:2px 8px;border-inline-start:3px solid var(--cal-accent)}.week-cal-scroll{overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:10px}.week-cal-grid{display:grid;grid-template-columns:52px repeat(7,minmax(104px,1fr));min-width:780px}.week-cal-day{position:sticky;top:0;z-index:2;padding:8px 4px;text-align:center;background:var(--card);border-bottom:1px solid var(--line);font-weight:700}.week-cal-hours>div{height:56px;box-sizing:border-box;text-align:center;font-size:.77rem;color:var(--muted)}.week-cal-column{position:relative;border-inline-start:1px solid var(--line);background:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 56px)}.week-cal-event{position:absolute;box-sizing:border-box;overflow:hidden;border:1px solid var(--line);border-inline-start:3px solid var(--cal-accent);border-radius:5px;padding:1px 3px;background:var(--card);background:color-mix(in srgb,var(--cal-accent) 24%,var(--card));color:var(--ink);font:inherit;font-size:.76rem;line-height:1.15;text-align:start;cursor:pointer}.week-cal-event bdi,.week-cal-event span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.week-cal-event:focus{z-index:1;outline:2px solid var(--cal-accent)}.week-cal-key.calendar,.week-cal-event.calendar{--cal-accent:#5189cf}.week-cal-key.evaluation,.week-cal-event.evaluation{--cal-accent:#9299a3}.week-cal-key.free,.week-cal-event.free{--cal-accent:#49a179}</style>' +
       '<div class="week-cal-legend">' + legend + "</div>" + (all.length ? "" : "<p>لا توجد مواعيد في هذه الفترة.</p>") +
       '<div class="week-cal-scroll" tabindex="0" aria-label="التقويم الأسبوعي"><div class="week-cal-grid"><div class="week-cal-day">الساعة</div>' +
       headings + '<div class="week-cal-hours" dir="ltr">' + hours + "</div>" + columns + "</div></div>";
