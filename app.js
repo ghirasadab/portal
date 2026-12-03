@@ -4232,6 +4232,7 @@
       ".evb-form{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:var(--card)}.evb-form .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.evb-form input,.evb-form select,.evb-form textarea{width:100%;box-sizing:border-box}</style>");
   })();
   function evPill(x) {
+    if (x.form && x.form.absent === true) return '<span class="ev-pill warn">تغيّب دون اعتذار</span>';
     if (x.state === "أُرسل") return '<span class="ev-pill">أُرسل التقرير</span>';
     if (x.state === "مسودة") return '<span class="ev-pill warn">مسودة</span>';
     return '<span class="ev-pill mut">لم يُكتب بعد</span>';
@@ -4250,14 +4251,14 @@
     var now = Date.now(), up = TEV.filter(function (x) { return x.state !== "أُرسل" && (!x.start || new Date(x.start).getTime() > now - 864e5 * 120); });
     var done = TEV.filter(function (x) { return x.state === "أُرسل"; });
     var row = function (x) {
-      var btn = x.state === "أُرسل" ? '<button type="button" class="ghost small" data-evo="' + esc(x.id) + '">عرض التقرير وتعديله</button>'
+      var btn = x.state === "أُرسل" ? '<button type="button" class="ghost small" data-evo="' + esc(x.id) + '">' + (x.form && x.form.absent ? "عرض الغياب" : "عرض التقرير وتعديله") + '</button>'
         : '<button type="button" class="primary small" style="width:auto" data-evo="' + esc(x.id) + '">' + (x.state === "مسودة" ? "إكمال المسودة" : "كتابة تقرير التقييم") + "</button>";
       return '<div class="ev-row"><div><b>' + esc(x.name) + "</b> " + evPill(x) + '<div class="note">' + esc([x.age, x.gender, x.course].filter(Boolean).join(" · ")) + "</div>" +
         '<div class="note">' + esc(x.slot || "") + "</div></div>" + btn + "</div>";
     };
     $("tEval").innerHTML = '<section class="card"><h2>التقييمات</h2><p class="note">الطلاب الجدد الذين حُجز لهم تقييم عندك من فورم الموقع أو من الإدارة. بعد المجلس اكتب تقرير التقييم، فيصل إلى الإدارة ويُحتسب التقييم في جدولك. «حفظ مسودة» يبقى عندك وحدك حتى ترسله.</p>' +
       (up.length ? up.map(row).join("") : '<div class="note">لا تقييمات تنتظر تقريرك الآن.</div>') + "</section>" +
-      (done.length ? '<section class="card"><h2>تقارير أرسلتها</h2>' + done.map(row).join("") + "</section>" : "");
+      (done.length ? '<section class="card"><h2>التقييمات المسجّلة</h2>' + done.map(row).join("") + "</section>" : "");
   }
   function evSel(id, label, list, v, ph) {
     return '<div class="field"><label for="' + id + '">' + label + '</label><select id="' + id + '"><option value="">' + (ph || "— اختر —") + "</option>" +
@@ -4268,6 +4269,12 @@
   function evOpen(id) {
     var x = TEV.filter(function (y) { return y.id === id; })[0]; if (!x) return;
     TEV_OPEN = x; var F = x.form || {}, tas = x.cat === "تأسيس";
+    if (F.absent === true) {
+      $("tEval").innerHTML = '<section class="card"><h2>تقييم ' + esc(x.name) + '</h2>' +
+        '<button type="button" class="link-btn" data-evback="1">رجوع إلى التقييمات</button>' +
+        '<p>تغيّب الطالب دون اعتذار.</p><p class="note">' + esc(x.slot) + '</p></section>';
+      return;
+    }
     var info = [["العمر", x.age], ["النوع", x.gender], ["الدورة", x.course], ["الموعد", x.slot], ["بلد الإقامة", x.country], ["ماذا يعرف من العربية", x.arabic], ["الهوايات", x.hobbies], ["ملاحظة الإدارة", x.bookNote]]
       .filter(function (r) { return String(r[1] || "").trim(); });
     $("tEval").innerHTML = '<section class="card ev-form"><h2>تقرير تقييم ' + esc(x.name) + "</h2>" +
@@ -4275,6 +4282,7 @@
       (x.state === "مسودة" ? '<p class="note" style="color:var(--warn)">هذه مسودتك المحفوظة، ولا تراها الإدارة حتى ترسلها.</p>' : "") +
       (x.state === "أُرسل" ? '<p class="note">أُرسل هذا التقرير ' + esc(x.sentAt || "") + '. يمكنك تعديله وإعادة إرساله.</p>' : "") +
       '<dl class="kv ev-info">' + info.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("") + "</dl>" +
+      (x.canMarkAbsent ? '<p><button type="button" class="ghost" data-evabsent="1">تسجيل غياب الطالب دون اعتذار</button></p>' : "") +
       '<div class="row2">' + evIn("evA", "العمر", F.age || x.age) + evIn("evG", "الصف الدراسي", F.grade, "مثال: الرابع الابتدائي") + "</div>" +
       evSel("evM", "المستوى الذهني", EV_MIND, F.mind) +
       '<div class="ev-sec">المهارات اللغوية (من 1 إلى 10)</div>' +
@@ -4312,15 +4320,18 @@
   $("tEval") && $("tEval").addEventListener("click", function (e) {
     var o = e.target.closest("[data-evo]"); if (o) return evOpen(o.getAttribute("data-evo"));
     if (e.target.closest("[data-evback]")) { TEV_OPEN = null; return evListRender(); }
-    var dr = e.target.closest("[data-evdraft]"), sd = e.target.closest("[data-evsend]");
-    if (!dr && !sd) return;
-    var x = TEV_OPEN, f = evCollect(), btn = dr || sd;
+    var dr = e.target.closest("[data-evdraft]"), sd = e.target.closest("[data-evsend]"), ab = e.target.closest("[data-evabsent]");
+    if (!dr && !sd && !ab) return;
+    var x = TEV_OPEN, f = ab ? {} : evCollect(), btn = dr || sd || ab;
+    if (ab && !window.confirm("هل تريد تسجيل غياب " + x.name + " دون اعتذار واحتساب موعد التقييم في جدولك؟")) return;
     if (sd) { var m = evMissing(f, x.cat === "تأسيس"); if (m) { showMsg("⚠ أكمل: " + m[2] + ".", false); $(m[0]) && $(m[0]).focus(); return; } }
     var old = btn.textContent; btn.disabled = true; btn.textContent = "جارٍ الحفظ…";
-    api("evSave", { id: x.id, draft: !!dr, form: f }).then(function (r) {
+    api("evSave", { id: x.id, draft: !!dr, absent: !!ab, form: f }).then(function (r) {
       TEV = TEV.map(function (y) { return y.id === x.id ? r.item : y; });
       TEV_OPEN = null; evListRender();
-      showMsg(dr ? "✓ حُفظت المسودة عندك فقط، ولم تصل إلى الإدارة بعد." : "✓ أُرسل تقرير تقييم " + x.name + " إلى الإدارة" + (r.warn ? ".\n⚠ " + r.warn : "، واحتُسب في جدولك."), !r.warn);
+      var message = ab ? "✓ سُجّل غياب " + x.name + " دون اعتذار" : "✓ أُرسل تقرير تقييم " + x.name + " إلى الإدارة";
+      showMsg(dr ? "✓ حُفظت المسودة عندك فقط، ولم تصل إلى الإدارة بعد." : message +
+        (r.warn ? ".\n⚠ " + r.warn : r.alreadyAbsent ? "." : "، واحتُسب التقييم في جدولك."), !r.warn);
     }).catch(function (e2) { btn.disabled = false; btn.textContent = old; showMsg("⚠ " + e2.message, false); });
   });
   // الضغط على «تقييم: …» في مجالس اليوم يفتح القالب الجديد إن كان التقييم محجوزًا من الموقع
@@ -4509,6 +4520,7 @@
   function renderEvBooked() {
     var now = Date.now(), wait = EVB.list.filter(function (x) { return x.report !== "sent" && !x.cancelled; });
     var gone = EVB.list.filter(function (x) { return x.cancelled; }).slice(0, 15);
+    var absent = EVB.list.filter(function (x) { return x.absent; });
     var up = wait.filter(function (x) { return !x.past; }).reverse(), late = wait.filter(function (x) { return x.past; }).slice(0, 20);
     var row = function (x) {
       return '<div class="ev-row" data-evb="' + esc(x.id) + '"><div><button type="button" class="link-btn" data-evb-registration="' +
@@ -4527,6 +4539,10 @@
     };
     $("evbList").innerHTML = (up.length ? up.map(row).join("") : '<div class="note">لا تقييمات قادمة.</div>') +
       (late.length ? '<h3 style="margin:14px 0 4px;font-size:15px">مرّ موعدها ولم يُكتب تقريرها</h3>' + late.map(row).join("") : "") +
+      (absent.length ? '<h3>تقييمات تغيب عنها الطلاب دون اعتذار</h3>' + absent.map(function (x) {
+        return '<div class="ev-row"><div><b>' + esc(x.name) + '</b><div class="note">' +
+          pfTeacherLink(x.teacher) + " — " + esc(x.slot) + "</div></div></div>";
+      }).join("") : "") +
       (gone.length ? '<div class="min-row" style="justify-content:space-between;flex-wrap:wrap;margin:14px 0 4px"><h3 style="margin:0;font-size:15px">تقييمات أُلغيت</h3>' +
         (ROLE === "admin" ? '<button type="button" class="ghost small" data-evb-hide-all>إزالة كل التقييمات الملغية</button>' : "") + '</div>' + gone.map(rowGone).join("") : "");
   }
