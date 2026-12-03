@@ -5291,8 +5291,7 @@
       if (kind === "f") pfBindFamily(inn, r, seq);
       if (kind === "f" || kind === "s") pfBindEdits(inn, kind, r, seq);
       if (kind === "f" || kind === "s") pfBindReports(inn, r);
-      var stuAction = inn.querySelector("[data-pf-stu-panel]");
-      if (stuAction) stuAction.onclick = function () { pfStuOpen(inn, kind, id); };
+      pfBindStudentActions(inn, kind, id);
       inn.querySelector(".pf-back").focus();
     }).catch(function (x) {
       if (seq !== PF_SEQ) return;
@@ -5319,7 +5318,14 @@
     if (family.price != null) $("snPrice").value = family.price;
     stPreview();
   }
-  function pfStuOpen(inn, kind, id, splitTeacher, council) {
+  function pfBindStudentActions(inn, kind, id) {
+    inn.querySelectorAll("[data-pf-stu-panel], [data-pf-stu-move]").forEach(function (button) {
+      button.onclick = function () {
+        pfStuOpen(inn, kind, id, "", null, button.hasAttribute("data-pf-stu-move") ? "move" : "add");
+      };
+    });
+  }
+  function pfStuOpen(inn, kind, id, splitTeacher, council, mode) {
     var root = $("aStu");
     if (!root || stBusy || PF_STU_PANEL) return;
     var marker = document.createComment("students");
@@ -5353,7 +5359,7 @@
         $("suMode").value = "single"; $("suRate").value = $("lvRate").value = $("lvOther").value = 70;
         suPick(id);
         lvPick(id);
-        stMode(splitTeacher ? "leave" : "add");
+        stMode(splitTeacher ? "leave" : mode === "move" ? "move" : "add");
         if (splitTeacher) {
           $("stSeg").parentElement.hidden = true;
           $("lvTeacher").value = splitTeacher;
@@ -5567,7 +5573,8 @@
             '">إعادة تشغيل الدرس</button><p class="note" data-resume-status role="status"></p>' : "") +
           (r.canEditLesson && !c.stopped ? pfLessonForm(c, r.code) : "");
       }).join("") + "</div>" : "") +
-      (r.canManageLessons ? '<div class="actions"><button type="button" class="ghost" data-pf-stu-panel>إدارة دروس الطالب</button></div>' : "") +
+      (r.canManageLessons ? '<div class="actions"><button type="button" class="ghost" data-pf-stu-panel>إدارة دروس الطالب</button>' +
+        (r.teachers.length ? '<button type="button" class="ghost" data-pf-stu-move>نقل الطالب إلى معلم آخر</button>' : "") + '</div>' : "") +
       (teach ? '<div class="pf-origin">' + pfOriginTxt(r.origin) + "</div>" : "");
     if (r.moves) {
       h += '<details style="margin-top:10px"><summary class="link-btn" style="font-weight:700">حركة التنقلات (' + r.moves.length + ')</summary><span class="pf-tag">للإدارة فقط</span>' +
@@ -5784,8 +5791,7 @@
     inn.innerHTML = keep + pfStudentHtml(r); PF_CUR = r;
     pfBindEdits(inn, "s", r, PF_SEQ);
     pfBindReports(inn, r);
-    var action = inn.querySelector("[data-pf-stu-panel]");
-    if (action) action.onclick = function () { pfStuOpen(inn, "s", r.code); };
+    pfBindStudentActions(inn, "s", r.code);
   }
   function pfVal(id) { var e = $(id); return e ? e.value : ""; }
   document.addEventListener("click", function (e) {
