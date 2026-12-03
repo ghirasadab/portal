@@ -6386,7 +6386,7 @@
         '<div class="note">قيّمه ' + pfTeacherLink(x.teacher) + " — " + esc(fmtDate(x.date)) + "</div>" +
         '<div class="note"><b>ولي الأمر:</b> ' + esc(x.parent || "غير مسجّل") +
         (x.parentPhone ? ' · ' + (waBad(x.parentPhone) ? esc(x.parentPhone) : '<a target="_blank" rel="noopener" href="https://wa.me/' + waNorm(x.parentPhone) + '">واتساب <bdi>' + esc(x.parentPhone) + '</bdi></a>') : ' · رقم التواصل غير مسجّل') + '</div>' +
-        '<div class="rep">' + esc(x.report) + "</div>" + evgLine(x) +
+        '<div class="rep">' + esc(x.report) + '</div><div data-evg-line>' + evgLine(x) + "</div>" +
         '<div class="asg"><select class="date-sel evT">' + opts(x.assigned) + '</select><input class="evN" placeholder="ملاحظة (اختياري)" value="' + esc(x.assignNote || "") + '" style="flex:1;min-width:120px">' +
         (x.report && x.status !== "وُزّع" && canSearchAvailability() ? '<button type="button" class="ghost small" data-av-eval>البحث عن موعد متاح</button>' : "") +
         (x.status !== "وُزّع" ? '<button type="button" class="primary small" data-reg="1">➕ تسجيله وإضافته إلى معلم</button>' : "") +
@@ -6552,7 +6552,7 @@
   }
 
   /* ---------- طلاب يبحثون عن مجموعة (الإدارة: المدير وخدمة العملاء) ---------- */
-  var EVG = null, EVG_BY = {};
+  var EVG = null, EVG_BY = {}, evgLoading = null;
   (function buildEvgCard() {
     if (!NX || !$("aEvals")) return;
     var host = $("evbCard");
@@ -6564,12 +6564,27 @@
     $("evgCard").addEventListener("click", evgAdminClick);
   })();
   function loadEvg() {
-    if (!$("evgList")) return;
-    api("evgList", {}).then(function (r) {
+    if (!$("evgList")) return Promise.resolve(false);
+    if (evgLoading) return evgLoading;
+    evgLoading = api("evgList", {}).then(function (r) {
       EVG = r; EVG_BY = {}; r.list.forEach(function (x) { EVG_BY[x.id] = x; });
       evgAdminRender();
-      if (EV && !($("evList").contains(document.activeElement))) renderEvals();
-    }).catch(function (e) { $("evgList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+      if (EV) {
+        var reports = new Map(EV.evals.map(function (x) { return [String(x.id), x]; }));
+        $("evList").querySelectorAll(".ev-item [data-evg-line]").forEach(function (line) {
+          var x = reports.get(line.closest(".ev-item").dataset.id);
+          if (x) {
+            var markup = evgLine(x);
+            if (line.innerHTML !== markup) line.innerHTML = markup;
+          }
+        });
+      }
+      return true;
+    }).catch(function (e) {
+      $("evgList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>";
+      return false;
+    }).finally(function () { evgLoading = null; });
+    return evgLoading;
   }
   var EVSUB = null;
   (function buildEvSub() {
@@ -6588,7 +6603,7 @@
     if (r && r.status === "open") return '<div class="note" style="margin:6px 0">📣 أُرسل إلى ' + r.to.length + " من المعلمين · " + (r.props.length ? "<b>" + r.props.length + " اقتراح</b>" : "لا اقتراحات بعد") +
       ' <button type="button" class="link-btn" data-evgshow="' + esc(x.id) + '">عرض الاقتراحات</button></div>';
     if (r && r.chosen) return '<div class="note" style="margin:6px 0">✓ اختير اقتراح ' + pfTeacherLink(r.chosen.teacher) + ": " + esc(evgPropTxt(r.chosen)) + "</div>";
-    if (!EVG || x.status !== "جديد") return "";
+    if (x.status !== "جديد") return "";
     return '<div style="margin:6px 0"><button type="button" class="ghost small" data-evgask="' + esc(x.id) + '">📣 اطلب اقتراح مجموعة من معلمي الأدب</button></div>';
   }
   function evgSexKey(g) { return g === "ذكر" ? "m" : g === "أنثى" ? "f" : ""; }
@@ -6688,7 +6703,31 @@
   }
   $("evList") && $("evList").addEventListener("click", function (e) {
     var ak = e.target.closest("[data-evgask]");
-    if (ak) { var x = EV.evals.filter(function (y) { return y.id === ak.getAttribute("data-evgask"); })[0]; if (x && EVG) evgOpenAsk(x); return; }
+    if (ak) {
+      var x = EV.evals.find(function (y) { return String(y.id) === ak.dataset.evgask; });
+      if (!x) return;
+      if (EVG && !evgLoading) { evgOpenAsk(x); return; }
+      var card = ak.closest(".ev-item");
+      var label = ak.textContent;
+      ak.disabled = true;
+      ak.textContent = "جارٍ تحميل قائمة المعلمين…";
+      loadEvg().then(function (loaded) {
+        if (!card.isConnected || !card.open || !$("aEvals") || $("aEvals").hidden ||
+            ($("evNewCard") && $("evNewCard").hidden)) return;
+        if (!loaded) {
+          ak.disabled = false;
+          ak.textContent = label;
+          return showMsg("تعذّر تحميل قائمة المعلمين. اضغط الزر للمحاولة مرة أخرى.", false);
+        }
+        var request = EVG_BY[x.id];
+        if (request && (request.status === "open" || request.chosen)) {
+          showMsg("يوجد طلب اقتراح مسجّل لهذا الطالب.", true);
+          return;
+        }
+        evgOpenAsk(x);
+      });
+      return;
+    }
     var sh = e.target.closest("[data-evgshow]");
     if (sh) { if (EVSUB) EVSUB.show("evg", true); var el = document.getElementById("evg-" + sh.getAttribute("data-evgshow")); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }
   });
