@@ -45,7 +45,7 @@
   // الطلبات تمر في طابور: ثلاثة معًا على الأكثر، فلا تتزاحم عند فتح الصفحة الرئيسية.
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
   var API_MAX = 3, apiBusy = 0, apiWait = [], apiWaitFg = [];
-  var API_READ = /^(teacherAvailability|evBookingForm|ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats)$/;
+  var API_READ = /^(myCalendar|teacherAvailability|evBookingForm|ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats)$/;
   var API_LONG = /^(evalRegister|paySave|pfFamilyPay|pfFamilySave|pfFamilyRegister|pfStudentLesson|pfPackageSave|pfLessonSave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall|pfStopStudent|pfStopFamily)$/;
   // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
@@ -3844,9 +3844,10 @@
       ".req-item{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:var(--card)}.req-h{margin-bottom:4px}.req-reply{background:var(--beige,#F5F0E1);border-radius:8px;padding:6px 8px;margin-top:6px}.req-act textarea{width:100%;box-sizing:border-box;font:inherit;margin-top:8px}" +
       ".stu-row{border-bottom:1px solid var(--line);padding:10px 0}.stu-row .hist-box{margin-top:8px}.t-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}.kv dt{color:var(--muted)}.kv dd{margin:0;font-weight:600}.t-tfa .pill{font-size:12px;border-radius:999px;padding:1px 9px;background:#e3f3e7;color:#1e7a34}.t-tfa .field input,.t-pw .field input,.t-req select,.t-req input,.t-req textarea{width:100%;box-sizing:border-box}</style>");
     $("app").insertAdjacentHTML("beforebegin",
-      '<nav id="tNav" class="t-nav" hidden><button type="button" data-tv="app" class="on">الرئيسية</button><button type="button" data-tv="tStu">طلابي</button><button type="button" data-tv="tAcc">حسابي</button><button type="button" data-tv="tReq">طلباتي</button></nav>' +
+      '<nav id="tNav" class="t-nav" hidden><button type="button" data-tv="app" class="on">الرئيسية</button><button type="button" data-tv="tCalendar">جدولي</button><button type="button" data-tv="tStu">طلابي</button><button type="button" data-tv="tAcc">حسابي</button><button type="button" data-tv="tReq">طلباتي</button></nav>' +
       '<section id="tStu" hidden></section><section id="tAcc" hidden></section><section id="tReq" hidden></section>');
     $("tNav").addEventListener("click", function (e) { var b = e.target.closest("[data-tv]"); if (b) tShow(b.getAttribute("data-tv")); });
+    $("tStu").insertAdjacentHTML("beforebegin", '<section id="tCalendar" hidden></section>');
     // الضغط على شعار غراس يعيد المعلم إلى الرئيسية
     if ($("brandHome")) $("brandHome").addEventListener("click", function () { if (!$("tNav").hidden) { tShow("app"); window.scrollTo(0, 0); } });
   })();
@@ -3867,11 +3868,12 @@
     $("who").innerHTML = (name ? '<b class="who-n">' + esc(name) + "</b>" : "") + (role ? '<span class="who-r">' + esc(role) + "</span>" : "");
   }
   function tShow(v) {
-    ["app", "myStats", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
+    ["app", "myStats", "tCalendar", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
     var ev = v === "tEval" || v === "tEvg";
     document.querySelectorAll("#tNav [data-tv]").forEach(function (b) { var k = b.getAttribute("data-tv"); b.classList.toggle("on", k === v || (ev && k === "tEval")); });
     if ($("tEvSeg")) { $("tEvSeg").hidden = !ev; [].forEach.call($("tEvSeg").querySelectorAll("[data-tv]"), function (b) { b.classList.toggle("on", b.getAttribute("data-tv") === v); }); }
     if (v === "tStu") loadTStu();
+    if (v === "tCalendar") loadMyCalendar();
     if (v === "tAcc") loadTAcc();
     if (v === "tReq") loadTReq();
     if (v === "tEval") loadTEval();
@@ -3879,6 +3881,38 @@
     if (v === "tMr") loadTMr();
   }
   function curMonth() { return (D && D.month) || $("month").value || ""; }
+
+  function loadMyCalendar() {
+    var box = $("tCalendar");
+    box.innerHTML = '<section class="card"><h2>جدولي</h2><div class="loading">جارٍ تحميل المواعيد…</div></section>';
+    var loading = box.firstElementChild;
+    api("myCalendar", {}).then(function (data) {
+      if (box.firstElementChild !== loading || box.hidden) return;
+      var status = !data.linked ? "لم يُربط تقويم العمل بحسابك بعد."
+        : !data.synced ? "لم تصل بيانات من تقويم العمل بعد."
+        : "آخر مزامنة للتقويم: " + data.synced + (data.fresh ? "" : " · الإتاحة بانتظار التحديث");
+      var dates = new Map();
+      data.events.forEach(function (event) {
+        var day = event.start.slice(0, 10);
+        if (!dates.has(day)) dates.set(day, []);
+        dates.get(day).push(event);
+      });
+      var days = Array.from(dates, function (entry) {
+        var label = new Intl.DateTimeFormat("ar-EG", { dateStyle: "full", timeZone: "UTC" }).format(new Date(entry[0] + "T00:00:00Z"));
+        var items = entry[1].map(function (event) {
+          var timeEnd = event.end.slice(0, 10) === entry[0] ? event.end.slice(11) : event.end;
+          return '<li><bdi>' + esc(event.start.slice(11) + " – " + timeEnd) + "</bdi> · " +
+            esc((event.kind === "evaluation" ? "تقييم — " : "") + event.title) + "</li>";
+        }).join("");
+        return "<h3>" + esc(label) + "</h3><ul>" + items + "</ul>";
+      }).join("");
+      box.innerHTML = '<section class="card"><h2>جدولي</h2><p>مواعيد الأيام السبعة القادمة</p>' +
+        '<p class="note">' + esc(status) + "</p>" + (days || "<p>لا توجد مواعيد في هذه الفترة.</p>") + "</section>";
+    }).catch(function (error) {
+      if (box.firstElementChild !== loading || box.hidden) return;
+      loading.innerHTML = '<h2>جدولي</h2><p class="note">' + esc(error.message || "تعذّر تحميل الجدول.") + "</p>";
+    });
+  }
 
   // طلابي
   var TSTU = [];
