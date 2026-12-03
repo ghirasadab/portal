@@ -31,6 +31,20 @@
       outline-offset: 3px;
     }
     .link-btn.light { color: #fff; }
+    .msg.ok, .op-success, .student-active {
+      color: #16432d; background: #e4f5ea; border: 1px solid #438562;
+      font-weight: 800;
+    }
+    .ga-dark :is(.msg.ok, .op-success, .student-active) {
+      color: #dcffe8; background: #143a28; border-color: #79b494;
+    }
+    .op-success { padding: 10px 14px; border-radius: 10px; white-space: pre-line; }
+    .student-active, .student-stopped {
+      display: inline-block; font-size: .8rem; font-weight: 800; padding: .25em .65em;
+      border-radius: 8px; vertical-align: middle;
+    }
+    .student-stopped { color: #752721; background: #fce9e7; border: 1px solid #a8423c; }
+    .ga-dark .student-stopped { color: #ffe1dd; background: #492321; border-color: #d78980; }
     #asBar { background: #ee9652; color: #241508; }
     #asBar .link-btn { color: #241508; }
     #asBar :is(.link-btn, select):focus-visible { outline-color: #241508; }
@@ -5248,7 +5262,7 @@
     else pfOpen("t", a.getAttribute("data-pft"));
   }, true);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && $("pfWrap")) pfBack(); });
-  function pfOpen(kind, id, back) {
+  function pfOpen(kind, id, back, success) {
     if (PF_STU_PANEL) {
       if (stBusy) return;
       pfStuRestore();
@@ -5263,7 +5277,8 @@
       document.body.style.overflow = "hidden";
     }
     var inn = w.querySelector(".pf-in"), backTxt = PF_STACK.length > 1 ? "→ رجوع" : "→ رجوع إلى البورتال";
-    inn.innerHTML = '<button type="button" class="pf-back">' + backTxt + '</button><section class="card"><div class="loading">جارٍ التحميل…</div></section>';
+    var confirmation = success ? '<p class="op-success" role="status">✓ ' + esc(success) + '</p>' : "";
+    inn.innerHTML = '<button type="button" class="pf-back">' + backTxt + '</button>' + confirmation + '<section class="card"><div class="loading">جارٍ التحميل…</div></section>';
     w.scrollTop = 0;
     var call = kind === "s" ? api("pfStudent", { code: id })
       : kind === "f" ? api("pfFamily", { fid: id }) : api("pfTeacher", { teacher: id });
@@ -5271,7 +5286,7 @@
       if (seq !== PF_SEQ) return;
       if (kind === "s") PF_CUR = r;
       var html = kind === "s" ? pfStudentHtml(r) : kind === "f" ? pfFamilyHtml(r) : pfTeacherHtml(r);
-      inn.innerHTML = '<button type="button" class="pf-back">' + backTxt + "</button>" + html;
+      inn.innerHTML = '<button type="button" class="pf-back">' + backTxt + "</button>" + confirmation + html;
       if (kind === "t") pfBindTeacher(inn, r, seq);
       if (kind === "f") pfBindFamily(inn, r, seq);
       if (kind === "f" || kind === "s") pfBindEdits(inn, kind, r, seq);
@@ -5415,9 +5430,10 @@
         status.textContent = "جارٍ الحفظ…";
         api(lesson ? "pfLessonSave" : "pfPackageSave", data).then(function (result) {
           if (seq !== PF_SEQ) return;
-          if (lesson) { pfOpen(kind, id, true); showMsg("حُفظ المجلس.", true); return; }
+          if (lesson) { pfOpen(kind, id, true, "حُفظت بيانات المجلس."); return; }
           status.style.whiteSpace = "pre-line";
           status.textContent = result.results.map(function (item) { return (item.ok ? "✓ " : "⚠ ") + item.name + " — " + item.message; }).join("\n");
+          status.classList.toggle("op-success", result.results.length > 0 && result.results.every(function (item) { return item.ok; }));
           if (result.results.some(function (item) { return item.ok; })) {
             STU = null;
             fields.pkg.value = fields.price.value = "";
@@ -5535,16 +5551,21 @@
   }
   function pfStudentHtml(r) {
     var teach = r.viewer === "teacher";
-    var cats = r.courses.map(function (c) { return c.cat; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+    var cats = r.courses.filter(function (c) { return !c.stopped; }).map(function (c) { return c.cat; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
     var first = r.firstSession ? pfDate(r.firstSession) : r.joined ? pfDate(r.joined) + ' <small class="note">(تاريخ الإضافة)</small>' : "—";
-    var h = '<section class="card"><h2 class="pf-h">' + esc(r.name) + (r.active ? "" : ' <span class="mr-pill back">موقوف</span>') + "</h2>" +
+    var h = '<section class="card"><h2 class="pf-h">' + esc(r.name) + (r.active ?
+      ' <span class="student-active">طالب نشط</span>' : ' <span class="student-stopped">طالب موقوف</span>') + "</h2>" +
       '<p class="pf-sub">' + esc(r.code) + (r.fid ? " · أسرة " + pfFam(r.fid, r.parent || r.fid) + " (" + esc(r.fid) + ")" : "") + "</p>" +
       '<div class="pf-kv"><div id="pfAgeBox"><span>السن عند الانضمام</span><b>' + esc(pfAge(r.age)) + "</b>" + (r.canAge ? ' <a class="pf-edit" data-pfa="age">تعديل</a>' : "") + "</div><div><span>أول مجلس</span><b>" + first + "</b></div>" +
       (cats.length ? "<div><span>يدرس الآن</span><b>" + esc(cats.join(" · ")) + "</b></div>" : "") +
       (!teach && r.teachers.length ? "<div><span>المعلمون الآن</span><b>" + r.teachers.map(function (t) { return pfTeacherLink(t.name, t.full); }).join("، ") + "</b></div>" : "") +
       (!teach && r.pkg ? "<div><span>الباقة الشهرية</span><b>" + esc(r.pkg) + " مجالس</b></div>" : "") + "</div>" +
       (r.courses.length && !teach ? '<div style="margin-top:8px">' + r.courses.map(function (c) {
-        return pfCourse(c) + (r.canEditLesson ? pfLessonForm(c, r.code) : "");
+        var target = { code: r.code, teacher: c.teacher, month: c.month, column: c.column, groupKey: c.groupKey };
+        return pfCourse(c) + (c.stopped ? '<span class="student-stopped">' + (c.canResume || c.immediateStop ? "الدرس موقوف" : "انتهى الإسناد") + "</span>" : "") +
+          (c.canResume ? '<button type="button" class="ghost small" data-resume-lesson="' + esc(JSON.stringify(target)) +
+            '">إعادة تشغيل الدرس</button><p class="note" data-resume-status role="status"></p>' : "") +
+          (r.canEditLesson && !c.stopped ? pfLessonForm(c, r.code) : "");
       }).join("") + "</div>" : "") +
       (r.canManageLessons ? '<div class="actions"><button type="button" class="ghost" data-pf-stu-panel>إدارة دروس الطالب</button></div>' : "") +
       (teach ? '<div class="pf-origin">' + pfOriginTxt(r.origin) + "</div>" : "");
@@ -5559,6 +5580,23 @@
     h += "</section>" + (r.canEditPackage ? pfPackageForm(r, false) : "") + pfIniHtml(r) + pfProgressHtml(r.progress || [], teach);
     return h + pfRecordPanels(r);
   }
+
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("#pfWrap [data-resume-lesson]");
+    if (!button || button.disabled) return;
+    if (!confirm("هل تريد إعادة تشغيل هذا الدرس اعتبارًا من اليوم؟ تُراجع الباقة والرسوم من قسم تعديل الباقة.")) return;
+    var payload = JSON.parse(button.dataset.resumeLesson);
+    payload.stopToken = button.dataset.resumeToken || (button.dataset.resumeToken = stTok());
+    var status = button.nextElementSibling, seq = PF_SEQ;
+    button.disabled = true;
+    status.textContent = "جارٍ إعادة تشغيل الدرس…";
+    api("pfImmediateLessonResume", payload).then(function (result) {
+      if (seq === PF_SEQ) pfOpen("s", payload.code, true, result.message);
+    }).catch(function (error) {
+      status.textContent = error.message;
+      button.disabled = false;
+    });
+  });
   // ---------- التقييم المبدئي وتعديل السن ----------
   var PF_LVS = ["ممتاز", "جيد جدًا", "جيد", "يحتاج متابعة"],
     PF_INTER = ["متفاعل جدًا", "متفاعل", "قليل التفاعل"], PF_CUR = null;
@@ -5691,11 +5729,7 @@
     form.querySelector("[data-stop-preview]").disabled = true;
     message.textContent = "جارٍ حفظ الإيقاف…";
     api("pfImmediateStopSave", payload).then(function (result) {
-      fields.lesson.remove(fields.lesson.selectedIndex);
-      fields.lesson.value = "";
-      form.stopPreview = null;
-      form.querySelector("[data-stop-review]").hidden = true;
-      message.textContent = result.message;
+      if (form.isConnected) pfOpen("s", payload.code, true, result.message);
     }).catch(function (error) {
       message.textContent = error.message;
       button.disabled = false;
@@ -5728,6 +5762,7 @@
     if (family) payload.fid = form.dataset.id; else { payload.code = form.dataset.id; payload.category = category; }
     api(family ? "pfStopFamily" : "pfStopStudent", payload).then(function (r) {
       if (!form.isConnected) return;
+      result.classList.toggle("op-success", !(r.warnings || []).length);
       result.textContent = [r.message, r.sent ? "أُرسل إشعار إلى " + r.sent + " من المعلمين." : "",
         r.missing.length ? "تعذّر إشعار: " + r.missing.join("، ") : "",
         r.warnings.length ? "راجع الجدول: " + r.warnings.join("، ") : ""].filter(Boolean).join("\n");
@@ -6116,7 +6151,7 @@
       button.disabled = true;
       status.textContent = "جارٍ الحفظ…";
       api("pfTeacherSave", { teacher: r.teacher, details: details }).then(function () {
-        if (seq === PF_SEQ) pfOpen("t", r.teacher, true);
+        if (seq === PF_SEQ) pfOpen("t", r.teacher, true, "حُفظت بيانات المعلم.");
       }).catch(function (x) {
         if (seq !== PF_SEQ) return;
         button.disabled = false;
