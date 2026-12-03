@@ -6061,8 +6061,12 @@
       (r.councilsError ? '<p class="note">' + esc(r.councilsError) + '</p>' : [false, true].map(function (group) {
         var units = r.councils.filter(function (unit) { return unit.group === group; });
         return '<h4>' + (group ? "المجموعات" : "المجالس الفردية") + ' (' + units.length + ')</h4>' + (units.length ? units.map(function (unit) {
-          return '<article class="pf-kid"><strong>' + esc(unit.cat || (group ? "مجموعة" : "مجلس فردي")) + '</strong>' +
-            (unit.days ? ' <span class="note">' + esc(unit.days) + '</span>' : '') +
+          var title = unit.cat || (group ? "مجموعة" : "مجلس فردي");
+          return '<article class="pf-kid"><details><summary class="link-btn">' + esc(title) + '</summary>' +
+            '<dl class="kv"><dt>نوع المجلس</dt><dd>' + (group ? "جماعي" : "فردي") +
+            '</dd><dt>الموعد المسجّل</dt><dd>' + esc(unit.days || "غير مسجّل") + '</dd>' +
+            (unit.rate !== undefined ? '<dt>أجر المعلم للساعة</dt><dd>' + esc(unit.rate === "" ? "غير مسجّل" : unit.rate) + '</dd>' : '') +
+            '</dl>' +
             '<ul>' + unit.members.map(function (member) {
               var attr = ' data-code="' + esc(member.code) + '" data-column="' + esc(member.column) + '" data-month="' +
                 esc(unit.month) + '" data-group="' + esc(unit.groupKey) + '"';
@@ -6070,7 +6074,7 @@
                 (group && r.canSplitCouncil && member.canSplit ? ' <button type="button" class="link-btn" data-pf-council-split' + attr + '>تحويل إلى فردي</button>' : '') +
                 (group && r.canStopMember ? ' <button type="button" class="link-btn" data-pf-council-stop' + attr + '>إيقاف من هذه المجموعة</button>' : '') + '</li>';
             }).join("") + '</ul>' + (r.canEditLesson ? pfLessonForm(unit, unit.code) : '') +
-            '<p class="note" data-pf-council-status role="status"></p></article>';
+            '<p class="note" data-pf-council-status role="status"></p></details></article>';
         }).join("") : '<p class="note">لا توجد مجالس.</p>');
       }).join("")) + '</section>';
   }
