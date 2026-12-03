@@ -1740,6 +1740,18 @@
   });
   $("asSel").addEventListener("change", function () { openAs($("asSel").value); });
   $("asHome").addEventListener("click", backHome);
+  $("asHome").insertAdjacentHTML("afterend", '<button type="button" id="asCalendar" class="link-btn">المواعيد والإتاحة</button>');
+  $("asCalendar").addEventListener("click", function () {
+    if (!asTeacher || !D || !D.admin) return;
+    var dialog = document.createElement("dialog");
+    dialog.setAttribute("aria-label", "المواعيد والإتاحة");
+    dialog.style.cssText = "width:min(92vw,650px);max-height:85vh;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px";
+    dialog.innerHTML = '<form method="dialog"><button type="submit" class="link-btn">إغلاق</button></form><div></div>';
+    dialog.addEventListener("close", function () { dialog.remove(); }, { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    loadMyCalendar(dialog.lastElementChild, "المواعيد والإتاحة — " + asTeacher);
+  });
   $("aFresh").addEventListener("click", function () { loadOverview(true); });
   $("aMonth").addEventListener("change", function () { loadOverview(false); });
   /* ---------- العطل العامة ---------- */
@@ -3882,13 +3894,14 @@
   }
   function curMonth() { return (D && D.month) || $("month").value || ""; }
 
-  function loadMyCalendar() {
-    var box = $("tCalendar");
-    box.innerHTML = '<section class="card"><h2>جدولي</h2><div class="loading">جارٍ تحميل المواعيد…</div></section>';
+  function loadMyCalendar(box, heading) {
+    box = box || $("tCalendar");
+    var title = "<h2>" + esc(heading || "جدولي") + "</h2>";
+    box.innerHTML = '<section class="card">' + title + '<div class="loading">جارٍ تحميل المواعيد…</div></section>';
     var loading = box.firstElementChild;
     api("myCalendar", {}).then(function (data) {
-      if (box.firstElementChild !== loading || box.hidden) return;
-      var status = !data.linked ? "لم يُربط تقويم العمل بحسابك بعد."
+      if (!box.isConnected || box.firstElementChild !== loading || box.hidden) return;
+      var status = !data.linked ? "لم يُربط تقويم العمل بعد."
         : !data.synced ? "لم تصل بيانات من تقويم العمل بعد."
         : "آخر مزامنة للتقويم: " + data.synced + (data.fresh ? "" : " · الإتاحة بانتظار التحديث");
       var dates = new Map();
@@ -3906,11 +3919,11 @@
         }).join("");
         return "<h3>" + esc(label) + "</h3><ul>" + items + "</ul>";
       }).join("");
-      box.innerHTML = '<section class="card"><h2>جدولي</h2><p>مواعيد الأيام السبعة القادمة</p>' +
+      box.innerHTML = '<section class="card">' + title + "<p>مواعيد الأيام السبعة القادمة</p>" +
         '<p class="note">' + esc(status) + "</p>" + (days || "<p>لا توجد مواعيد في هذه الفترة.</p>") + "</section>";
     }).catch(function (error) {
-      if (box.firstElementChild !== loading || box.hidden) return;
-      loading.innerHTML = '<h2>جدولي</h2><p class="note">' + esc(error.message || "تعذّر تحميل الجدول.") + "</p>";
+      if (!box.isConnected || box.firstElementChild !== loading || box.hidden) return;
+      loading.innerHTML = title + '<p class="note">' + esc(error.message || "تعذّر تحميل الجدول.") + "</p>";
     });
   }
 
