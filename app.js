@@ -59,8 +59,15 @@
   // وطلبات القراءة الخفيفة: محاولتان بمهلة 12 ث ثم ثالثة بمهلة 45 ث (فالضياع المتكرر لا يكلّف 57 ث).
   var API_FG_MS = 1200, apiFgUntil = 0;
   document.addEventListener("click", function () { apiFgUntil = Date.now() + API_FG_MS; }, true);
+  var previewTeacher = "";
+  var PREVIEW_READ = /^(init|stats|history|myCalendar|me|stuReports|evMine|reqMine|evgMine|mrMine|mrFamily|msgMine)$/;
   function api(action, payload) {
     payload = payload || {};
+    if (previewTeacher) {
+      if (!PREVIEW_READ.test(action)) return Promise.reject(new Error("وضع المعاينة للقراءة فقط."));
+      payload = Object.assign({}, payload, { as: previewTeacher, viewAction: action });
+      action = "teacherPreview";
+    }
     payload.action = action;
     payload.token = getToken();
     if (asTeacher && !payload.as && !/^(?:pfTeacher(?:Stats|Save)?|teacherAvailability)$/.test(action)) payload.as = asTeacher;
@@ -457,8 +464,11 @@
       accAfterLoad(d);
       D = d;
       $("adminView").hidden = true;
-      $("asBar").hidden = !d.admin;
-      if (d.admin) fillAsSel();
+      $("asBar").hidden = !d.admin && !previewTeacher;
+      if (d.admin || previewTeacher) fillAsSel();
+      $("asPreview").hidden = !!previewTeacher || ROLE !== "admin" || !NX || !isSession();
+      $("asCalendar").hidden = !!previewTeacher;
+      $("asPreviewNote").hidden = !previewTeacher;
       $("loading").hidden = true; $("gate").hidden = true; $("app").hidden = false; $("myStats").hidden = true; $("myStatsBtn").hidden = !!($("tNav") && !$("tNav").hidden);
       if (NX && isSession() && !d.admin) whoSet(d.teacher, "معلم"); else $("who").textContent = d.teacher;
       $("leaveNote").hidden = !d.onLeave;
@@ -1717,6 +1727,10 @@
 
   function openAs(name) {
     if (!name) return;
+    if (previewTeacher) {
+      previewTeacher = name;
+      tShow("app");
+    }
     asTeacher = name; dateKey = ""; unit = null; lastSaved = null;
     $("adminView").hidden = true; $("app").hidden = true; clearMsg();
     closeUnit();
@@ -1724,11 +1738,12 @@
   }
   function fillAsSel() {
     if (!AD) return;
-    $("asSel").innerHTML = AD.teachers.filter(function (t) { return t.allowWrite; }).map(function (t) {
+    $("asSel").innerHTML = AD.teachers.filter(function (t) { return previewTeacher || t.allowWrite; }).map(function (t) {
       return "<option" + (t.name === asTeacher ? " selected" : "") + ">" + esc(t.name) + "</option>";
     }).join("");
   }
   function backHome() {
+    if (previewTeacher) { location.reload(); return; }
     asTeacher = ""; D = null; unit = null;
     $("app").hidden = true; $("asBar").hidden = true; $("month").hidden = true; clearMsg();
     showAdminHome(AD);
@@ -1740,6 +1755,20 @@
   });
   $("asSel").addEventListener("change", function () { openAs($("asSel").value); });
   $("asHome").addEventListener("click", backHome);
+  $("asHome").insertAdjacentHTML("afterend",
+    '<button type="button" id="asPreview" class="link-btn" hidden>عرض كمعلم</button>' +
+    '<span id="asPreviewNote" hidden>معاينة للقراءة فقط</span>');
+  $("asPreview").addEventListener("click", function () {
+    if (!asTeacher || ROLE !== "admin" || !isSession()) return;
+    previewTeacher = asTeacher;
+    openAs(asTeacher);
+  });
+  document.addEventListener("click", function (event) {
+    if (!previewTeacher || !event.target.closest("#save,#absWa,#wa,#mrWa,a[href^='mailto:'],a[href*='wa.me/']")) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    showMsg("وضع المعاينة للقراءة فقط.", false);
+  }, true);
   $("asHome").insertAdjacentHTML("afterend", '<button type="button" id="asCalendar" class="link-btn">المواعيد والإتاحة</button>');
   $("asCalendar").addEventListener("click", function () {
     if (!asTeacher || !D || !D.admin) return;
@@ -1753,6 +1782,25 @@
     loadMyCalendar(dialog.lastElementChild, "المواعيد والإتاحة — " + asTeacher);
   });
   $("aFresh").addEventListener("click", function () { loadOverview(true); });
+  if (NX) {
+    $("aFresh").insertAdjacentHTML("afterend", '<button type="button" id="chooseTeacherPreview" class="link-btn" hidden>عرض كمعلم</button>');
+    $("chooseTeacherPreview").addEventListener("click", function () {
+      if (ROLE !== "admin" || !AD || !isSession()) return;
+      var dialog = document.createElement("dialog");
+      dialog.setAttribute("aria-label", "عرض كمعلم");
+      dialog.innerHTML = '<form method="dialog"><p><label>المعلم <select required><option value="">اختر المعلم</option>' +
+        AD.teachers.map(function (teacher) {
+          return '<option value="' + esc(teacher.name) + '">' + esc(teacher.name) + "</option>";
+        }).join("") + '</select></label></p><button value="open">عرض</button> <button value="cancel" formnovalidate>إلغاء</button></form>';
+      dialog.addEventListener("close", function () {
+        var name = dialog.querySelector("select").value;
+        dialog.remove();
+        if (dialog.returnValue === "open" && name) { previewTeacher = name; openAs(name); }
+      }, { once: true });
+      document.body.appendChild(dialog);
+      dialog.showModal();
+    });
+  }
   $("aMonth").addEventListener("change", function () { loadOverview(false); });
   /* ---------- العطل العامة ---------- */
   var HOL = [];
@@ -3685,6 +3733,7 @@
   // زر الخروج، والدور بعد التحميل
   function accAfterLoad(d) {
     ROLE = d.role || (d.admin ? "admin" : "teacher"); PERMS = d.perms || null;
+    if ($("chooseTeacherPreview")) $("chooseTeacherPreview").hidden = !(d.adminHome && isSession() && ROLE === "admin");
     var tools = document.querySelector(".top-tools");
     if (isSession() && tools && !$("logoutBtn")) tools.insertAdjacentHTML("beforeend", NX ? '<button type="button" class="out-btn" id="logoutBtn" title="تسجيل الخروج"><span class="out-ic" aria-hidden="true"></span><span>تسجيل الخروج</span></button>' : '<button type="button" class="icon-btn" id="logoutBtn" title="خروج" aria-label="خروج">⎋</button>');
     if ($("logoutBtn")) $("logoutBtn").onclick = logout;
@@ -4325,8 +4374,8 @@
       '<div id="evbForm"></div><div id="evbList"><div class="loading">جارٍ التحميل…</div></div></section>');
   })();
   // نسخة محفوظة في المتصفح: تظهر القائمة فورًا من آخر فتح، ثم تتحدث من الخادم في الخلفية
-  function viewCacheGet(k) { try { var v = localStorage.getItem("ga-vc|" + k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
-  function viewCacheSet(k, v) { try { localStorage.setItem("ga-vc|" + k, JSON.stringify(v)); } catch (e) {} }
+  function viewCacheGet(k) { if (previewTeacher) return null; try { var v = localStorage.getItem("ga-vc|" + k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function viewCacheSet(k, v) { if (previewTeacher) return; try { localStorage.setItem("ga-vc|" + k, JSON.stringify(v)); } catch (e) {} }
   // أزرار أقسام داخل التبويب: يظهر قسم واحد، ولا يُحمَّل إلا عند فتحه. groups: [{k, label, ids, load}]
   function subTabs(rootId, groups, def) {
     var root = $(rootId); if (!root) return null;
@@ -4730,11 +4779,13 @@
   // نسخة على الجهاز لما يُكتب، حتى لا يضيع إن انقطع الاتصال أو أُغلقت الصفحة
   function mrLocalKey(month) { return "ga-mr|" + month + (MR_AS ? "|" + MR_AS : ""); }
   function mrLocalSave() {
+    if (previewTeacher) return;
     if (!TMR_ED || !$("mrSend") || !$(MR_BOX).contains($("mrSend"))) return;
     try { localStorage.setItem(mrLocalKey(TMR_ED.month), JSON.stringify({ at: Date.now(), d: mrCollect() })); } catch (e) {}
   }
-  function mrLocalClear(month) { try { localStorage.removeItem(mrLocalKey(month)); } catch (e) {} }
+  function mrLocalClear(month) { if (previewTeacher) return; try { localStorage.removeItem(mrLocalKey(month)); } catch (e) {} }
   function mrLocalLoad(month) {
+    if (previewTeacher) return false;
     var o; try { o = JSON.parse(localStorage.getItem(mrLocalKey(month)) || "null"); } catch (e) { o = null; }
     if (!o || !o.d || Date.now() - o.at > 30 * 864e5) return false;
     var box = $(MR_BOX), changed = false;
