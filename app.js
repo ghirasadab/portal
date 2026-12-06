@@ -6,6 +6,29 @@
   // المكتبات الثقيلة (الصور والـ ZIP والـ QR) لا تُحمَّل عند فتح البوابة، بل أول مرة يلزم فيها أحدها
   var GA_LIBS = { html2canvas: "/vendor/html2canvas.min.js", qrcode: "/vendor/qrcode.min.js", jszip: "/vendor/jszip.min.js", filesaver: "/vendor/FileSaver.min.js" };
   var GA_LIB_P = {};
+  // تذكّر آخر صفحة: عند العودة للتطبيق بعد أن يغلقه الهاتف يفتح على التبويب والقسم والملف الذي كنت فيه (12 ساعة)
+  var NAVK = "ga-nav", NAV = (function () { try { var o = JSON.parse(localStorage.getItem(NAVK) || "null"); if (o && Date.now() - o.at < 43200000) return o; } catch (e) {} return {}; })();
+  var NAV_DONE = false, NAV_SUBS = {};
+  function navSave(p) {
+    if (window.PORTAL_DEMO || new URLSearchParams(location.search).has("demo")) return;
+    for (var k in p) NAV[k] = p[k];
+    NAV.at = Date.now();
+    try { localStorage.setItem(NAVK, JSON.stringify(NAV)); } catch (e) {}
+  }
+  function navRestore(admin) {
+    if (NAV_DONE) return; NAV_DONE = true;
+    try {
+      if (admin && NAV.tab) {
+        var b = document.querySelector('[data-atab="' + NAV.tab + '"]');
+        if (b && !b.hidden && !b.classList.contains("on")) {
+          b.click();
+          var st = NAV.subs && NAV.subs[NAV.tab];
+          if (st && NAV_SUBS[st.root]) NAV_SUBS[st.root].show(st.k);
+        }
+      }
+      if (NAV.pf && NAV.pf.length === 2) { PF_STACK.length = 0; pfOpen(NAV.pf[0], NAV.pf[1]); }
+    } catch (e) {}
+  }
   function gaLib() {
     return Promise.all(Array.prototype.map.call(arguments, function (name) {
       if (!GA_LIB_P[name]) {
@@ -534,6 +557,7 @@
       $("date").value = dateKey;
       renderDayChips();
       renderUnits();
+      if (!d.admin && !previewTeacher) navRestore(false);
       if ($("tHome") && !again) loadTHome();
       if (keepUnitKey) {
         var u = D.units.filter(function (x) { return x.key === keepUnitKey; })[0];
@@ -1248,6 +1272,7 @@
     } else if (OV) { renderOverview(); finLoad(finTab()); } else loadOverview(false);
     if (canG("money")) loadReady();
     loadAHome();
+    navRestore(true);
   }
 
   function loadOverview(fresh) {
@@ -3702,7 +3727,7 @@
       $("pfWrap").remove();
       document.body.style.overflow = "";
     }
-    try { localStorage.removeItem(TOKEN_KEY); } catch (e) { window.__tok = ""; }
+    try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(NAVK); } catch (e) { window.__tok = ""; }
     viewCacheClear();
     location.href = location.pathname;
   }
@@ -4578,8 +4603,14 @@
         if (on && !noLoad && g.load) g.load();
       });
     }
-    seg.addEventListener("click", function (e) { var b = e.target.closest("button[data-sk]"); if (b) show(b.getAttribute("data-sk")); });
+    seg.addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-sk]"); if (!b) return;
+      show(b.getAttribute("data-sk"));
+      var on = document.querySelector("[data-atab].on");
+      if (on) { var ss = NAV.subs || {}; ss[on.getAttribute("data-atab")] = { root: rootId, k: b.getAttribute("data-sk") }; navSave({ subs: ss }); }
+    });
     show(cur, true);
+    NAV_SUBS[rootId] = { show: show };
     return { show: show, reload: function () { show(cur); } };
   }
   // قسم يظهر وحده أول ما يصل رده: آخر نسخة محفوظة فورًا ثم التحديث. fresh = تجاهل المحفوظ (بعد اعتماد أو حفظ)
@@ -5353,6 +5384,7 @@
     }
     var seq = ++PF_SEQ;
     if (!back) PF_STACK.push([kind, id]);
+    navSave({ pf: [kind, id] });
     var w = $("pfWrap");
     if (!w) {
       document.body.insertAdjacentHTML("beforeend", '<div id="pfWrap" role="dialog" aria-modal="true"><div class="pf-in"></div></div>');
@@ -5399,6 +5431,7 @@
     if (PF_STACK.length) { var p = PF_STACK[PF_STACK.length - 1]; return pfOpen(p[0], p[1], true); }
     var w = $("pfWrap"); if (w) w.remove();
     document.body.style.overflow = "";
+    navSave({ pf: null });
   }
   function pfStuSelectFamily(family) {
     stFam = family;
@@ -6654,6 +6687,7 @@
   document.querySelectorAll("[data-atab]").forEach(function (b) {
     b.addEventListener("click", function () {
       var t = b.getAttribute("data-atab");
+      if (NAV_DONE) navSave({ tab: t });
       document.querySelectorAll("[data-atab]").forEach(function (x) { x.classList.toggle("on", x === b); });
       var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts" || t === "requests" || t === "mreports" || t === "messages";
       $("aSum").hidden = own; $("aArch").hidden = t !== "arch"; $("aEvals").hidden = t !== "evals"; $("aInvoices").hidden = t !== "invoices"; $("aHol").hidden = t !== "holidays";
