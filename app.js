@@ -83,7 +83,7 @@
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
   var API_MAX = 3, apiBusy = 0, apiWait = [], apiWaitFg = [];
   var API_READ = /^(myCalendar|teacherAvailability|evBookingForm|ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats)$/;
-  var API_LONG = /^(evalRegister|paySave|pfFamilyPay|pfFamilySave|pfFamilyRegister|pfStudentLesson|pfPackageSave|pfLessonSave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall|pfStopStudent|pfStopFamily|pfTransferGroup)$/;
+  var API_LONG = /^(evalRegister|paySave|pfFamilyPay|pfFamilySave|pfFamilyRegister|pfStudentLesson|pfPackageSave|pfLessonSave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall|pfStopStudent|pfStopFamily|pfTransferGroup|pfLessonChangeSave|pfLessonChangeAsk)$/;
   // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
   // القراءات الثقيلة والحفظ والعمليات الطويلة على مهلتها القديمة.
@@ -3967,6 +3967,7 @@
 
   /* ================= الدفعة الثالثة: طلابي وحسابي وطلباتي للمعلم، وطلبات المعلمين للإدارة (البورتال الجديد) ================= */
   var REQ_TYPES = ["إجازة", "تعديل موعد مجلس", "اعتذار عن طالب", "طلب آخر"];
+  var PF_LC_REQ = "";
   function stPill(s) { return '<span class="badge' + (s === "موافق عليه" ? " ok" : s === "مرفوض" ? " warn" : "") + '">' + esc(s) + "</span>"; }
   function reqCard(x, admin) {
     var rows = [["يخص", x.about], ["المدى", x.scope], ["التاريخ", x.date], ["الموعد الجديد المقترح", x.type === "فتح تسجيل مجلس" ? "" : x.newTime], ["التفاصيل", x.details]];
@@ -3974,7 +3975,7 @@
       '<span class="note"> رقم ' + esc(x.id) + " · <bdi>" + esc(x.time) + "</bdi></span></div>" +
       rows.filter(function (r) { return String(r[1] || "").trim(); }).map(function (r) { return '<div class="ln"><b>' + r[0] + ":</b> " + esc(r[1]).replace(/\n/g, "<br>") + "</div>"; }).join("") +
       (x.reply || x.replyTime ? '<div class="ln req-reply"><b>رد الإدارة' + (x.replyBy && admin ? " (" + esc(x.replyBy) + ")" : "") + ":</b> " + (esc(x.reply).replace(/\n/g, "<br>") || "—") + ' <span class="note"><bdi>' + esc(x.replyTime) + "</bdi></span></div>" : "") +
-      (admin && x.state === "بانتظار الرد" ? '<div class="req-act" data-id="' + esc(x.id) + '"><textarea rows="2" placeholder="رد للمعلم (مطلوب عند الرفض)"></textarea><div class="actions" style="justify-content:flex-start"><button type="button" class="primary" data-dec="ok">موافقة</button><button type="button" class="ghost" data-dec="no">رفض</button></div></div>' : "") +
+      (admin && x.state === "بانتظار الرد" ? '<div class="req-act" data-id="' + esc(x.id) + '"><textarea rows="2" placeholder="رد للمعلم (مطلوب عند الرفض)"></textarea><div class="actions" style="justify-content:flex-start">' + (x.type === "تغيير درس طالب" ? '<button type="button" class="primary" data-lc-open="' + esc(x.newTime) + '" data-lc-req="' + esc(x.id) + '">فتح صفحة الطالب للتنفيذ</button>' : '<button type="button" class="primary" data-dec="ok">موافقة</button>') + '<button type="button" class="ghost" data-dec="no">رفض</button></div></div>' : "") +
       "</div>";
   }
   (function buildTeacherPages() {
@@ -4720,6 +4721,10 @@
     ev.insertAdjacentHTML("afterend", '<button type="button" class="tab" data-atab="requests">طلبات المعلمين <span class="badge warn" id="reqBadge" hidden></span></button>');
     $("adminView").insertAdjacentHTML("beforeend", '<div id="aReq" hidden><section class="card"><h2>طلبات بانتظار الرد</h2><p class="note">الموافقة أو الرفض تصل إلى المعلم على بريده وفي «طلباتي». عند الرفض اكتب السبب.</p><div class="msg" id="reqMsg" hidden></div><div id="reqPend"><div class="loading">جارٍ التحميل…</div></div></section>' +
       '<section class="card"><h2>طلبات رُدّ عليها</h2><div id="reqDone"></div></section></div>');
+    $("aReq").addEventListener("click", function (e) {
+      var o = e.target.closest("[data-lc-open]"); if (!o) return;
+      try { var tg = JSON.parse(o.getAttribute("data-lc-open")); PF_LC_REQ = o.getAttribute("data-lc-req"); pfOpen("s", tg.code); } catch (err) { $("reqMsg").hidden = false; $("reqMsg").className = "msg err"; $("reqMsg").textContent = "⚠ تعذّر فتح صفحة الطالب من هذا الطلب."; }
+    });
     $("aReq").addEventListener("click", function (e) {
       var b = e.target.closest("[data-dec]"); if (!b) return;
       var box = b.closest(".req-act"), dec = b.getAttribute("data-dec"), reply = box.querySelector("textarea").value.trim(), m = $("reqMsg");
@@ -5705,6 +5710,7 @@
     if (r.canStop) h += pfStopForm("student", r.code, r.name,
       Array.from(new Set(r.courses.map(function (c) { return c.cat; }).filter(Boolean))));
     if (r.canStop && r.canEditPackage) h += pfImmediateStopForm(r);
+    h += pfLessonChangeForm(r);
     h += "</section>" + (r.canEditPackage ? pfPackageForm(r, false) : "") + pfIniHtml(r) + pfProgressHtml(r.progress || [], teach);
     return h + pfRecordPanels(r);
   }
@@ -5778,6 +5784,138 @@
       '<label class="field wide">السبب (اختياري)<input name="reason" maxlength="500"></label><div class="wide"><button type="submit" class="ghost small">تأكيد الإيقاف</button>' +
       '<p class="note" data-stop-result role="status" style="white-space:pre-line"></p></div></form></details>';
   }
+
+  /* ---------- تغيير درس الطالب (الفئة والنوع والمعلم والأسعار) ---------- */
+  function pfLessonChangeForm(student) {
+    var teacher = student.viewer === "teacher";
+    var admin = !teacher && student.canStop && student.canManageLessons && student.canEditLesson;
+    if (!admin && !teacher) return "";
+    var lessons = student.courses.filter(function (lesson) { return lesson.cat && lesson.column && !lesson.stopped; });
+    if (!lessons.length) return "";
+    var options = '<option value="">اختر درسًا</option>' + lessons.map(function (lesson) {
+      var target = { code: student.code, teacher: lesson.teacher, column: lesson.column, month: lesson.month, groupKey: lesson.groupKey,
+        cat: lesson.cat, days: lesson.days, group: lesson.group, rate: lesson.rate };
+      var label = [lesson.cat, lesson.full || lesson.teacher, lesson.days].filter(Boolean).join(" · ");
+      return '<option value="' + esc(JSON.stringify(target)) + '">' + esc(label) + '</option>';
+    }).join("");
+    var open = PF_LC_REQ ? " open" : "";
+    if (teacher) {
+      return '<details class="pf-teacher-edit"><summary class="link-btn">طلب تغيير الدرس</summary>' +
+        '<form id="pfLessonAsk" class="pf-form"><label class="field">الدرس<select name="lesson" required>' + options + '</select></label>' +
+        '<label class="field wide">التغيير المطلوب (الفئة أو النوع أو المعلم)<textarea name="wanted" rows="3" maxlength="1000" required></textarea></label>' +
+        '<div class="wide"><button type="submit" class="ghost small">إرسال الطلب إلى الإدارة</button><p class="note" role="status"></p></div></form></details>';
+    }
+    return '<details class="pf-teacher-edit"' + open + '><summary class="link-btn">تغيير الدرس (الفئة أو النوع أو المعلم)</summary>' +
+      '<form id="pfLessonChange" class="pf-form"><label class="field">الدرس<select name="lesson" required>' + options + '</select></label>' +
+      '<div class="wide" data-lc-body hidden></div><p class="wide note" role="status"></p></form></details>';
+  }
+  function pfLcVal(form, name) { return form.elements[name] ? form.elements[name].value : ""; }
+  document.addEventListener("change", function (event) {
+    var form = event.target.form;
+    if (!form || form.id !== "pfLessonChange") return;
+    var body = form.querySelector("[data-lc-body]"), status = form.querySelector("[role=status]");
+    if (event.target.name === "lesson") {
+      form.lcPreview = null;
+      status.textContent = "";
+      if (!event.target.value) { body.hidden = true; return; }
+      var t = JSON.parse(event.target.value);
+      body.innerHTML = '<p class="note">الدرس الحالي: ' + esc(t.cat) + (t.group ? " (جماعي)" : " (فردي)") + " · " + esc(t.teacher) + " · " + esc(t.days || "بلا أيام") + (t.rate !== undefined && t.rate !== "" ? " · أجر المعلم " + esc(t.rate) : "") + '</p>' +
+        '<label class="field">نوع المجلس الجديد<select name="mode"><option value="keep">كما هو (تعديل في مكانه من أول الشهر)</option><option value="single">مجلس فردي</option><option value="newgroup">مجموعة جديدة</option><option value="join">الانضمام إلى مجموعة قائمة</option></select></label>' +
+        '<label class="field">المعلم<select name="newTeacher"><option value="' + esc(t.teacher) + '">' + esc(t.teacher) + ' (الحالي)</option></select></label>' +
+        '<label class="field" data-lc-group hidden>المجموعة<select name="groupStart"><option value="">— اختر —</option></select></label>' +
+        '<label class="field" data-lc-f="cat">الفئة (أدب · نحو · قرآن · تأسيس…)<input name="newCategory" maxlength="80" value="' + esc(t.cat) + '"></label>' +
+        '<label class="field" data-lc-f="days">الأيام والموعد<input name="newDays" maxlength="200" value="' + esc(t.days) + '"></label>' +
+        '<label class="field" data-lc-f="rate">أجر المعلم للساعة<input name="newRate" inputmode="decimal" maxlength="12" value="' + esc(t.rate === undefined ? "" : t.rate) + '"></label>' +
+        '<label class="field" data-lc-f="price">سعر المجلس على الأسرة (يظهر بعد المعاينة)<input name="newPrice" type="number" min="0" max="10000" step=".01" disabled></label>' +
+        '<label class="field wide">السبب (اختياري)<input name="reason" maxlength="500"></label>' +
+        '<button type="button" class="ghost small" data-lc-preview>معاينة الأثر</button><div class="wide" data-lc-review hidden></div>';
+      body.hidden = false;
+      pfLcTeachers(form);
+      return;
+    }
+    if (event.target.name === "mode" || event.target.name === "newTeacher") {
+      form.lcPreview = null;
+      form.querySelector("[data-lc-review]").hidden = true;
+      pfLcGroups(form);
+    }
+  });
+  function pfLcTeachers(form) {
+    var select = form.elements.newTeacher, current = select.value;
+    function fill() { (STU ? STU.teachers : []).forEach(function (n) { if (n !== current) select.insertAdjacentHTML("beforeend", "<option>" + esc(n) + "</option>"); }); }
+    if (STU) fill(); else api("stuData", {}).then(function (d) { STU = d; if (form.isConnected) fill(); }).catch(function () {});
+  }
+  function pfLcGroups(form) {
+    var mode = form.elements.mode.value, label = form.querySelector("[data-lc-group]"), select = form.elements.groupStart;
+    var t = JSON.parse(form.elements.lesson.value);
+    var join = mode === "join";
+    label.hidden = !join;
+    ["cat", "days", "rate"].forEach(function (k) { form.querySelector('[data-lc-f="' + k + '"]').hidden = join; });
+    if (!join) return;
+    select.innerHTML = '<option value="">جارٍ التحميل…</option>';
+    api("stuTeacherInfo", { teacher: form.elements.newTeacher.value, code: t.code }).then(function (info) {
+      if (form.elements.mode.value !== "join") return;
+      select.innerHTML = '<option value="">— اختر —</option>' + info.groups.map(function (g) { return '<option value="' + g.start + '">' + esc(g.label) + "</option>"; }).join("");
+    }).catch(function (error) { select.innerHTML = '<option value="">' + esc(error.message) + "</option>"; });
+  }
+  function pfLcInput(form) {
+    var t = JSON.parse(form.elements.lesson.value), f = form.elements, join = f.mode.value === "join";
+    var input = { code: t.code, teacher: t.teacher, column: t.column, month: t.month, groupKey: t.groupKey,
+      newTeacher: f.newTeacher.value, mode: f.mode.value };
+    if (join) input.groupStart = f.groupStart.value;
+    else { input.newCategory = f.newCategory.value; input.newDays = f.newDays.value; if (f.newRate.value.trim() !== "") input.newRate = f.newRate.value; }
+    if (!f.newPrice.disabled && f.newPrice.value !== "" && f.newPrice.value !== f.newPrice.defaultValue) input.newPrice = f.newPrice.value;
+    return input;
+  }
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("#pfLessonChange [data-lc-preview]");
+    if (!button) return;
+    var form = button.form, status = form.querySelector("[role=status]"), review = form.querySelector("[data-lc-review]");
+    if (form.elements.mode.value === "join" && !form.elements.groupStart.value) { status.textContent = "اختر المجموعة."; return; }
+    var input = pfLcInput(form);
+    delete input.newPrice;
+    button.disabled = true; review.hidden = true; form.lcPreview = null; status.textContent = "جارٍ حساب الأثر…";
+    api("pfLessonChangePreview", input).then(function (data) {
+      var p = data.preview, kind = p.kind === "edit";
+      form.lcPreview = { p: p, token: Date.now().toString(36) + Math.random().toString(36).slice(2), lesson: form.elements.lesson.value };
+      var h = '<p><b>' + (kind ? "تعديل في مكانه " : "نقل ") + esc(p.effective) + '</b>' + (p.nextMonth ? " · يشمل جدول «" + esc(p.nextMonth) + "»" : "") + '</p>';
+      if (kind) h += p.changes.length ? "<ul>" + p.changes.map(function (c) { return "<li>" + esc(c[0]) + ": " + esc(c[1]) + " ← <b>" + esc(c[2]) + "</b></li>"; }).join("") + "</ul>" : "<p>لا تغيير في الفئة أو الأيام أو الأجر.</p>";
+      else h += '<p>القديم: ' + esc(p.old.category) + " لدى " + esc(p.old.teacher) + " (مجالسه السابقة تبقى له، ويتوقف من اليوم؛ المتبقي " + esc(p.remaining) + ')</p>' +
+        '<p>الجديد: <b>' + esc(p.newLesson.category) + "</b> لدى <b>" + esc(p.newLesson.teacher) + "</b> · " + esc(p.newLesson.days || "بلا أيام") + " · أجر " + esc(p.newLesson.rate) + (p.newLesson.group ? "<br>" + esc(p.newLesson.group) : "") + "</p>";
+      (p.warnings || []).forEach(function (w) { h += '<p class="note">⚠ ' + esc(w) + "</p>"; });
+      if (p.needsGroupConfirm) h += '<p><label><input name="confirmGroup" type="checkbox" required> تطبيق التعديل على جميع طلاب المجموعة</label></p>';
+      if (p.family && p.canPrice) { form.elements.newPrice.disabled = false; form.elements.newPrice.value = form.elements.newPrice.defaultValue = p.family.price; h += '<p class="note">سعر المجلس الحالي على الأسرة: ' + esc(p.family.price) + " (يُعدَّل أعلاه إن لزم، ويسري على هذا الشهر).</p>"; }
+      h += '<button type="submit" class="ghost small">تأكيد تغيير الدرس</button>';
+      review.innerHTML = h; review.hidden = false; status.textContent = "";
+    }).catch(function (error) { status.textContent = error.message; }).finally(function () { button.disabled = false; });
+  });
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (form.id === "pfLessonChange") {
+      event.preventDefault();
+      var pv = form.lcPreview, status = form.querySelector("[role=status]");
+      if (!pv || pv.lesson !== form.elements.lesson.value || form.lcSaving || !form.reportValidity()) return;
+      if (!confirm("تأكيد تغيير الدرس " + pv.p.effective + "؟")) return;
+      var payload = pfLcInput(form);
+      payload.revision = pv.p.revision; payload.changeToken = pv.token; payload.reason = form.elements.reason.value;
+      payload.confirmGroup = !!(form.elements.confirmGroup && form.elements.confirmGroup.checked);
+      if (PF_LC_REQ) payload.reqId = PF_LC_REQ;
+      form.lcSaving = true; status.textContent = "جارٍ حفظ التغيير…";
+      api("pfLessonChangeSave", payload).then(function (result) {
+        PF_LC_REQ = ""; STU = null;
+        if (form.isConnected) pfOpen("s", payload.code, true, result.message);
+      }).catch(function (error) { status.textContent = error.message; }).finally(function () { form.lcSaving = false; });
+    } else if (form.id === "pfLessonAsk") {
+      event.preventDefault();
+      var st = form.querySelector("[role=status]"), b = form.querySelector("[type=submit]");
+      var t = form.elements.lesson.value ? JSON.parse(form.elements.lesson.value) : null;
+      if (!t || !form.elements.wanted.value.trim() || b.disabled) return;
+      b.disabled = true; st.textContent = "جارٍ الإرسال…";
+      api("pfLessonChangeAsk", { code: t.code, teacher: t.teacher, column: t.column, month: t.month, groupKey: t.groupKey, wanted: form.elements.wanted.value }).then(function () {
+        st.textContent = "✓ أُرسل الطلب إلى الإدارة، وسيصلك الرد في «طلباتي».";
+      }).catch(function (error) { st.textContent = error.message; b.disabled = false; });
+    }
+  });
+
   function pfImmediateStopForm(student) {
     var lessons = student.courses.filter(function (lesson) { return lesson.cat && lesson.column && !lesson.stopped; });
     if (!lessons.length) return "";
