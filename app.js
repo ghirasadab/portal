@@ -49,6 +49,25 @@
     #asBar .link-btn { color: #241508; }
     #asBar :is(.link-btn, select):focus-visible { outline-color: #241508; }
     button:disabled, [role="button"][aria-disabled="true"] { cursor: default; }
+    /* أزرار الإجراءات: إطار يميّز كل زر، ومسافة بين الأزرار المتجاورة. روابط الأسماء (.pf-link واسم الطالب في التقييمات) تبقى روابط نصية. */
+    .link-btn:not(.pf-link):not([data-evb-registration]):not(.light) {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      min-height: 32px; box-sizing: border-box; max-width: 100%;
+      padding: 4px 12px; margin-block: 3px;
+      border: 1.5px solid currentColor; border-radius: 10px;
+      background: var(--card); background: color-mix(in srgb, currentColor 7%, var(--card));
+      text-decoration: none; line-height: 1.35; white-space: normal; text-align: center;
+      vertical-align: middle;
+    }
+    summary.link-btn:not(.pf-link) { display: list-item; list-style-position: inside; }
+    .link-btn:not(.pf-link):not([data-evb-registration]):not(.light):hover { background: var(--mint); background: color-mix(in srgb, currentColor 15%, var(--card)); }
+    #asBar .link-btn:not(.pf-link) { background: rgba(255,255,255,.35); }
+    .ghost.small, .primary.small { margin-block: 3px; }
+    :is(.link-btn:not(.pf-link):not([data-evb-registration]):not(.light), .ghost.small, .primary.small) + :is(.link-btn:not(.pf-link):not([data-evb-registration]):not(.light), .ghost.small, .primary.small) {
+      margin-inline-start: 8px;
+    }
+    .ev-acts { gap: 8px !important; flex-wrap: wrap; }
+    .ev-acts > :is(.link-btn, .ghost, .primary) { margin-inline-start: 0 !important; }
   </style>`);
   var TOKEN_KEY = "ga-portal-token";
   var D = null;            // بيانات الشهر من الخادم
