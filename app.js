@@ -5559,7 +5559,10 @@
     var teach = r.viewer === "teacher";
     var cats = r.courses.filter(function (c) { return !c.stopped; }).map(function (c) { return c.cat; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
     var first = r.firstSession ? pfDate(r.firstSession) : r.joined ? pfDate(r.joined) + ' <small class="note">(تاريخ الإضافة)</small>' : "—";
-    var h = '<section class="card"><h2 class="pf-h">' + esc(r.name) + (r.active ?
+    // الإيقاف يُسجَّل «معلّقًا» حتى قفل الشهر، فيبقى «حالة الأسرة» 1 حتى ذلك الحين؛ نعرضه موقوفًا فورًا
+    var stopPending = r.active && (r.moves || []).some(function (m) { return m.kind === "إيقاف" && m.state === "معلّق"; });
+    var h = '<section class="card"><h2 class="pf-h">' + esc(r.name) + (stopPending ?
+      ' <span class="student-stopped">طالب موقوف</span> <small class="note">(يُغلق حسابه نهائيًا عند قفل الشهر)</small>' : r.active ?
       ' <span class="student-active">طالب نشط</span>' : ' <span class="student-stopped">طالب موقوف</span>') + "</h2>" +
       '<p class="pf-sub">' + esc(r.code) + (r.fid ? " · أسرة " + pfFam(r.fid, r.parent || r.fid) + " (" + esc(r.fid) + ")" : "") + "</p>" +
       '<div class="pf-kv"><div id="pfAgeBox"><span>السن عند الانضمام</span><b>' + esc(pfAge(r.age)) + "</b>" + (r.canAge ? ' <a class="pf-edit" data-pfa="age">تعديل</a>' : "") + "</div><div><span>أول مجلس</span><b>" + first + "</b></div>" +
