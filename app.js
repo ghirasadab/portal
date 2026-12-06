@@ -8226,6 +8226,12 @@
     if ($("reqPend")) subTabs("aReq", [grp("p", "بانتظار الرد", [secId("reqPend", "reqSecP")]), grp("d", "رُدّ عليها", [secId("reqDone", "reqSecD")])], "p");
   })();
 
+  // «الحالة والفحص» و«تسجيل ونقل»: تنبيه بأن إجراءات الطالب متاحة أيضًا من صفحته (ما زالت هنا كما هي)
+  ;(function studentPageHints() {
+    var html = '<div class="note pf-hint" style="margin:0 0 8px">💡 إيقاف الطالب ونقله وتعديل باقته وتغيير درسه متاحة أيضًا من <b>صفحة الطالب</b>: ابحث عنه في خانة البحث العلوية أو اضغط اسمه في أي قائمة.</div>';
+    ["aZ", "aStu"].forEach(function (id) { var sec = $(id) && $(id).querySelector("section.card"); if (sec) sec.insertAdjacentHTML("afterbegin", html); });
+  })();
+
 /* ---------------- البدء ---------------- */
   takeTokenFromUrl();
   if (!window.PORTAL_DEMO && (!window.PORTAL_API || window.PORTAL_API.indexOf("http") !== 0)) {
