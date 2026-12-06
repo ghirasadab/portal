@@ -6611,6 +6611,76 @@
     }).catch(function () {});
   }
 
+  // قائمة نتائج تنزل تحت البحث العلوي للمدير: طلاب وأسر ومعلمون بنقرة واحدة، وآخرها بحث في تقارير المجالس
+  (function globalSearchMenu() {
+    var input = $("gSearch"); if (!input) return;
+    var menu = document.createElement("div"); menu.id = "gsMenu"; menu.hidden = true; menu.setAttribute("role", "listbox");
+    document.body.appendChild(menu);
+    var st = document.createElement("style");
+    st.textContent = "#gsMenu{position:fixed;z-index:60;background:var(--card,#fff);color:var(--ink,#222);border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.18);max-height:70vh;overflow:auto;padding:6px}" +
+      "#gsMenu .gs-h{font-size:12px;color:var(--muted,#777);margin:6px 8px 2px}#gsMenu .gs-i{display:flex;align-items:center;gap:8px;width:100%;text-align:right;background:none;border:0;border-radius:8px;padding:8px;font:inherit;font-size:14px;color:inherit;cursor:pointer}" +
+      "#gsMenu .gs-i:hover,#gsMenu .gs-i:focus{background:rgba(46,125,50,.12);outline:0}#gsMenu .gs-i small{color:var(--muted,#777);margin-inline-start:auto}#gsMenu .gs-n{padding:8px;font-size:13px;color:var(--muted,#777)}";
+    document.head.appendChild(st);
+    var timer = 0, rev = 0, names = null;
+    function place() {
+      var r = input.getBoundingClientRect(), w = Math.max(r.width, 280);
+      menu.style.width = Math.min(w, window.innerWidth - 16) + "px";
+      menu.style.top = (r.bottom + 6) + "px";
+      menu.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + "px";
+    }
+    function hide() { menu.hidden = true; rev++; }
+    function norm(x) { return String(x || "").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").toLowerCase(); }
+    function teachers() {
+      if (names) return Promise.resolve(names);
+      return api("pfNames", {}).then(function (r) { names = r.names || {}; return names; }, function () { return {}; });
+    }
+    function item(attr, id, label, small) { return '<button type="button" class="gs-i" role="option" ' + attr + '="' + esc(id) + '"><span>' + esc(label) + "</span>" + (small ? "<small>" + esc(small) + "</small>" : "") + "</button>"; }
+    function run() {
+      var q = input.value.trim(), my = ++rev;
+      if (q.length < 2) { menu.hidden = true; return; }
+      menu.innerHTML = '<div class="gs-n">جارٍ البحث…</div>'; place(); menu.hidden = false;
+      Promise.all([api("pfFind", { q: q }).catch(function () { return { students: [], families: [] }; }), teachers()]).then(function (res) {
+        if (my !== rev) return;
+        var r = res[0], nm = res[1], w = norm(q).split(/\s+/).filter(Boolean);
+        var tl = Object.keys(nm).filter(function (k) { var t = norm(k + " " + nm[k]); return w.every(function (x) { return t.indexOf(x) !== -1; }); }).slice(0, 6);
+        var html = "";
+        if (r.students.length) html += '<div class="gs-h">الطلاب</div>' + r.students.slice(0, 8).map(function (x) { return item("data-pst", x.code, x.name, x.code + (x.active ? "" : " · موقوف")); }).join("");
+        if (r.families.length) html += '<div class="gs-h">الأسر</div>' + r.families.slice(0, 6).map(function (x) { return item("data-pfm", x.fid, "أسرة " + x.name, x.fid); }).join("");
+        if (tl.length) html += '<div class="gs-h">المعلمون</div>' + tl.map(function (k) { return item("data-pft", k, nm[k] || k, ""); }).join("");
+        if (!html) html = '<div class="gs-n">لا طالب ولا أسرة ولا معلم بهذا الاسم.</div>';
+        html += '<div class="gs-h">وفي التقارير</div><button type="button" class="gs-i" data-gs-arch="1">ابحث في تقارير المجالس عن «' + esc(q) + "»</button>";
+        menu.innerHTML = html; place();
+      });
+    }
+    input.addEventListener("input", function (e) { if (e.isComposing) return; clearTimeout(timer); timer = setTimeout(run, 250); });
+    input.addEventListener("compositionend", function () { clearTimeout(timer); timer = setTimeout(run, 250); });
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" && !menu.hidden) { var f = menu.querySelector(".gs-i"); if (f) { e.preventDefault(); f.focus(); } }
+      else if (e.key === "Escape") { hide(); }
+      else if (e.key === "Enter") { clearTimeout(timer); hide(); }
+    });
+    menu.addEventListener("keydown", function (e) {
+      var all = [].slice.call(menu.querySelectorAll(".gs-i")), i = all.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); (all[i + 1] || all[0]).focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); if (i <= 0) input.focus(); else all[i - 1].focus(); }
+      else if (e.key === "Escape") { hide(); input.focus(); }
+    });
+    menu.addEventListener("click", function (e) {
+      var a = e.target.closest("[data-gs-arch]");
+      if (a) { hide(); input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); return; }
+      if (e.target.closest(".gs-i")) { hide(); input.value = ""; }
+    });
+    document.addEventListener("click", function (e) { if (!menu.hidden && e.target !== input && !menu.contains(e.target)) hide(); });
+    window.addEventListener("resize", function () { if (!menu.hidden) place(); });
+    document.addEventListener("keydown", function (e) {
+      if ((e.key === "/" || (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey))) && input.offsetParent) {
+        var t = e.target, tag = t && t.tagName;
+        if (e.key === "/" && (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (t && t.isContentEditable))) return;
+        e.preventDefault(); input.focus(); input.select();
+      }
+    });
+  })();
+
   // ---------- PDF تقرير الشهر كاملًا عند المعلم (بعد اعتماد الإدارة) ----------
   function pfTeacherFull() {
     var n = (typeof D !== "undefined" && D && D.teacher) || "";
