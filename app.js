@@ -7692,7 +7692,7 @@
       return head + '<label class="inv-family-row due">' +
         '<input type="checkbox" class="inv-chk" data-code="' + esc(f.code) + '" data-rem="' + Number(f.remaining || 0) + '"> ' +
         '<span class="inv-fname">' + esc(f.name) + sentTag + '</span>' +
-        amt +
+        amt + ' <button type="button" class="link-btn inv-payone" data-code="' + esc(f.code) + '">💳 دفعة</button>' +
         '</label>';
     }).join("");
     var banner = invSentOnly
@@ -7826,7 +7826,7 @@
       m.id = "invPayModal";
       m.style.cssText = "position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;background:rgba(0,0,0,.55);display:none;overflow:auto;padding:16px;-webkit-overflow-scrolling:touch";
       m.innerHTML = '<div style="max-width:520px;margin:0 auto;background:var(--bg,#fff);border-radius:14px;padding:12px">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>تسجيل دفعات الأسر المحدَّدة</b>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b id="ipTitle">تسجيل دفعات الأسر المحدَّدة</b>' +
         '<button type="button" class="ghost small" id="ipClose">✕ إغلاق</button></div><div id="ipBody"></div></div>';
       document.body.appendChild(m);
       m.addEventListener("click", function (e) { if (e.target === m && !busy) close(); });
@@ -7899,22 +7899,33 @@
         }).catch(function (e) { msg += " لكن تعذّر تعليمها «أُرسلت»: " + e.message; end(); loadInvoices(true); });
       }
     }
-    btn.addEventListener("click", function () {
+    function openPay(codes, single) {
       if (busy || !INV) return;
       rows = [];
       var skip = 0;
-      document.querySelectorAll(".inv-chk:checked").forEach(function (c) {
-        var f = (INV.families || []).filter(function (x) { return String(x.code) === c.getAttribute("data-code"); })[0];
+      codes.forEach(function (code) {
+        var f = (INV.families || []).filter(function (x) { return String(x.code) === String(code); })[0];
         if (!f) return;
-        if (!(f.remaining > 0)) { skip++; return; }
-        rows.push({ code: f.code, name: f.name, amount: Math.round(f.remaining * 100) / 100, cur: f.currency || "ج" });
+        if (!(f.remaining > 0) && !single) { skip++; return; }
+        rows.push({ code: f.code, name: f.name, amount: f.remaining > 0 ? Math.round(f.remaining * 100) / 100 : "", cur: f.currency || "ج" });
       });
       if (!rows.length) return showMsg(skip ? "⚠ الأسر المحدَّدة لا مستحق عليها." : "⚠ حدّد أسرة واحدة على الأقل.", false);
       modal().style.display = "block"; document.body.style.overflow = "hidden";
+      $("ipTitle").textContent = single ? "تسجيل دفعة: " + rows[0].name : "تسجيل دفعات الأسر المحدَّدة";
       $("ipBody").innerHTML = '<div class="loading">جارٍ التحميل…</div>';
       var go = PAY && PAY.methods ? Promise.resolve(PAY) : api("payInit", {}).then(function (d) { PAY = d; return d; });
       go.then(function (d) { build(d.methods || ["إنستاباي"]); if (skip) $("ipBody").insertAdjacentHTML("afterbegin", '<div class="note">استُبعدت ' + skip + " أسرة لا مستحق عليها.</div>"); })
         .catch(function (e) { $("ipBody").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+    }
+    btn.addEventListener("click", function () {
+      var codes = [];
+      document.querySelectorAll(".inv-chk:checked").forEach(function (c) { codes.push(c.getAttribute("data-code")); });
+      openPay(codes, false);
+    });
+    // زر «دفعة» في صف كل أسرة بقائمة الفواتير يفتح النافذة نفسها لأسرة واحدة
+    $("invFamilyList").addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest(".inv-payone"); if (!b) return;
+      e.preventDefault(); openPay([b.getAttribute("data-code")], true);
     });
   })();
 
