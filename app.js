@@ -457,6 +457,77 @@
   }
   function waBad(s) { var d = waNorm(s); return !d ? "اكتب رقم واتساب ولي الأمر (بالرمز الدولي، مثل 201012345678)." : (d.length < 10 || d.length > 15 ? "رقم واتساب ولي الأمر غير صحيح، راجعه (بالرمز الدولي، 10 إلى 15 رقمًا)." : ""); }
   function waNote(w) { return !w ? "" : w.error ? "⚠ تعذّر حفظ رقم الواتساب: " + w.error : w.status === "kept" ? "⚠ للأسرة رقم محفوظ (" + w.phone + ") يختلف عمّا كتبته فلم يُغيَّر، عدّله من تبويب «أرقام واتساب الأسر» إن لزم." : "✓ حُفظ رقم الواتساب " + w.phone + " في «أرقام واتساب الأسر»."; }
+  /* ======================= نوافذ غراس بدل نوافذ المتصفح (تأكيد، تنبيه، نسخ) ======================= */
+  var GA_LAST = null, GA_PASS = false, GA_STYLE = false;
+  ["click", "change", "submit"].forEach(function (t) {
+    document.addEventListener(t, function (e) {
+      if (e.target && e.target.closest && e.target.closest("#gaDlg")) return;
+      GA_LAST = { type: t, target: e.target };
+    }, true);
+  });
+  // نافذة واحدة: {title, msg, ok, cancel (فارغ = زر واحد), danger, text (نص يُنسخ)}، وتعيد وعدًا بـ true أو false
+  function gaDialog(o) {
+    return new Promise(function (resolve) {
+      if (!GA_STYLE) {
+        GA_STYLE = true;
+        var st = document.createElement("style");
+        st.textContent = "#gaDlg{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px}" +
+          "#gaDlg .ga-box{background:var(--card,#fff);color:var(--ink,#222);border-radius:16px;max-width:420px;width:100%;padding:18px 18px 14px;box-shadow:0 12px 40px rgba(0,0,0,.3);border:1px solid var(--line,#ddd)}" +
+          "#gaDlg h3{margin:0 0 8px;font-size:17px;color:var(--green,#1B5E20)}#gaDlg.danger h3{color:var(--danger,#b3261e)}#gaDlg .ga-msg{white-space:pre-wrap;line-height:1.7;font-size:15px;margin:0 0 14px}" +
+          "#gaDlg textarea{width:100%;min-height:90px;margin:0 0 12px;font:inherit;font-size:14px;direction:rtl}#gaDlg .ga-act{display:flex;gap:10px;justify-content:flex-start;flex-wrap:wrap}" +
+          "#gaDlg .ga-act button{width:auto;min-width:96px}#gaDlg.danger .primary{background:var(--danger,#b3261e);border-color:var(--danger,#b3261e)}";
+        document.head.appendChild(st);
+      }
+      var prevFocus = document.activeElement;
+      var ov = document.createElement("div");
+      ov.id = "gaDlg"; if (o.danger) ov.className = "danger";
+      ov.setAttribute("role", "alertdialog"); ov.setAttribute("aria-modal", "true");
+      ov.innerHTML = '<div class="ga-box"><h3>' + esc(o.title || (o.cancel === "" ? "تنبيه" : "تأكيد")) + '</h3>' +
+        (o.msg ? '<p class="ga-msg">' + esc(o.msg) + "</p>" : "") +
+        (o.text != null ? '<textarea readonly></textarea>' : "") +
+        '<div class="ga-act"><button type="button" class="primary" data-ga="1">' + esc(o.ok || "تأكيد") + "</button>" +
+        (o.cancel === "" ? "" : '<button type="button" class="ghost" data-ga="0">' + esc(o.cancel || "إلغاء") + "</button>") + "</div></div>";
+      document.body.appendChild(ov);
+      var ta = ov.querySelector("textarea"); if (ta) ta.value = o.text;
+      var btns = [].slice.call(ov.querySelectorAll("button"));
+      function done(v) {
+        document.removeEventListener("keydown", onKey, true); ov.remove();
+        try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (e) {}
+        resolve(v);
+      }
+      function onKey(e) {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); }
+        else if (e.key === "Tab") { e.preventDefault(); var i = btns.indexOf(document.activeElement); btns[(i + (e.shiftKey ? btns.length - 1 : 1)) % btns.length].focus(); }
+      }
+      document.addEventListener("keydown", onKey, true);
+      ov.addEventListener("click", function (e) {
+        var b = e.target.closest && e.target.closest("[data-ga]");
+        if (b) done(b.getAttribute("data-ga") === "1");
+        else if (e.target === ov && o.cancel !== "") done(false);
+      });
+      var first = o.danger && btns[1] ? btns[1] : btns[0];
+      first.focus(); if (ta) { ta.focus(); ta.select(); }
+    });
+  }
+  // بديل gaOk(): يعيد false فورًا ويعرض النافذة، فإن أكّد المستخدم أُعيد الفعل نفسه ومرّ هذا السؤال
+  function gaOk(msg, opts) {
+    if (GA_PASS) { GA_PASS = false; return true; }
+    var last = GA_LAST; opts = opts || {};
+    gaDialog({ msg: msg, danger: /حذف|لا يمكن التراجع/.test(msg) }).then(function (yes) {
+      if (!yes || !last || !last.target || !document.contains(last.target)) return;
+      if (opts.prep) opts.prep();
+      GA_PASS = true;
+      try {
+        if (last.type === "submit") { if (last.target.requestSubmit) last.target.requestSubmit(); else last.target.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }
+        else if (last.type === "change") last.target.dispatchEvent(new Event("change", { bubbles: true }));
+        else last.target.click();
+      } finally { GA_PASS = false; }
+    });
+    return false;
+  }
+  function gaAlert(msg) { return gaDialog({ msg: String(msg), cancel: "", ok: "حسنًا" }); }
+  function gaCopyBox(title, text) { return gaDialog({ title: title, text: text, cancel: "", ok: "تم" }); }
+
   function digits(s) { return String(s || "").replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 0x0660; }).replace(/[٫,]/g, ".").trim(); }
   function showMsg(text, ok) {
     var local = $("pfStuMsg"), m = local || $("msg");
@@ -1624,7 +1695,7 @@
       if (xBusy || !OV) return;
       var prev = prevMonthLbl(OV.month);
       if (!prev) return showMsg("تعذّر تحديد الشهر السابق.", false);
-      if (!window.confirm("نسخ موظفي «" + prev + "» ورواتبهم إلى «" + OV.month + "» (دون تكرار من سُجّل منهم)؟")) return;
+      if (!gaOk("نسخ موظفي «" + prev + "» ورواتبهم إلى «" + OV.month + "» (دون تكرار من سُجّل منهم)؟")) return;
       xBusy = true; $("xCopy").disabled = true;
       api("expCopyPrev", { month: OV.month, prev: prev }).then(function (res) { $("xCopy").disabled = false; showMsg("✓ نُسخ " + res.copied + " موظف من " + prev + ".", true); done(res); })
         .catch(function (e) { $("xCopy").disabled = false; fail(e); });
@@ -1634,7 +1705,7 @@
       var id = b.getAttribute("data-xe") || b.getAttribute("data-xd");
       var x = EXP.rows.filter(function (r) { return r.id === id; })[0]; if (!x) return;
       if (b.hasAttribute("data-xd")) {
-        if (xBusy || !window.confirm("حذف «" + x.name + "» (" + x.kind + ")؟ يبقى أثره في «سجل تعديل المصروفات».")) return;
+        if (xBusy || !gaOk("حذف «" + x.name + "» (" + x.kind + ")؟ يبقى أثره في «سجل تعديل المصروفات».")) return;
         xBusy = true;
         api("expDelete", { month: OV.month, id: id }).then(done).catch(fail);
         return;
@@ -1695,7 +1766,7 @@
       var id = b.getAttribute("data-ce") || b.getAttribute("data-cd");
       var x = CRS.rows.filter(function (r) { return r.id === id; })[0]; if (!x) return;
       if (b.hasAttribute("data-cd")) {
-        if (crsBusy || !window.confirm("حذف رسم «" + x.course + "» (" + money(x.amount) + ")؟ يبقى أثره في «سجل تعديل رسوم الدورات».")) return;
+        if (crsBusy || !gaOk("حذف رسم «" + x.course + "» (" + money(x.amount) + ")؟ يبقى أثره في «سجل تعديل رسوم الدورات».")) return;
         crsBusy = true;
         api("crsDelete", { month: OV.month, id: id }).then(crDone).catch(crFail);
         return;
@@ -1790,7 +1861,7 @@
       var tr = e.target.closest("tr[data-sal]"); if (!tr || !e.target.getAttribute("data-sf") || !OV) return;
       if (e.target.getAttribute("data-sf") === "paid") {
         var nm = tr.getAttribute("data-sal");
-        if (!e.target.checked && !window.confirm("إلغاء علامة القبض لـ" + nm + "؟")) { e.target.checked = true; return; }
+        if (!e.target.checked && !gaOk("إلغاء علامة القبض لـ" + nm + "؟", { prep: function () { e.target.checked = false; } })) { e.target.checked = true; return; }
       }
       salSaveRow(tr);
     });
@@ -2037,7 +2108,7 @@
     $("holList").addEventListener("click", function (e) {
       var b = e.target.closest("[data-hs]"); if (!b) return;
       var act = b.getAttribute("data-act");
-      if (act === "remove" && !window.confirm("تُزال العطلة ويُزال لونها من الخانات الفارغة في جداول المعلمين. هل تتابع؟")) return;
+      if (act === "remove" && !gaOk("تُزال العطلة ويُزال لونها من الخانات الفارغة في جداول المعلمين. هل تتابع؟")) return;
       holRun(act === "remove" ? "holidayRemove" : "holidayAdd", { start: b.getAttribute("data-hs"), end: b.getAttribute("data-he") }, "جارٍ تحديث جداول المعلمين…");
     });
   })();
@@ -2674,7 +2745,7 @@
         p.fillChecked = 1; if (a === "fill") p.fillCol = col; go();
       });
     }).catch(function (e) {
-      if (window.confirm("تعذّر فحص أعمدة المعلم (" + String(e.message || e) + ").\nالمتابعة بإضافة عمود جديد؟")) { p.fillChecked = 1; go(); } else abort();
+      gaDialog({ msg: "تعذّر فحص أعمدة المعلم (" + String(e.message || e) + ").\nالمتابعة بإضافة عمود جديد؟", ok: "تابع", cancel: "إلغاء" }).then(function (yes) { if (yes) { p.fillChecked = 1; go(); } else abort(); });
     });
   }
   function stSend(action, p, btn, attempt, done) {
@@ -3375,8 +3446,8 @@
     if (!f) return;
     var old = btn.textContent;
     function ok() { btn.textContent = "✓ نُسخت"; setTimeout(function () { btn.textContent = old; }, 2000); }
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(crMsg(f)).then(ok, function () { window.prompt("انسخ الرسالة:", crMsg(f)); });
-    else window.prompt("انسخ الرسالة:", crMsg(f));
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(crMsg(f)).then(ok, function () { gaCopyBox("انسخ الرسالة", crMsg(f)); });
+    else gaCopyBox("انسخ الرسالة", crMsg(f));
   }
   function loadCollect() {
     $("crBody").innerHTML = $("lgBody").innerHTML = '<div class="loading">جارٍ قراءة الملخص وسجل المدفوعات…</div>';
@@ -3594,8 +3665,8 @@
     if (!list.length) return;
     var t = list.map(function (e) { return e.name + " — " + e.phone + (wlCourse ? "" : " — " + e.course); }).join("\n");
     var done = function () { $("wlCopy").textContent = "✓ نُسخ " + list.length; setTimeout(function () { $("wlCopy").textContent = "📋 نسخ الأرقام"; }, 2000); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () { window.prompt("انسخ الأرقام:", t); });
-    else window.prompt("انسخ الأرقام:", t);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () { gaCopyBox("انسخ الأرقام", t); });
+    else gaCopyBox("انسخ الأرقام", t);
   }
   function wlCourseOpts(sel, openOnly) {
     return WL.courses.filter(function (c) { return !openOnly || c.state === "مفتوحة" || c.id === sel; }).map(function (c) {
@@ -3987,7 +4058,7 @@
     $("accInvAll").onclick = function () {
       var n = ACC ? ACC.list.filter(function (a) { return a.active && !a.hasPw; }).length : 0;
       if (!n) { accMsg("كل الحسابات النشطة اختارت كلمة السر."); return; }
-      if (!confirm("سترسل دعوة بالبريد إلى " + n + " حسابًا. متابعة؟")) return;
+      if (!gaOk("سترسل دعوة بالبريد إلى " + n + " حسابًا. متابعة؟")) return;
       var b = this; b.disabled = true;
       api("accInviteAll", {}).then(function (r) { accMsg("✓ أُرسلت " + r.sent + " دعوة." + (r.failed.length ? " تعذّر: " + r.failed.join("، ") : "")); })
         .catch(function (e) { accMsg("⚠ " + e.message, true); }).then(function () { b.disabled = false; });
@@ -4524,7 +4595,7 @@
     var dr = e.target.closest("[data-evdraft]"), sd = e.target.closest("[data-evsend]"), ab = e.target.closest("[data-evabsent]");
     if (!dr && !sd && !ab) return;
     var x = TEV_OPEN, f = ab ? {} : evCollect(), btn = dr || sd || ab;
-    if (ab && !window.confirm("هل تريد تسجيل غياب " + x.name + " دون اعتذار واحتساب موعد التقييم في جدولك؟")) return;
+    if (ab && !gaOk("هل تريد تسجيل غياب " + x.name + " دون اعتذار واحتساب موعد التقييم في جدولك؟")) return;
     if (sd) { var m = evMissing(f, x.cat === "تأسيس"); if (m) { showMsg("⚠ أكمل: " + m[2] + ".", false); $(m[0]) && $(m[0]).focus(); return; } }
     var old = btn.textContent; btn.disabled = true; btn.textContent = "جارٍ الحفظ…";
     api("evSave", { id: x.id, draft: !!dr, absent: !!ab, form: f }).then(function (r) {
@@ -4776,7 +4847,7 @@
   }
   function evbHideCancelled(button) {
     var all = button.hasAttribute("data-evb-hide-all"), id = button.dataset.evbHide;
-    if (!window.confirm(all ? "هل تريد إزالة كل التقييمات الملغية من القائمة؟" : "هل تريد إزالة هذا التقييم الملغى من القائمة؟")) return;
+    if (!gaOk(all ? "هل تريد إزالة كل التقييمات الملغية من القائمة؟" : "هل تريد إزالة هذا التقييم الملغى من القائمة؟")) return;
     button.disabled = true;
     api("evHideCancelled", all ? { all: true } : { id: id }).then(function (r) {
       EVB.list = EVB.list.filter(function (x) { return !x.cancelled || (!all && x.id !== id); });
@@ -4859,7 +4930,7 @@
     $("aReq").addEventListener("click", function (e) {
       var b = e.target.closest("[data-dec]"); if (!b) return;
       var box = b.closest(".req-act"), dec = b.getAttribute("data-dec"), reply = box.querySelector("textarea").value.trim(), m = $("reqMsg");
-      if (dec === "ok" && !window.confirm("هل تؤكد الموافقة على طلب المعلم؟ سيُرسل الرد إلى المعلم بعد التأكيد.")) return;
+      if (dec === "ok" && !gaOk("هل تؤكد الموافقة على طلب المعلم؟ سيُرسل الرد إلى المعلم بعد التأكيد.")) return;
       if (dec === "no" && !reply) { m.hidden = false; m.className = "msg err"; m.textContent = "⚠ اكتب سبب الرفض في خانة الرد."; return; }
       box.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
       api("reqDecide", { id: box.getAttribute("data-id"), decision: dec, reply: reply }).then(function () {
@@ -5683,7 +5754,7 @@
           data = { pkg: fields.pkg.value, price: fields.price.value, scope: fields.scope.value };
           if (data.pkg === "" && data.price === "") { status.textContent = "أدخل الباقة الجديدة أو رسوم المجلس الجديدة."; return; }
           if (kind === "f") {
-            if (!confirm("هل تريد تطبيق القيم المدخلة على جميع الطلاب النشطين في هذه الأسرة؟")) return;
+            if (!gaOk("هل تريد تطبيق القيم المدخلة على جميع الطلاب النشطين في هذه الأسرة؟")) return;
             data.fid = id;
           } else data.code = id;
         }
@@ -5852,7 +5923,7 @@
   document.addEventListener("click", function (event) {
     var button = event.target.closest("#pfWrap [data-resume-lesson]");
     if (!button || button.disabled) return;
-    if (!confirm("هل تريد إعادة تشغيل هذا الدرس اعتبارًا من اليوم؟ تُراجع الباقة والرسوم من قسم تعديل الباقة.")) return;
+    if (!gaOk("هل تريد إعادة تشغيل هذا الدرس اعتبارًا من اليوم؟ تُراجع الباقة والرسوم من قسم تعديل الباقة.")) return;
     var payload = JSON.parse(button.dataset.resumeLesson);
     payload.stopToken = button.dataset.resumeToken || (button.dataset.resumeToken = stTok());
     var status = button.nextElementSibling, seq = PF_SEQ;
@@ -6028,7 +6099,7 @@
       event.preventDefault();
       var pv = form.lcPreview, status = form.querySelector("[role=status]");
       if (!pv || pv.lesson !== form.elements.lesson.value || form.lcSaving || !form.reportValidity()) return;
-      if (!confirm("تأكيد تغيير الدرس " + pv.p.effective + "؟")) return;
+      if (!gaOk("تأكيد تغيير الدرس " + pv.p.effective + "؟")) return;
       var payload = pfLcInput(form);
       payload.revision = pv.p.revision; payload.changeToken = pv.token; payload.reason = form.elements.reason.value;
       payload.confirmGroup = !!(form.elements.confirmGroup && form.elements.confirmGroup.checked);
@@ -6121,7 +6192,7 @@
     event.preventDefault();
     var preview = form.stopPreview, fields = form.elements;
     if (!preview || preview.choice !== fields.lesson.value || form.stopSaving || !form.reportValidity()) return;
-    if (!confirm("تأكيد إيقاف الدرس المحدد الآن وحفظ الباقة وسعر المجلس؟")) return;
+    if (!gaOk("تأكيد إيقاف الدرس المحدد الآن وحفظ الباقة وسعر المجلس؟")) return;
     var button = form.querySelector('[type="submit"]'), message = form.querySelector("[role=status]");
     var payload = Object.assign({}, preview.target, { revision: preview.data.revision, stopToken: preview.token,
       pkg: fields.pkg.value, price: fields.price.value, scope: fields.scope.value, reason: fields.reason.value });
@@ -6153,7 +6224,7 @@
     var family = form.dataset.scope === "family", category = form.elements.category ? form.elements.category.value : "";
     var when = form.elements.when.value, reason = form.elements.reason.value;
     var subject = family ? "كل مجالس الأسرة «" + form.dataset.name + "»" : (category || "كل المجالس") + " للطالب " + form.dataset.name;
-    if (!confirm("تأكيد إيقاف " + subject + (when === "now" ? " من الآن؟" : " من الشهر القادم؟"))) return;
+    if (!gaOk("تأكيد إيقاف " + subject + (when === "now" ? " من الآن؟" : " من الشهر القادم؟"))) return;
     var key = JSON.stringify([category, when, reason]);
     if (form._stopKey !== key) { form._stopKey = key; form._stopToken = Date.now().toString(36) + Math.random().toString(36).slice(2); }
     button.disabled = true;
@@ -6191,7 +6262,7 @@
     var b = e.target.closest && e.target.closest("#pfWrap [data-pfa]"); if (!b) return;
     e.preventDefault(); e.stopPropagation();
     var act = b.getAttribute("data-pfa"), sec = $("pfIni"), code = sec ? sec.getAttribute("data-code") : (PF_CUR && PF_CUR.code), msg = $("pfIniMsg"), seq0 = PF_SEQ;
-    var fail = function (er) { if (seq0 !== PF_SEQ) return; b.disabled = false; if (msg) msg.textContent = "⚠ " + (er && er.message || er); else alert(er && er.message || er); };
+    var fail = function (er) { if (seq0 !== PF_SEQ) return; b.disabled = false; if (msg) msg.textContent = "⚠ " + (er && er.message || er); else gaAlert(er && er.message || er); };
     if (act === "ini-edit") { $("pfIniForm").innerHTML = pfIniForm(PF_CUR); b.hidden = true; return; }
     if (act === "age") {
       var cur = String((PF_CUR && PF_CUR.age) || "").replace(/\D/g, "");
@@ -6277,7 +6348,7 @@
       form.onsubmit = function (e) {
         e.preventDefault();
         var amount = Number(fields.amount.value), month = fields.month.value;
-        if (!confirm("هل تريد تسجيل دفعة بقيمة " + pmoney(amount, m.usd) + " عن " + month + "؟")) return;
+        if (!gaOk("هل تريد تسجيل دفعة بقيمة " + pmoney(amount, m.usd) + " عن " + month + "؟")) return;
         var data = { familyId: r.fid, amount: amount, month: month, date: fields.date.value, method: fields.method.value, notes: fields.notes.value, full: full };
         var next = JSON.stringify(data);
         if (next !== key) { key = next; token = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10); }
@@ -6536,7 +6607,7 @@
         if (button.disabled) return;
         var target = form.elements.teacher.value, date = form.elements.date.value;
         var group = JSON.parse(form.dataset.pfGroupTransfer);
-        if (!confirm("هل تريد نقل المجموعة كاملة (" + group.members.length + ") إلى " + target + " بدءًا من " + date + "؟")) return;
+        if (!gaOk("هل تريد نقل المجموعة كاملة (" + group.members.length + ") إلى " + target + " بدءًا من " + date + "؟")) return;
         var key = target + "|" + date;
         if (form.transferKey !== key) { form.transferKey = key; form.transferToken = stTok(); }
         button.disabled = true;
@@ -6554,7 +6625,7 @@
       button.onclick = function () {
         var data = button.dataset;
         if (button.hasAttribute("data-pf-council-split")) return pfStuOpen(inn, "s", data.code, r.teacher, { column: data.column, month: data.month, groupKey: data.group });
-        if (!confirm("هل تريد إيقاف الطالب من هذه المجموعة ابتداءً من الشهر القادم؟")) return;
+        if (!gaOk("هل تريد إيقاف الطالب من هذه المجموعة ابتداءً من الشهر القادم؟")) return;
         var status = button.closest("article").querySelector("[data-pf-council-status]");
         button.disabled = true;
         status.textContent = "جارٍ تسجيل الإيقاف…";
@@ -6743,7 +6814,7 @@
     $("msgTpl").addEventListener("change", function () {
       var x = MSG_TPL.filter(function (t) { return t.k === this.value; }, this)[0]; if (!x) return;
       var dirty = ($("msgSubj").value.trim() || $("msgBody").value.trim()) && !MSG_TPL.some(function (t) { return t.s === $("msgSubj").value && t.b === $("msgBody").value; });
-      if (dirty && !window.confirm("سيُستبدل ما كتبته بنص القالب. هل تتابع؟")) { this.value = ""; return; }
+      if (dirty && !gaOk("سيُستبدل ما كتبته بنص القالب. هل تتابع؟", { prep: (function (sel, v) { return function () { sel.value = v; }; })(this, this.value) })) { this.value = ""; return; }
       $("msgSubj").value = x.s; $("msgBody").value = x.b; $("msgPreview").hidden = true;
     });
     A.addEventListener("change", function (e) { if (e.target.closest("#msgTo")) msgCnt(); });
@@ -6816,7 +6887,7 @@
   function msgSendNow() {
     if (!msgShowPreview()) return;
     var to = msgPicked(), btn = $("msgSend");
-    if (!window.confirm("إرسال الرسالة بالبريد إلى " + msgCount(to.length) + "؟ لا يمكن التراجع بعد الإرسال.")) return;
+    if (!gaOk("إرسال الرسالة بالبريد إلى " + msgCount(to.length) + "؟ لا يمكن التراجع بعد الإرسال.")) return;
     btn.disabled = true; btn.textContent = "جارٍ الإرسال…";
     api("msgSend", { subject: $("msgSubj").value.trim(), body: $("msgBody").value.trim(), to: to.map(function (x) { return x.email; }), board: $("msgBoard").checked, days: +$("msgDays").value || 7 }).then(function (r) {
       msgSay("✓ أُرسلت الرسالة إلى " + msgCount(r.sent) + (r.until ? "، وتظهر إعلانًا في البورتال حتى " + fmtDate(r.until) : "") + "." + (r.failed && r.failed.length ? "\n⚠ تعذّر الإرسال إلى: " + r.failed.join("، ") : ""), !(r.failed && r.failed.length));
@@ -7734,7 +7805,7 @@
     var codes = [];
     document.querySelectorAll(".inv-chk:checked").forEach(function (c) { codes.push(c.getAttribute("data-code")); });
     if (!codes.length) return showMsg("⚠ حدّد أسرة واحدة على الأقل.", false);
-    if (!confirm("تسجيل " + codes.length + " أسرة على أنها أُرسلت فواتيرها؟ ستختفي من القائمة.")) return;
+    if (!gaOk("تسجيل " + codes.length + " أسرة على أنها أُرسلت فواتيرها؟ ستختفي من القائمة.")) return;
     var fams = (INV.families || []).filter(function (f) { return codes.indexOf(String(f.code)) !== -1; })
       .map(function (f) { return { code: f.code, name: f.name }; });
     invSentBtn.disabled = true;
@@ -7868,7 +7939,7 @@
         if (!(a > 0)) return showMsg("⚠ مبلغ «" + rows[i].name + "» غير صحيح.", false);
         jobs.push({ i: i, amount: a, method: document.querySelector('.ip-m[data-i="' + i + '"]').value });
       }
-      if (!confirm("تسجيل " + jobs.length + " دفعة بتاريخ " + date + "؟")) return;
+      if (!gaOk("تسجيل " + jobs.length + " دفعة بتاريخ " + date + "؟")) return;
       busy = true; $("ipGo").disabled = true; $("ipGo").textContent = "جارٍ التسجيل…";
       var done = [], skipped = 0, failed = 0, month = INV.month, isNext = invIsNextMode;
       (function next(k) {
@@ -8182,7 +8253,7 @@
       openWa();
       done("⚠ لم تُنسخ الصورة، فحُفظت في جهازك. أرفقها من المعرض");
     } catch (e) {
-      alert("تعذّر تجهيز الصورة: " + e.message);
+      gaAlert("تعذّر تجهيز الصورة: " + e.message);
       btn.innerHTML = oldText;
     }
   };
@@ -8252,7 +8323,7 @@
       btn.disabled = false;
       showMsg("✅ تم تنزيل ملف ZIP بنجاح!", true);
     } catch (e) {
-      alert("خطأ أثناء إنشاء ملف ZIP: " + e.message);
+      gaAlert("خطأ أثناء إنشاء ملف ZIP: " + e.message);
       btn.innerHTML = oldText;
       btn.disabled = false;
     }

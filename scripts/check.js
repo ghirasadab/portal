@@ -24,6 +24,13 @@ for (const page of ["index.html", "next/index.html"]) {
   ok("refs " + page);
 }
 
+// 2ب) لا نوافذ المتصفح الأصلية (confirm/alert/prompt) في البوابة؛ تُستعمل نوافذ غراس gaOk وgaAlert وgaCopyBox
+{
+  const src = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const hit = src.split("\n").map((l, i) => [i + 1, l]).filter(([, l]) => /(^|[^\w.])(window\.)?(confirm|alert|prompt)\(/.test(l));
+  if (hit.length) fail("app.js فيه نوافذ متصفح أصلية (سطر " + hit[0][0] + ")؛ استعمل gaOk/gaAlert/gaCopyBox"); else ok("لا نوافذ متصفح أصلية في app.js");
+}
+
 // 3) المكتبات الثقيلة لا تعود إلى الصفحة (تُحمَّل عند الحاجة من app.js)
 for (const page of ["index.html", "next/index.html"]) {
   if (/src="\/?vendor\//.test(fs.readFileSync(path.join(root, page), "utf8"))) fail(page + ": مكتبة من vendor/ عادت إلى الصفحة مباشرة؛ حمّلها عبر gaLib في app.js");
@@ -61,6 +68,19 @@ async function smoke() {
       const fwd = await tab(); await p.reload({ waitUntil: "networkidle" }); await p.waitForTimeout(1500);
       const rel = await tab();
       if (back !== "invoices" || fwd !== "evals" || rel !== "evals") fail(`التنقل: رجوع=${back} تقدّم=${fwd} تحديث=${rel}`); else ok("الرجوع والتقدّم والتحديث تحفظ المكان");
+    }
+    if (mode === "admin") {
+      // نافذة التأكيد بتصميم غراس: الإلغاء لا يسجّل شيئًا، والتأكيد يكمل الفعل
+      await p.click('[data-atab="invoices"]'); await p.waitForSelector(".inv-chk", { timeout: 8000 });
+      await p.check(".inv-chk"); await p.click("#invSentMark");
+      const shown = await p.waitForSelector("#gaDlg", { timeout: 3000 }).then(() => true, () => false);
+      if (!shown) fail("نافذة التأكيد لم تظهر"); else {
+        await p.click('#gaDlg [data-ga="0"]'); await p.waitForTimeout(200);
+        const still = await p.$$eval(".inv-chk", (e) => e.length);
+        await p.click("#invSentMark"); await p.waitForSelector("#gaDlg"); await p.click('#gaDlg [data-ga="1"]'); await p.waitForTimeout(600);
+        const after = await p.$$eval(".inv-chk", (e) => e.length), dlg = await p.$("#gaDlg");
+        if (dlg || after >= still) fail(`التأكيد لم يكمل الفعل (قبل=${still} بعد=${after})`); else ok("نافذة التأكيد: الإلغاء يوقف والتأكيد يكمل");
+      }
     }
     await p.close();
   }
