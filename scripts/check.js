@@ -50,6 +50,10 @@ async function smoke() {
     await p.waitForTimeout(1200);
     if (errs.length) fail(`demo=${mode}: ${errs[0]}`); else ok(`demo=${mode} بلا أخطاء`);
     if (vend.length) fail(`demo=${mode}: حُمّلت مكتبات vendor عند الفتح`);
+    if (mode === "admin") {
+      const g = await p.evaluate(() => { const t = document.querySelector(".admin-tabs"); let head = null, orphan = 0, heads = 0; for (const e of t.children) { if (e.classList.contains("nav-grp")) { head = e; heads++; } else if (e.hasAttribute("data-atab") && !head) orphan++; } return { heads, orphan }; });
+      if (g.heads < 5 || g.orphan) fail(`تبويبات المدير: ${g.heads} مجموعات و${g.orphan} تبويبًا بلا مجموعة`); else ok("تبويبات المدير في مجموعات بأسماء");
+    }
     await p.close();
   }
   await b.close(); srv.close();
