@@ -7847,6 +7847,11 @@
             '<select class="date-sel ip-m" data-i="' + i + '" style="width:110px">' + methodOpts(methods, def) + "</select></div>";
         }).join("") +
         '<div class="actions"><button type="button" class="primary" id="ipGo">تسجيل ' + rows.length.toLocaleString("ar-EG") + " دفعة</button></div>";
+      if (rows.length === 1) {
+        // أسرة واحدة: خانة طريقة الدفع الواحدة تكفي
+        document.querySelectorAll(".ip-m").forEach(function (m) { m.style.display = "none"; });
+        var ml = document.querySelector('label[for="ipMethod"]'); if (ml) ml.textContent = "طريقة الدفع";
+      }
       $("ipMethod").addEventListener("change", function () {
         document.querySelectorAll(".ip-m").forEach(function (s) { s.value = $("ipMethod").value; });
       });
