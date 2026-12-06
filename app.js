@@ -1674,6 +1674,46 @@
       ".sal-wrap{display:flex;align-items:center;gap:4px}.sal-wrap b{font-size:18px;width:14px;text-align:center}.sal-wrap.plus b{color:#1e6b34}.sal-wrap.minus b{color:#a12a2a}#pTable .sal-wrap.plus input{border-color:#9ccfa7}#pTable .sal-wrap.minus input{border-color:#e3a5a5}.sal-chk input{width:20px;height:20px}.sal-date{font-size:11.5px;color:var(--muted)}.sal-paid-row td{background:#eaf6ec}.sal-saving{opacity:.55}";
     document.head.appendChild(st);
   })();
+  // على الموبايل: جدولا الإحصاءات والرواتب يُعرضان كارتًا لكل معلم، وكل خلية تحمل اسم عمودها من رأس الجدول
+  (function tableCards() {
+    var ids = ["sTable", "pTable"];
+    function label(tb) {
+      var heads = [].map.call(tb.querySelectorAll("thead th"), function (th) { return th.textContent.trim(); });
+      [].forEach.call(tb.querySelectorAll("tbody tr, tfoot tr"), function (tr) {
+        var i = 0;
+        [].forEach.call(tr.children, function (td) {
+          var span = +td.getAttribute("colspan") || 1;
+          var l = span > 1 ? "" : (heads[i] || "");
+          if (td.getAttribute("data-label") !== l) td.setAttribute("data-label", l);
+          i += span;
+        });
+      });
+    }
+    ids.forEach(function (id) {
+      var tb = $(id); if (!tb) return;
+      tb.classList.add("tbl-cards");
+      label(tb);
+      new MutationObserver(function () { label(tb); }).observe(tb, { childList: true, subtree: true });
+    });
+    var st = document.createElement("style");
+    st.textContent = "@media (max-width: 720px){" +
+      ".table-wrap:has(> .tbl-cards){overflow:visible;border:none;border-radius:0}" +
+      ".tbl-cards thead{display:none}" +
+      ".tbl-cards,.tbl-cards tbody,.tbl-cards tfoot{display:block;width:100%}" +
+      ".tbl-cards tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:8px 12px;margin-bottom:10px}" +
+      ".tbl-cards tfoot tr{background:var(--mint);border-color:var(--green)}" +
+      ".tbl-cards tr.sal-paid-row{background:#eaf6ec;border-color:#438562}.ga-dark .tbl-cards tr.sal-paid-row{background:#143a28}" +
+      ".tbl-cards td{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0;padding:6px 0!important;border:none!important;border-bottom:1px dashed var(--line)!important;white-space:nowrap;background:none!important;position:static!important;text-align:start}" +
+      ".tbl-cards td::before{content:attr(data-label);font-size:12px;font-weight:600;color:var(--muted);white-space:normal}" +
+      ".tbl-cards td[data-label='']::before{content:none}" +
+      ".tbl-cards td:first-child{white-space:normal;grid-column:1/-1;justify-content:flex-start;flex-wrap:wrap;font-size:15px;font-weight:700;border-bottom:1.5px solid var(--line)!important;padding-bottom:8px!important}" +
+      ".tbl-cards td:first-child::before{content:none}" +
+      ".tbl-cards td[colspan]{white-space:normal}.tbl-cards td[colspan],.tbl-cards td:has(.sal-note),.tbl-cards td:last-child{grid-column:1/-1}" +
+      ".tbl-cards td:has(.sal-note) input{flex:1;width:auto!important;max-width:70%}" +
+      ".tbl-cards tfoot td:empty{display:none}" +
+      "}";
+    document.head.appendChild(st);
+  })();
   function kpi(k, v, sub, cls) { return '<div class="kpi' + (cls ? " " + cls : "") + '"><div class="k">' + k + '</div><div class="v">' + v + "</div>" + (sub ? '<div class="s">' + sub + "</div>" : "") + "</div>"; }
 
   // جدول طلاب معلم: صف واحد لكل طالب يجمع أعمدته (الفردي والمجموعات) بالكود، وطلاب المجموعة الواحدة متجاورون
