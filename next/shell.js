@@ -7,6 +7,7 @@
 
   // اسم الرابط المباشر ← اسم التبويب في البوابة
   var ROUTES = { today: "today", stats: "stats", salaries: "pay", money: "money", evals: "evals", students: "students", status: "status", waitlist: "waitlist", archive: "arch", payments: "payments", invoices: "invoices", holidays: "holidays", requests: "requests", mreports: "mreports", messages: "messages" };
+  window.GA_ROUTES = ROUTES;
   var NAME = {}; Object.keys(ROUTES).forEach(function (k) { NAME[ROUTES[k]] = k; });
 
   // خمس مجموعات بأسماء ظاهرة. أي تبويب غير مذكور هنا يُضاف إلى آخر مجموعة فلا يضيع.
@@ -118,8 +119,7 @@
 
   tabs.addEventListener("click", function (e) {
     var b = e.target.closest("[data-atab]"); if (!b) return;
-    var n = NAME[b.getAttribute("data-atab")];
-    if (n) { try { history.replaceState(null, "", "#" + n); } catch (x) {} }
+    // سجل المتصفح والرابط يتولاهما app.js (navPush)
   });
   legacy.addEventListener("click", function (event) {
     var button = event.target.closest("[data-legacy-tab]");

@@ -8,26 +8,106 @@
   var GA_LIB_P = {};
   // تذكّر آخر صفحة: عند العودة للتطبيق بعد أن يغلقه الهاتف يفتح على التبويب والقسم والملف الذي كنت فيه (12 ساعة)
   var NAVK = "ga-nav", NAV = (function () { try { var o = JSON.parse(localStorage.getItem(NAVK) || "null"); if (o && Date.now() - o.at < 43200000) return o; } catch (e) {} return {}; })();
-  var NAV_DONE = false, NAV_SUBS = {};
+  var NAV_DONE = false, NAV_SUBS = {}, NAV_APPLY = false, NAV_DEMO = false;
+  try { NAV_DEMO = !!window.PORTAL_DEMO || new URLSearchParams(location.search).has("demo"); } catch (e) {}
   function navSave(p) {
-    if (window.PORTAL_DEMO || new URLSearchParams(location.search).has("demo")) return;
+    if (NAV_DEMO) return;
     for (var k in p) NAV[k] = p[k];
     NAV.at = Date.now();
     try { localStorage.setItem(NAVK, JSON.stringify(NAV)); } catch (e) {}
   }
+  // ===== سجل المتصفح: كل انتقال (تبويب، قسم، ملف طالب/أسرة/معلم، صفحة المعلم) يُسجَّل في السجل،
+  // فيعمل زرا الرجوع والتقدّم (وأزرار الكيبورد)، ويرجع التحديث (F5) إلى المكان نفسه من الرابط.
+  // الرابط: #tab/s~root~k/t~tv/p~kind~id  (تبويب/قسم فرعي/صفحة معلم/ملف)
+  function navTabName(id) { var R = window.GA_ROUTES || {}; for (var k in R) if (R[k] === id) return k; return id; }
+  function navTabId(n) { var R = window.GA_ROUTES || {}; return R[n] || n; }
+  function navState() {
+    var on = document.querySelector("[data-atab].on"), st = { tab: "", sub: null, tv: "", pf: null };
+    if (on && !$("adminView").hidden) {
+      st.tab = on.getAttribute("data-atab");
+      var ss = NAV.subs && NAV.subs[st.tab]; if (ss && NAV_SUBS[ss.root]) st.sub = ss;
+    }
+    var tn = document.querySelector("#tNav:not([hidden]) .on[data-tv]"); if (tn && tn.getAttribute("data-tv") !== "app") st.tv = tn.getAttribute("data-tv");
+    var top = PF_STACK[PF_STACK.length - 1]; if (top) st.pf = [top[0], top[1]];
+    return st;
+  }
+  function navHash(st) {
+    var p = [];
+    if (st.tab) p.push(navTabName(st.tab));
+    if (st.sub) p.push("s~" + st.sub.root + "~" + st.sub.k);
+    if (st.tv) p.push("t~" + st.tv);
+    if (st.pf) p.push("p~" + st.pf[0] + "~" + encodeURIComponent(st.pf[1]));
+    return p.length ? "#" + p.join("/") : "";
+  }
+  function navParse(h) {
+    var st = { tab: "", sub: null, tv: "", pf: null }, parts = String(h || "").replace(/^#/, "").split("/");
+    parts.forEach(function (x, i) {
+      var q = x.split("~");
+      if (q[0] === "s" && q.length === 3) st.sub = { root: q[1], k: q[2] };
+      else if (q[0] === "t" && q.length === 2) st.tv = q[1];
+      else if (q[0] === "p" && q.length === 3) { try { st.pf = [q[1], decodeURIComponent(q[2])]; } catch (e) {} }
+      else if (i === 0 && x) st.tab = navTabId(x);
+    });
+    return st;
+  }
+  function navPush() {
+    if (!NAV_DONE || NAV_APPLY) return;
+    var st = navState(), h = navHash(st);
+    if (h === location.hash || (!h && !location.hash)) return;
+    try { history.pushState(st, "", location.pathname + location.search + h); } catch (e) {}
+  }
+  // صفحة الطالب/الأسرة/المعلم تُفتح بجانب القائمة الجانبية لا فوقها، فتبقى القائمة ظاهرة وقابلة للضغط
+  function pfLayout() {
+    var w = $("pfWrap"); if (!w) return;
+    var rail = [].filter.call(document.querySelectorAll(".portal-drawer"), function (r) { return r.offsetParent !== null; })[0];
+    var hd = document.querySelector(".top");
+    w.style.top = (hd ? Math.ceil(hd.getBoundingClientRect().bottom) : 0) + "px";
+    if (rail) { var r = rail.getBoundingClientRect(); w.style.right = Math.max(0, Math.ceil(document.documentElement.clientWidth - r.left + 8)) + "px"; }
+    else w.style.right = "0";
+    if (rail && window.ResizeObserver && !w.__ro) { w.__ro = new ResizeObserver(pfLayout); w.__ro.observe(rail); }
+  }
+  window.addEventListener("resize", pfLayout);
+  document.addEventListener("click", function (e) {
+    if ($("pfWrap") && e.target.closest && e.target.closest(".portal-drawer [data-tv], .portal-drawer [data-legacy-tab]")) pfCloseAll();
+  }, true);
+  function pfCloseAll() {
+    if (PF_STU_PANEL) pfStuRestore();
+    if (PF_Z_PANEL) pfZRestore();
+    ++PF_SEQ; PF_STACK.length = 0;
+    var w = $("pfWrap"); if (w) w.remove();
+    document.body.style.overflow = "";
+    navSave({ pf: null });
+  }
+  function navApply(st) {
+    NAV_APPLY = true;
+    try {
+      var top = PF_STACK[PF_STACK.length - 1];
+      if (!st.pf && $("pfWrap")) pfCloseAll();
+      if (st.tab) {
+        var b = document.querySelector('[data-atab="' + st.tab + '"]');
+        if (b && !b.hidden && !b.classList.contains("on")) b.click();
+      }
+      if (st.sub && NAV_SUBS[st.sub.root]) { NAV_SUBS[st.sub.root].show(st.sub.k); var ss = NAV.subs || {}; ss[st.tab] = st.sub; NAV.subs = ss; }
+      var tn = document.querySelector("#tNav:not([hidden]) .on[data-tv]"), cur = tn ? tn.getAttribute("data-tv") : "app";
+      if (!st.tab && $("tNav") && !$("tNav").hidden && (st.tv || "app") !== cur) tShow(st.tv || "app");
+      if (st.pf) {
+        top = PF_STACK[PF_STACK.length - 1];
+        if (!($("pfWrap") && top && top[0] === st.pf[0] && top[1] === st.pf[1])) { PF_STACK.length = 0; pfOpen(st.pf[0], st.pf[1]); }
+      }
+    } catch (e) {}
+    NAV_APPLY = false;
+  }
+  window.addEventListener("popstate", function (e) {
+    if (!NAV_DONE) return;
+    navApply(e.state && typeof e.state.tab === "string" ? e.state : navParse(location.hash));
+  });
   function navRestore(admin) {
     if (NAV_DONE) return; NAV_DONE = true;
-    try {
-      if (admin && NAV.tab) {
-        var b = document.querySelector('[data-atab="' + NAV.tab + '"]');
-        if (b && !b.hidden && !b.classList.contains("on")) {
-          b.click();
-          var st = NAV.subs && NAV.subs[NAV.tab];
-          if (st && NAV_SUBS[st.root]) NAV_SUBS[st.root].show(st.k);
-        }
-      }
-      if (NAV.pf && NAV.pf.length === 2) { PF_STACK.length = 0; pfOpen(NAV.pf[0], NAV.pf[1]); }
-    } catch (e) {}
+    // الرابط أولًا (التحديث F5 أو رابط مفتوح)، وإلا آخر مكان محفوظ على الجهاز (فتح التطبيق من الأيقونة)
+    var st = location.hash.length > 1 ? navParse(location.hash) : { tab: NAV.tab || "", sub: (NAV.subs && NAV.subs[NAV.tab]) || null, tv: "", pf: NAV.pf && NAV.pf.length === 2 ? NAV.pf : null };
+    if (!admin) st.tab = "";
+    navApply(st);
+    try { history.replaceState(navState(), "", location.pathname + location.search + navHash(navState())); } catch (e) {}
   }
   function gaLib() {
     return Promise.all(Array.prototype.map.call(arguments, function (name) {
@@ -4063,6 +4143,7 @@
     if (v === "tEval") loadTEval();
     if (v === "tEvg") loadTEvg();
     if (v === "tMr") loadTMr();
+    navPush();
   }
   function curMonth() { return (D && D.month) || $("month").value || ""; }
 
@@ -4609,7 +4690,7 @@
       var b = e.target.closest("button[data-sk]"); if (!b) return;
       show(b.getAttribute("data-sk"));
       var on = document.querySelector("[data-atab].on");
-      if (on) { var ss = NAV.subs || {}; ss[on.getAttribute("data-atab")] = { root: rootId, k: b.getAttribute("data-sk") }; navSave({ subs: ss }); }
+      if (on) { var ss = NAV.subs || {}; ss[on.getAttribute("data-atab")] = { root: rootId, k: b.getAttribute("data-sk") }; navSave({ subs: ss }); navPush(); }
     });
     show(cur, true);
     NAV_SUBS[rootId] = { show: show };
@@ -5387,10 +5468,12 @@
     var seq = ++PF_SEQ;
     if (!back) PF_STACK.push([kind, id]);
     navSave({ pf: [kind, id] });
+    navPush();
     var w = $("pfWrap");
     if (!w) {
       document.body.insertAdjacentHTML("beforeend", '<div id="pfWrap" role="dialog" aria-modal="true"><div class="pf-in"></div></div>');
       w = $("pfWrap");
+      pfLayout();
       w.addEventListener("click", function (e) { if (e.target.closest(".pf-back")) pfBack(); });
       document.body.style.overflow = "hidden";
     }
@@ -5434,6 +5517,7 @@
     var w = $("pfWrap"); if (w) w.remove();
     document.body.style.overflow = "";
     navSave({ pf: null });
+    navPush();
   }
   function pfStuSelectFamily(family) {
     stFam = family;
@@ -6690,6 +6774,7 @@
     b.addEventListener("click", function () {
       var t = b.getAttribute("data-atab");
       if (NAV_DONE) navSave({ tab: t });
+      if ($("pfWrap") && !NAV_APPLY) pfCloseAll();
       document.querySelectorAll("[data-atab]").forEach(function (x) { x.classList.toggle("on", x === b); });
       var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts" || t === "requests" || t === "mreports" || t === "messages";
       $("aSum").hidden = own; $("aArch").hidden = t !== "arch"; $("aEvals").hidden = t !== "evals"; $("aInvoices").hidden = t !== "invoices"; $("aHol").hidden = t !== "holidays";
@@ -6718,6 +6803,7 @@
       if (t === "invoices") { loadInvoices(); loadReady(); }
       document.querySelectorAll("[data-sec]").forEach(function (x) { x.hidden = x.getAttribute("data-sec") !== t; });
       if (t === "arch") $("aQ").focus();
+      navPush();
     });
   });
   // تحديث تلقائي للقوائم التي تتغير من خارج الصفحة (تفعيل الحسابات، طلبات المعلمين، التقييمات المحجوزة)

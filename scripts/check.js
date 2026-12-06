@@ -53,6 +53,14 @@ async function smoke() {
     if (mode === "admin") {
       const g = await p.evaluate(() => { const t = document.querySelector(".admin-tabs"); let head = null, orphan = 0, heads = 0; for (const e of t.children) { if (e.classList.contains("nav-grp")) { head = e; heads++; } else if (e.hasAttribute("data-atab") && !head) orphan++; } return { heads, orphan }; });
       if (g.heads < 5 || g.orphan) fail(`تبويبات المدير: ${g.heads} مجموعات و${g.orphan} تبويبًا بلا مجموعة`); else ok("تبويبات المدير في مجموعات بأسماء");
+      // الرجوع والتقدّم والتحديث يعيدون المدير إلى مكانه
+      const tab = () => p.evaluate(() => document.querySelector("[data-atab].on").dataset.atab);
+      await p.click('[data-atab="invoices"]'); await p.click('[data-atab="evals"]'); await p.waitForTimeout(300);
+      await p.goBack(); await p.waitForTimeout(400);
+      const back = await tab(); await p.goForward(); await p.waitForTimeout(400);
+      const fwd = await tab(); await p.reload({ waitUntil: "networkidle" }); await p.waitForTimeout(1500);
+      const rel = await tab();
+      if (back !== "invoices" || fwd !== "evals" || rel !== "evals") fail(`التنقل: رجوع=${back} تقدّم=${fwd} تحديث=${rel}`); else ok("الرجوع والتقدّم والتحديث تحفظ المكان");
     }
     await p.close();
   }
