@@ -66,6 +66,7 @@
     :is(.link-btn:not(.pf-link):not([data-evb-registration]):not(.light), .ghost.small, .primary.small) + :is(.link-btn:not(.pf-link):not([data-evb-registration]):not(.light), .ghost.small, .primary.small) {
       margin-inline-start: 8px;
     }
+    #aZ.pf-z #zToTeacher { display: none !important; }
     .ev-acts { gap: 8px !important; flex-wrap: wrap; }
     .ev-acts > :is(.link-btn, .ghost, .primary) { margin-inline-start: 0 !important; }
   </style>`);
@@ -5285,7 +5286,7 @@
    * اسم الطالب رابط يفتح صفحته، واسم ولي الأمر رابط يفتح صفحة أسرته (للإدارة فقط).
    * الصفحة تُفتح فوق التبويب الحالي وزر «رجوع» يعيد إليه، فلا تتغير التبويبات ولا أقسامها الفرعية.
    * البيانات تُجلب عند الضغط فقط (pfStudent / pfFamily)، فلا تؤثر في سرعة فتح البورتال. */
-  var PF_STACK = [], PF_SEQ = 0, PF_STU_PANEL = null;
+  var PF_STACK = [], PF_SEQ = 0, PF_STU_PANEL = null, PF_Z_PANEL = null;
   (function pfStyles() {
     document.head.insertAdjacentHTML("beforeend", "<style>" +
       "#pfWrap{position:fixed;inset:0;z-index:58;background:var(--bg);overflow:auto;padding:14px 12px 40px}#pfWrap .pf-in{max-width:760px;margin:0 auto}" +
@@ -5326,6 +5327,10 @@
       if (stBusy) return;
       pfStuRestore();
     }
+    if (PF_Z_PANEL) {
+      if (zBusy) return;
+      pfZRestore();
+    }
     var seq = ++PF_SEQ;
     if (!back) PF_STACK.push([kind, id]);
     var w = $("pfWrap");
@@ -5359,6 +5364,11 @@
     });
   }
   function pfBack() {
+    if (PF_Z_PANEL) {
+      if (zBusy) return;
+      var cur = PF_STACK[PF_STACK.length - 1];
+      return pfOpen(cur[0], cur[1], true);
+    }
     if (PF_STU_PANEL) {
       if (stBusy) return;
       var current = PF_STACK[PF_STACK.length - 1];
@@ -5378,6 +5388,7 @@
     stPreview();
   }
   function pfBindStudentActions(inn, kind, id) {
+    inn.querySelectorAll("[data-pf-z]").forEach(function (button) { button.onclick = function () { pfZOpen(inn, kind, id); }; });
     inn.querySelectorAll("[data-pf-stu-panel], [data-pf-stu-move]").forEach(function (button) {
       button.onclick = function () {
         pfStuOpen(inn, kind, id, "", null, button.hasAttribute("data-pf-stu-move") ? "move" : "add");
@@ -5428,6 +5439,52 @@
       }
       $("pfWrap").scrollTop = 0;
     });
+  }
+  // إعادة التفعيل وإلغاء الإيقاف من صفحة الطالب أو الأسرة: تُعرض بطاقة «الحالة والفحص» نفسها داخل الصفحة، مختارًا فيها الطالب أو الأسرة
+  function pfZAllowed() { return !!$("aZ") && canTab("status"); }
+  function pfZOpen(inn, kind, id) {
+    var root = $("aZ");
+    if (!root || zBusy || PF_Z_PANEL || PF_STU_PANEL) return;
+    var marker = document.createComment("status");
+    root.before(marker);
+    var panel = { kind: kind, id: id, marker: marker, hidden: root.hidden, mode: zCur };
+    PF_Z_PANEL = panel;
+    inn.querySelector(".pf-back").textContent = kind === "f" ? "→ رجوع إلى صفحة الأسرة" : "→ رجوع إلى صفحة الطالب";
+    Array.from(inn.children).slice(1).forEach(function (el) { el.hidden = true; });
+    inn.insertAdjacentHTML("beforeend", '<div id="pfStuMsg" role="status" hidden></div>');
+    inn.appendChild(root);
+    root.hidden = false;
+    root.classList.add("pf-z");
+    $("zSeg").closest("section").hidden = true;
+    $("zQ").parentElement.hidden = $("zfQ").parentElement.hidden = true;
+    ["zStu", "zFamCard", "zTch", "zChk", "zFin", "zPkgCard", "zPkgFam"].forEach(function (k) { $(k).hidden = true; });
+    zCur = kind === "f" ? "family" : "student"; clearMsg(); zDisarm();
+    $("zLoading").hidden = false; $("zLoading").textContent = "جارٍ تحميل حالة الطلاب…";
+    loadStu(true, function () {
+      if (PF_Z_PANEL !== panel) return;
+      $("zLoading").hidden = true;
+      if (kind === "f") {
+        zFSel = STU.families.filter(function (f) { return f.id === id; })[0];
+        if (!zFSel) return showMsg("⚠ تعذّر العثور على الأسرة.", false);
+        $("zFamCard").hidden = false; zFFam = null; zfRender(true); zfLoadMoney();
+      } else {
+        if (!STU.students.some(function (s) { return s.code === id; })) return showMsg("⚠ تعذّر العثور على الطالب.", false);
+        $("zStu").hidden = false; zPick(id);
+      }
+      $("pfWrap").scrollTop = 0;
+    }, function (m) { if (PF_Z_PANEL === panel) $("zLoading").textContent = "⚠ " + m; });
+  }
+  function pfZRestore() {
+    var panel = PF_Z_PANEL, root = $("aZ");
+    PF_Z_PANEL = null;
+    panel.marker.replaceWith(root);
+    root.hidden = panel.hidden;
+    root.classList.remove("pf-z");
+    $("zSeg").closest("section").hidden = false;
+    $("zQ").parentElement.hidden = $("zfQ").parentElement.hidden = false;
+    zSt = null; zFSel = null; zFam = null; zFFam = null;
+    ["zPicked", "zMoney", "zStopBox", "zPendBox", "zResumeBox", "zfPicked", "zfMoney", "zfStopBox", "zfPendBox", "zfResumeBox"].forEach(function (k) { if ($(k)) $(k).hidden = true; });
+    zMode(panel.mode);
   }
   function pfStuRestore() {
     var panel = PF_STU_PANEL, root = $("aStu");
@@ -5635,6 +5692,8 @@
             '">إعادة تشغيل الدرس</button><p class="note" data-resume-status role="status"></p>' : "") +
           (r.canEditLesson && !c.stopped ? pfLessonForm(c, r.code) : "");
       }).join("") + "</div>" : "") +
+      (!teach && (stopPending || !r.active) && pfZAllowed() ? '<div class="actions"><button type="button" class="primary small" data-pf-z>' +
+        (stopPending ? "إلغاء الإيقاف" : "إعادة التفعيل") + "</button></div>" : "") +
       (r.canManageLessons ? '<div class="actions"><button type="button" class="ghost" data-pf-stu-panel>إدارة دروس الطالب</button>' +
         (r.teachers.length ? '<button type="button" class="ghost" data-pf-stu-move>نقل الطالب إلى معلم آخر</button>' : "") + '</div>' : "") +
       (teach ? '<div class="pf-origin">' + pfOriginTxt(r.origin) + "</div>" : "");
@@ -5891,6 +5950,8 @@
     if (r.canRegister) h += '<section class="card"><button type="button" class="primary" data-pf-stu-panel>إضافة طالب إلى الأسرة</button></section>';
     if (r.canEditPackage) h += pfPackageForm(r, true);
     if (r.canStop) h += '<section class="card">' + pfStopForm("family", r.fid, r.name) + '</section>';
+    if (r.kids.length && pfZAllowed()) h += '<section class="card"><button type="button" class="ghost" data-pf-z>' +
+      (r.kids.some(function (k) { return !k.active; }) ? "إعادة تفعيل الطلاب الموقوفين أو إلغاء إيقافهم" : "إلغاء إيقاف معلّق لطلاب الأسرة") + "</button></section>";
     h += '<section class="card"><h3>طلاب الأسرة</h3>' + r.kids.map(function (k) {
       return '<div class="pf-kid">' + pfStu(k.code, k.name) + ' <span class="note">· ' + esc(pfAge(k.age)) + "</span>" + (k.active ? "" : ' <span class="mr-pill back">موقوف</span>') +
         (k.courses.length ? k.courses.map(function (c) { return pfCourse(c) + (r.canEditLesson ? pfLessonForm(c, k.code) : ""); }).join("") : '<div class="note">' + (k.active ? "لا معلم مسجّل له الآن." : k.last ? "كان لدى " + esc(k.last) + "." : "") + "</div>") + "</div>";
