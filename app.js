@@ -3,6 +3,46 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
+  // المكتبات الثقيلة (الصور والـ ZIP والـ QR) لا تُحمَّل عند فتح البوابة، بل أول مرة يلزم فيها أحدها
+  var GA_LIBS = { html2canvas: "/vendor/html2canvas.min.js", qrcode: "/vendor/qrcode.min.js", jszip: "/vendor/jszip.min.js", filesaver: "/vendor/FileSaver.min.js" };
+  var GA_LIB_P = {};
+  // تذكّر آخر صفحة: عند العودة للتطبيق بعد أن يغلقه الهاتف يفتح على التبويب والقسم والملف الذي كنت فيه (12 ساعة)
+  var NAVK = "ga-nav", NAV = (function () { try { var o = JSON.parse(localStorage.getItem(NAVK) || "null"); if (o && Date.now() - o.at < 43200000) return o; } catch (e) {} return {}; })();
+  var NAV_DONE = false, NAV_SUBS = {};
+  function navSave(p) {
+    if (window.PORTAL_DEMO || new URLSearchParams(location.search).has("demo")) return;
+    for (var k in p) NAV[k] = p[k];
+    NAV.at = Date.now();
+    try { localStorage.setItem(NAVK, JSON.stringify(NAV)); } catch (e) {}
+  }
+  function navRestore(admin) {
+    if (NAV_DONE) return; NAV_DONE = true;
+    try {
+      if (admin && NAV.tab) {
+        var b = document.querySelector('[data-atab="' + NAV.tab + '"]');
+        if (b && !b.hidden && !b.classList.contains("on")) {
+          b.click();
+          var st = NAV.subs && NAV.subs[NAV.tab];
+          if (st && NAV_SUBS[st.root]) NAV_SUBS[st.root].show(st.k);
+        }
+      }
+      if (NAV.pf && NAV.pf.length === 2) { PF_STACK.length = 0; pfOpen(NAV.pf[0], NAV.pf[1]); }
+    } catch (e) {}
+  }
+  function gaLib() {
+    return Promise.all(Array.prototype.map.call(arguments, function (name) {
+      if (!GA_LIB_P[name]) {
+        GA_LIB_P[name] = new Promise(function (res, rej) {
+          var sc = document.createElement("script");
+          sc.src = GA_LIBS[name]; sc.async = true;
+          sc.onload = function () { res(); };
+          sc.onerror = function () { delete GA_LIB_P[name]; sc.remove(); rej(new Error("تعذّر تحميل مكتبة (" + name + "). تأكد من الاتصال وأعد المحاولة.")); };
+          document.head.appendChild(sc);
+        });
+      }
+      return GA_LIB_P[name];
+    }));
+  }
   // البورتال الجديد (/next/): الدخول بالحساب وتقرير المجلس الإلزامي. البوابة القديمة (الجذر) تبقى كما كانت حتى التعميم.
   var NX = !!window.PORTAL_LOGIN;
   if (NX) document.documentElement.classList.add("nx");
@@ -517,6 +557,7 @@
       $("date").value = dateKey;
       renderDayChips();
       renderUnits();
+      if (!d.admin && !previewTeacher) navRestore(false);
       if ($("tHome") && !again) loadTHome();
       if (keepUnitKey) {
         var u = D.units.filter(function (x) { return x.key === keepUnitKey; })[0];
@@ -1231,6 +1272,7 @@
     } else if (OV) { renderOverview(); finLoad(finTab()); } else loadOverview(false);
     if (canG("money")) loadReady();
     loadAHome();
+    navRestore(true);
   }
 
   function loadOverview(fresh) {
@@ -3685,7 +3727,7 @@
       $("pfWrap").remove();
       document.body.style.overflow = "";
     }
-    try { localStorage.removeItem(TOKEN_KEY); } catch (e) { window.__tok = ""; }
+    try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(NAVK); } catch (e) { window.__tok = ""; }
     viewCacheClear();
     location.href = location.pathname;
   }
@@ -4561,8 +4603,14 @@
         if (on && !noLoad && g.load) g.load();
       });
     }
-    seg.addEventListener("click", function (e) { var b = e.target.closest("button[data-sk]"); if (b) show(b.getAttribute("data-sk")); });
+    seg.addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-sk]"); if (!b) return;
+      show(b.getAttribute("data-sk"));
+      var on = document.querySelector("[data-atab].on");
+      if (on) { var ss = NAV.subs || {}; ss[on.getAttribute("data-atab")] = { root: rootId, k: b.getAttribute("data-sk") }; navSave({ subs: ss }); }
+    });
     show(cur, true);
+    NAV_SUBS[rootId] = { show: show };
     return { show: show, reload: function () { show(cur); } };
   }
   // قسم يظهر وحده أول ما يصل رده: آخر نسخة محفوظة فورًا ثم التحديث. fresh = تجاهل المحفوظ (بعد اعتماد أو حفظ)
@@ -5203,7 +5251,6 @@
   }
   // PDF بصفحات A4: صورة للملف كما يظهر، مقسّمة على الصفحات
   function mrPdfBlob(el) {
-    if (!window.html2canvas) return Promise.reject(new Error("مكتبة الصور غير محمّلة."));
     var holder = document.createElement("div");
     holder.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;background:#fff;direction:rtl";
     var docs = Array.from(el.querySelectorAll("[data-mr-child]"), function (child) {
@@ -5219,8 +5266,7 @@
   }
   // عدة أجزاء في ملف واحد، وكل جزء يبدأ في صفحة جديدة (تقرير الشهر عند المعلم: طالب في كل صفحة)
   function mrPdfMulti(els) {
-    if (!window.html2canvas) return Promise.reject(new Error("مكتبة الصور غير محمّلة."));
-    var pages = [], p = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    var pages = [], p = gaLib("html2canvas").then(function () { return document.fonts && document.fonts.ready; });
     els.forEach(function (el) {
       p = p.then(function () {
         var rect = el.getBoundingClientRect();
@@ -5338,6 +5384,7 @@
     }
     var seq = ++PF_SEQ;
     if (!back) PF_STACK.push([kind, id]);
+    navSave({ pf: [kind, id] });
     var w = $("pfWrap");
     if (!w) {
       document.body.insertAdjacentHTML("beforeend", '<div id="pfWrap" role="dialog" aria-modal="true"><div class="pf-in"></div></div>');
@@ -5384,6 +5431,7 @@
     if (PF_STACK.length) { var p = PF_STACK[PF_STACK.length - 1]; return pfOpen(p[0], p[1], true); }
     var w = $("pfWrap"); if (w) w.remove();
     document.body.style.overflow = "";
+    navSave({ pf: null });
   }
   function pfStuSelectFamily(family) {
     stFam = family;
@@ -6639,6 +6687,7 @@
   document.querySelectorAll("[data-atab]").forEach(function (b) {
     b.addEventListener("click", function () {
       var t = b.getAttribute("data-atab");
+      if (NAV_DONE) navSave({ tab: t });
       document.querySelectorAll("[data-atab]").forEach(function (x) { x.classList.toggle("on", x === b); });
       var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts" || t === "requests" || t === "mreports" || t === "messages";
       $("aSum").hidden = own; $("aArch").hidden = t !== "arch"; $("aEvals").hidden = t !== "evals"; $("aInvoices").hidden = t !== "invoices"; $("aHol").hidden = t !== "holidays";
@@ -7800,7 +7849,7 @@
   }
 
   function generateInvQRs(idx) {
-    if (typeof QRCode === "undefined") return;
+    if (typeof QRCode === "undefined") return gaLib("qrcode").then(function () { return generateInvQRs(idx); }, function () {});
     var ipnEl = $("qr_ipn_" + idx);
     var vdfEl = $("qr_vdf_" + idx);
     if (ipnEl && !ipnEl.hasChildNodes()) {
@@ -7924,10 +7973,9 @@
     var waUrl = "https://wa.me/" + String(inv.waPhone || "").replace(/\D/g, "") + "?text=" + encodeURIComponent(waMsg);
     function done(txt) { btn.innerHTML = txt; setTimeout(function () { btn.innerHTML = oldText; }, 4500); }
     function openWa() { var w = window.open(waUrl, "_blank"); if (!w) location.href = waUrl; }
-    if (typeof html2canvas === "undefined") { openWa(); return; }
     btn.innerHTML = "⏳ جاري تجهيز الصورة…";
     // الصورة تُسلَّم للحافظة كوعد (Promise) داخل نفس نقرة المستخدم، فيقبلها سفاري وكروم على الموبايل أيضًا
-    var blobP = html2canvas(card, { scale: 2, useCORS: true, backgroundColor: "#ffffff" }).then(function (canvas) {
+    var blobP = gaLib("html2canvas").then(function () { return html2canvas(card, { scale: 2, useCORS: true, backgroundColor: "#ffffff" }); }).then(function (canvas) {
       return new Promise(function (res, rej) { canvas.toBlob(function (b) { b ? res(b) : rej(new Error("تعذّر إنشاء الصورة")); }, "image/png"); });
     });
     var clipP = null;
@@ -7952,7 +8000,7 @@
           if (err && err.name === "AbortError") return done(oldText);
         }
       }
-      if (typeof saveAs !== "undefined") saveAs(blob, file.name);
+      try { await gaLib("filesaver"); saveAs(blob, file.name); } catch (err) {}
       openWa();
       done("⚠ لم تُنسخ الصورة، فحُفظت في جهازك. أرفقها من المعرض");
     } catch (e) {
@@ -7964,11 +8012,12 @@
   // حفظ الفاتورة الفردية كصورة PNG
   window.downloadCardImg = async function (idx, btn) {
     var inv = currentInvoicesLoaded[idx];
-    if (!inv || typeof html2canvas === "undefined") return;
+    if (!inv) return;
     var card = $("invCard_" + idx);
     var oldText = btn.innerHTML;
     btn.innerHTML = "⏳ جاري التجهيز…";
     try {
+      await gaLib("html2canvas", "filesaver");
       var canvas = await html2canvas(card, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
       canvas.toBlob(function (blob) {
         if (typeof saveAs !== "undefined") {
@@ -7998,6 +8047,7 @@
       var invoices = roundInvUp(r.invoices || []);
       if (!invoices.length) throw new Error("لا توجد فواتير لتنزيلها");
 
+      await gaLib("jszip", "filesaver", "html2canvas", "qrcode");
       var zip = new JSZip();
       var temp = document.createElement("div");
       temp.style.position = "fixed"; temp.style.left = "-9999px"; temp.style.top = "0";
@@ -8007,7 +8057,7 @@
         var inv = invoices[i];
         btn.innerHTML = "⏳ تجهيز صورة (" + (i + 1) + "/" + invoices.length + ")…";
         temp.innerHTML = buildInvoiceCard(inv, "zip_" + i);
-        generateInvQRs("zip_" + i);
+        await generateInvQRs("zip_" + i);
 
         var cardEl = temp.querySelector(".inv-card");
         var canvas = await html2canvas(cardEl, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
