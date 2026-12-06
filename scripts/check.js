@@ -1,0 +1,57 @@
+// فحص آلي بسيط للبوابة: بناء الجافاسكربت، وملفات الصفحات الموجودة، ثم فتح الوضع التجريبي دون أخطاء.
+const fs = require("fs"), path = require("path"), http = require("http"), cp = require("child_process");
+const root = path.join(__dirname, "..");
+let bad = 0;
+const fail = (m) => { console.error("✗ " + m); bad++; };
+const ok = (m) => console.log("✓ " + m);
+
+// 1) بناء كل ملفات الجافاسكربت
+const js = ["app.js", "demo.js", "perf.js", "config.js", "next/shell.js", "next/keys.js"].filter((f) => fs.existsSync(path.join(root, f)));
+for (const f of js) {
+  try { cp.execFileSync(process.execPath, ["--check", path.join(root, f)], { stdio: "pipe" }); ok("syntax " + f); }
+  catch (e) { fail("syntax " + f + "\n" + String(e.stderr || e.message).slice(0, 400)); }
+}
+
+// 2) كل ملف تشير إليه الصفحتان موجود
+for (const page of ["index.html", "next/index.html"]) {
+  const html = fs.readFileSync(path.join(root, page), "utf8");
+  for (const m of html.matchAll(/<(?:script|link)[^>]+(?:src|href)="([^"#?]+)(?:\?[^"]*)?"/g)) {
+    const u = m[1];
+    if (/^(https?:)?\/\//.test(u) || u.startsWith("data:")) continue;
+    const f = u.startsWith("/") ? path.join(root, u) : path.join(root, path.dirname(page), u);
+    if (!fs.existsSync(f)) fail(page + " يشير إلى ملف غير موجود: " + u);
+  }
+  ok("refs " + page);
+}
+
+// 3) المكتبات الثقيلة لا تعود إلى الصفحة (تُحمَّل عند الحاجة من app.js)
+for (const page of ["index.html", "next/index.html"]) {
+  if (/src="\/?vendor\//.test(fs.readFileSync(path.join(root, page), "utf8"))) fail(page + ": مكتبة من vendor/ عادت إلى الصفحة مباشرة؛ حمّلها عبر gaLib في app.js");
+}
+
+// 4) فتح الوضع التجريبي دون أخطاء في الصفحة
+async function smoke() {
+  let chromium;
+  try { chromium = require("playwright").chromium; } catch (e) { console.log("- تخطّي الفتح التجريبي (playwright غير مثبّت)"); return; }
+  const mt = { ".html": "text/html;charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".json": "application/json" };
+  const srv = http.createServer((q, r) => {
+    let u = decodeURIComponent(q.url.split("?")[0]); if (u.endsWith("/")) u += "index.html";
+    const f = path.join(root, u);
+    fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { "content-type": mt[path.extname(f)] || "application/octet-stream" }); r.end(d); });
+  }).listen(0);
+  const port = srv.address().port;
+  const b = await chromium.launch();
+  for (const mode of ["admin", "sub", "1"]) {
+    const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
+    const errs = [], vend = [];
+    p.on("pageerror", (e) => errs.push(e.message));
+    p.on("request", (r) => { if (r.url().includes("/vendor/")) vend.push(r.url()); });
+    await p.goto(`http://localhost:${port}/?demo=${mode}`, { waitUntil: "networkidle" });
+    await p.waitForTimeout(1200);
+    if (errs.length) fail(`demo=${mode}: ${errs[0]}`); else ok(`demo=${mode} بلا أخطاء`);
+    if (vend.length) fail(`demo=${mode}: حُمّلت مكتبات vendor عند الفتح`);
+    await p.close();
+  }
+  await b.close(); srv.close();
+}
+smoke().then(() => { if (bad) { console.error(bad + " فحص فشل"); process.exit(1); } console.log("كل الفحوص نجحت"); }, (e) => { console.error(e); process.exit(1); });

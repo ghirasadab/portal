@@ -3,6 +3,23 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
+  // المكتبات الثقيلة (الصور والـ ZIP والـ QR) لا تُحمَّل عند فتح البوابة، بل أول مرة يلزم فيها أحدها
+  var GA_LIBS = { html2canvas: "/vendor/html2canvas.min.js", qrcode: "/vendor/qrcode.min.js", jszip: "/vendor/jszip.min.js", filesaver: "/vendor/FileSaver.min.js" };
+  var GA_LIB_P = {};
+  function gaLib() {
+    return Promise.all(Array.prototype.map.call(arguments, function (name) {
+      if (!GA_LIB_P[name]) {
+        GA_LIB_P[name] = new Promise(function (res, rej) {
+          var sc = document.createElement("script");
+          sc.src = GA_LIBS[name]; sc.async = true;
+          sc.onload = function () { res(); };
+          sc.onerror = function () { delete GA_LIB_P[name]; sc.remove(); rej(new Error("تعذّر تحميل مكتبة (" + name + "). تأكد من الاتصال وأعد المحاولة.")); };
+          document.head.appendChild(sc);
+        });
+      }
+      return GA_LIB_P[name];
+    }));
+  }
   // البورتال الجديد (/next/): الدخول بالحساب وتقرير المجلس الإلزامي. البوابة القديمة (الجذر) تبقى كما كانت حتى التعميم.
   var NX = !!window.PORTAL_LOGIN;
   if (NX) document.documentElement.classList.add("nx");
@@ -5203,7 +5220,6 @@
   }
   // PDF بصفحات A4: صورة للملف كما يظهر، مقسّمة على الصفحات
   function mrPdfBlob(el) {
-    if (!window.html2canvas) return Promise.reject(new Error("مكتبة الصور غير محمّلة."));
     var holder = document.createElement("div");
     holder.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;background:#fff;direction:rtl";
     var docs = Array.from(el.querySelectorAll("[data-mr-child]"), function (child) {
@@ -5219,8 +5235,7 @@
   }
   // عدة أجزاء في ملف واحد، وكل جزء يبدأ في صفحة جديدة (تقرير الشهر عند المعلم: طالب في كل صفحة)
   function mrPdfMulti(els) {
-    if (!window.html2canvas) return Promise.reject(new Error("مكتبة الصور غير محمّلة."));
-    var pages = [], p = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    var pages = [], p = gaLib("html2canvas").then(function () { return document.fonts && document.fonts.ready; });
     els.forEach(function (el) {
       p = p.then(function () {
         var rect = el.getBoundingClientRect();
@@ -7800,7 +7815,7 @@
   }
 
   function generateInvQRs(idx) {
-    if (typeof QRCode === "undefined") return;
+    if (typeof QRCode === "undefined") return gaLib("qrcode").then(function () { return generateInvQRs(idx); }, function () {});
     var ipnEl = $("qr_ipn_" + idx);
     var vdfEl = $("qr_vdf_" + idx);
     if (ipnEl && !ipnEl.hasChildNodes()) {
@@ -7924,10 +7939,9 @@
     var waUrl = "https://wa.me/" + String(inv.waPhone || "").replace(/\D/g, "") + "?text=" + encodeURIComponent(waMsg);
     function done(txt) { btn.innerHTML = txt; setTimeout(function () { btn.innerHTML = oldText; }, 4500); }
     function openWa() { var w = window.open(waUrl, "_blank"); if (!w) location.href = waUrl; }
-    if (typeof html2canvas === "undefined") { openWa(); return; }
     btn.innerHTML = "⏳ جاري تجهيز الصورة…";
     // الصورة تُسلَّم للحافظة كوعد (Promise) داخل نفس نقرة المستخدم، فيقبلها سفاري وكروم على الموبايل أيضًا
-    var blobP = html2canvas(card, { scale: 2, useCORS: true, backgroundColor: "#ffffff" }).then(function (canvas) {
+    var blobP = gaLib("html2canvas").then(function () { return html2canvas(card, { scale: 2, useCORS: true, backgroundColor: "#ffffff" }); }).then(function (canvas) {
       return new Promise(function (res, rej) { canvas.toBlob(function (b) { b ? res(b) : rej(new Error("تعذّر إنشاء الصورة")); }, "image/png"); });
     });
     var clipP = null;
@@ -7952,7 +7966,7 @@
           if (err && err.name === "AbortError") return done(oldText);
         }
       }
-      if (typeof saveAs !== "undefined") saveAs(blob, file.name);
+      try { await gaLib("filesaver"); saveAs(blob, file.name); } catch (err) {}
       openWa();
       done("⚠ لم تُنسخ الصورة، فحُفظت في جهازك. أرفقها من المعرض");
     } catch (e) {
@@ -7964,11 +7978,12 @@
   // حفظ الفاتورة الفردية كصورة PNG
   window.downloadCardImg = async function (idx, btn) {
     var inv = currentInvoicesLoaded[idx];
-    if (!inv || typeof html2canvas === "undefined") return;
+    if (!inv) return;
     var card = $("invCard_" + idx);
     var oldText = btn.innerHTML;
     btn.innerHTML = "⏳ جاري التجهيز…";
     try {
+      await gaLib("html2canvas", "filesaver");
       var canvas = await html2canvas(card, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
       canvas.toBlob(function (blob) {
         if (typeof saveAs !== "undefined") {
@@ -7998,6 +8013,7 @@
       var invoices = roundInvUp(r.invoices || []);
       if (!invoices.length) throw new Error("لا توجد فواتير لتنزيلها");
 
+      await gaLib("jszip", "filesaver", "html2canvas", "qrcode");
       var zip = new JSZip();
       var temp = document.createElement("div");
       temp.style.position = "fixed"; temp.style.left = "-9999px"; temp.style.top = "0";
@@ -8007,7 +8023,7 @@
         var inv = invoices[i];
         btn.innerHTML = "⏳ تجهيز صورة (" + (i + 1) + "/" + invoices.length + ")…";
         temp.innerHTML = buildInvoiceCard(inv, "zip_" + i);
-        generateInvQRs("zip_" + i);
+        await generateInvQRs("zip_" + i);
 
         var cardEl = temp.querySelector(".inv-card");
         var canvas = await html2canvas(cardEl, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
