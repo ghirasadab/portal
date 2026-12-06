@@ -561,7 +561,9 @@
     // مواعيد الكالندر غير المرتبطة بمجلس، والتقييمات
     var extra = (dayEvents(dateKey) || []).filter(function (e) { return !e.unitKey; }).map(function (e) {
       if (e.kind === "eval") return '<li class="cal-ev" data-eval="' + esc(e.name) + '"><div><div class="nm">تقييم: ' + esc(e.name) + '</div><div class="mt"><b class="tm">' + esc(fmtTime(e.from)) + '</b> — اضغط لكتابة التقييم</div></div><span class="ev-ic">📝</span></li>';
-      return '<li class="cal-ev muted"><div><div class="nm">' + esc(e.title) + '</div><div class="mt"><b class="tm">' + esc(fmtTime(e.from)) + "</b> — موعد في الكالندر لم يُربط بمجلس</div></div></li>";
+      var course = /دورة|دوره/.test(e.title || "");
+      return '<li class="cal-ev muted"><div><div class="nm">' + esc(e.title) + '</div><div class="mt"><b class="tm">' + esc(fmtTime(e.from)) + "</b> — " +
+        (course ? "دورة: أرسل التقرير مباشرة على مجموعة الواتساب" : "موعد في الكالندر لم يُربط بمجلس") + "</div></div></li>";
     }).join("");
     $("unitsToday").innerHTML = (today.length ? today.map(li).join("") : (extra ? "" : '<li class="empty">لا توجد مجالس مجدولة في هذا اليوم.</li>')) + extra;
     $("unitsOther").innerHTML = other.length ? other.map(li).join("") : '<li class="empty">—</li>';
