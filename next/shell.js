@@ -146,10 +146,12 @@
   function copySearch(immediate) {
     var archive = tabs.querySelector('[data-atab="arch"]');
     if (search.hidden || !archive || archive.hidden) return;
-    if (search.value.trim().length >= 2 && !archive.classList.contains("on")) {
+    // الكتابة لا تغادر الصفحة (القائمة تحت الخانة تعرض النتائج)، والانتقال للأرشيف بالإدخال أو من القائمة
+    if (immediate && search.value.trim().length >= 2 && !archive.classList.contains("on")) {
       archive.click();
       search.focus();
     }
+    if (!immediate && !archive.classList.contains("on")) return;
     archiveInput.value = search.value;
     if (immediate) $("aGo").click();
     else archiveInput.dispatchEvent(new Event("input"));
