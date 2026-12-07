@@ -815,7 +815,25 @@
   function onRecentClick(e) {
     var li = e.target.closest("li[data-rkey]"); if (!li) return;
     var u = D.units.filter(function (x) { return x.key === li.getAttribute("data-rkey"); })[0]; if (!u) return;
-    setDate(li.getAttribute("data-rdate")); openUnit(u);
+    var dk = li.getAttribute("data-rdate");
+    setDate(dk);
+    if (D && !D.admin && recLocked(u, dk)) return showRecReport(u, dk);   // انتهت مهلته: يُعرض تقريره للقراءة فقط
+    openUnit(u);
+  }
+  function showRecReport(u, dk) {
+    unit = u; clearMsg();
+    $("app").classList.add("picked");
+    $("empty").hidden = true; $("form").hidden = true; $("evalForm").hidden = true;
+    var head = '<p><b>' + esc(u.title) + "</b> — " + esc(weekdayOf(dk) + " " + fmtDate(dk)) + "</p>";
+    var rec = $("recLock");
+    rec.innerHTML = head + '<div class="note">جارٍ التحميل…</div>'; rec.hidden = false;
+    var done = function (body) { rec.innerHTML = head + '<div class="hist-item" style="text-align:start">' + body + '</div><p class="note">انتهت مهلة تعديل هذا المجلس، وهذا تقريره للقراءة فقط.</p>' +
+      '<button type="button" class="ghost small" id="recBack2">رجوع</button>'; $("recBack2").onclick = function () { rec.hidden = true; closeUnit(); }; };
+    api("history", { unitKey: u.key }).then(function (res) {
+      var r = (res.reports || []).filter(function (x) { var q = String(x.date).trim(), m = q.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        return (m ? m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2) : q.slice(0, 10)) === dk; })[0];
+      done(r ? "<b>" + esc(r.status) + "</b>" + (r.minutes ? " · " + esc(r.minutes) + " دقيقة" : "") + reportHtml(r) : '<div class="note">سُجّل المجلس بلا تقرير مكتوب.</div>');
+    }).catch(function (e) { done('<div class="note">⚠ ' + esc(e.message) + "</div>"); });
   }
 
   /* ---------------- فتح المجلس ---------------- */
