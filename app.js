@@ -787,6 +787,35 @@
     $("unitsToday").innerHTML = (today.length ? today.map(li).join("") : (extra ? "" : '<li class="empty">لا توجد مجالس مجدولة في هذا اليوم.</li>')) + extra;
     $("unitsOther").innerHTML = other.length ? other.map(li).join("") : '<li class="empty">—</li>';
     $("otherHead").hidden = !other.length && !q;
+    renderRecent(list);
+  }
+  // آخر ما سجّله المعلم هذا الشهر (من بيانات الجدول نفسها، بلا طلب إضافي): الأحدث أولًا، والضغط يفتح المجلس في يومه للتعديل
+  function renderRecent(list) {
+    var box = $("unitsRecent"); if (!box) return;
+    var items = [];
+    list.forEach(function (u) {
+      D.dates.forEach(function (d, j) {
+        var st = "", mins = 0, any = false;
+        u.members.forEach(function (m) {
+          var c = m.cells[j]; if (!c || !c[1] || c[1] === "outsideAssignment" || c[1] === "holiday" || c[1] === "ended") return;
+          any = true; st = st || c[1]; if (Number(c[0]) > 0) mins += Number(c[0]);
+        });
+        if (any) items.push({ u: u, d: d, j: j, st: st, mins: mins });
+      });
+    });
+    items.sort(function (a, b) { return a.j !== b.j ? b.j - a.j : (a.u.title < b.u.title ? -1 : 1); });
+    items = items.slice(0, 12);
+    $("recentHead").hidden = !items.length;
+    box.innerHTML = items.map(function (x) {
+      var m = stMeta(x.st);
+      return '<li tabindex="0" data-rkey="' + esc(x.u.key) + '" data-rdate="' + esc(x.d.key) + '"><div><div class="nm">' + esc(x.u.title) + '</div><div class="mt"><b class="tm">' + esc(x.d.weekday + " " + fmtDate(x.d.key)) + "</b> — " +
+        esc(m ? m.label : x.st) + (x.mins ? " · " + numf(x.mins) + " دقيقة" : "") + "</div></div></li>";
+    }).join("");
+  }
+  function onRecentClick(e) {
+    var li = e.target.closest("li[data-rkey]"); if (!li) return;
+    var u = D.units.filter(function (x) { return x.key === li.getAttribute("data-rkey"); })[0]; if (!u) return;
+    setDate(li.getAttribute("data-rdate")); openUnit(u);
   }
 
   /* ---------------- فتح المجلس ---------------- */
@@ -1333,6 +1362,7 @@
     if (u) openUnit(u);
   }
   $("unitsToday").addEventListener("click", onUnitClick);
+  if ($("unitsRecent")) { $("unitsRecent").addEventListener("click", onRecentClick); $("unitsRecent").addEventListener("keydown", function (e) { if (e.key === "Enter") onRecentClick(e); }); }
   $("unitsOther").addEventListener("click", onUnitClick);
   ["unitsToday", "unitsOther"].forEach(function (id) {
     $(id).addEventListener("keydown", function (e) { if (e.key === "Enter") onUnitClick(e); });
