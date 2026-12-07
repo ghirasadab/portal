@@ -6820,7 +6820,7 @@
         if (form.transferKey !== key) { form.transferKey = key; form.transferToken = stTok(); }
         button.disabled = true;
         status.textContent = "جارٍ نقل المجموعة…";
-        api("pfTransferGroup", Object.assign({}, group, { to: target, date: date, token: form.transferToken })).then(function (result) {
+        api("pfTransferGroup", Object.assign({}, group, { to: target, date: date, changeToken: form.transferToken })).then(function (result) {
           if (seq === PF_SEQ) pfOpen("t", r.teacher, true, [result.message].concat(result.warnings || []).join("\n"));
         }).catch(function (error) {
           status.textContent = error.message;
