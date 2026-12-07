@@ -5,6 +5,8 @@
   --green-dark: #0E3B13;
   --orange: #E65100;
   --orange-hover: #BF4400;
+  --btn-primary: #1B5E20;
+  --btn-primary-hover: #14461A;
   --beige: #F5F0E1;
   --mint: #EAF3E6;
   --bg: #F7F4EA;
@@ -26,6 +28,8 @@ html.ga-dark {
   --beige: #1c4422;
   --mint: #1a3f20;
   --green: #8fd096;
+  --btn-primary: #2E7D32;
+  --btn-primary-hover: #388E3C;
   --shadow: none;
 }
 * { box-sizing: border-box; }
@@ -148,8 +152,8 @@ select.st-sel { padding: 6px 8px; font-size: 14px; width: 100%; }
 .confirm { background: #fff4e5; border: 1px solid #f5c58c; color: #7a4100; border-radius: 10px; padding: 8px 12px; margin-top: 14px; font-size: 14px; }
 html.ga-dark .confirm { background: #3a2a10; color: #ffd8a8; border-color: #7a5a20; }
 .actions { margin-top: 14px; }
-.primary { width: 100%; background: var(--orange); color: #fff; border: none; border-radius: 12px; font-family: inherit; font-size: 17px; font-weight: 700; padding: 12px; cursor: pointer; }
-.primary:hover { background: var(--orange-hover); }
+.primary { width: 100%; background: var(--btn-primary); color: #fff; border: none; border-radius: 12px; font-family: inherit; font-size: 17px; font-weight: 700; padding: 12px; cursor: pointer; }
+.primary:hover { background: var(--btn-primary-hover); }
 .primary:disabled { opacity: .6; cursor: default; }
 .primary.confirming { background: var(--danger); }
 .send { margin-top: 14px; display: grid; gap: 8px; }
