@@ -191,6 +191,11 @@
     .link-btn:not(.pf-link):not([data-evb-registration]):not(.light):hover { background: var(--mint); background: color-mix(in srgb, currentColor 15%, var(--card)); }
     #asBar .link-btn:not(.pf-link) { background: rgba(255,255,255,.35); }
     .ghost.small, .primary.small { margin-block: 3px; }
+    /* ثانوي موحّد: .ghost.small بنفس شكل .link-btn (إطار أخضر بخلفية خفيفة وزوايا 10px) */
+    .ghost.small { border-radius: 10px; min-height: 32px; box-sizing: border-box; background: var(--card); background: color-mix(in srgb, currentColor 7%, var(--card)); }
+    .ghost.small:hover { background: color-mix(in srgb, currentColor 15%, var(--card)); }
+    /* خطر: إطار ونص أحمر لأزرار الحذف والإيقاف والإلغاء المؤثر */
+    .btn-danger, .btn-danger.ghost, .btn-danger.link-btn:not(.pf-link) { color: var(--danger, #b3261e) !important; border-color: var(--danger, #b3261e) !important; }
     :is(.link-btn:not(.pf-link):not([data-evb-registration]):not(.light), .ghost.small, .primary.small) + :is(.link-btn:not(.pf-link):not([data-evb-registration]):not(.light), .ghost.small, .primary.small) {
       margin-inline-start: 8px;
     }
@@ -1805,7 +1810,7 @@
     $("crKpis").innerHTML = kpi("رسوم الدورات", money(CRS.total), CRS.rows.length + " رسم", "hl");
     $("crList").innerHTML = CRS.rows.length ? CRS.rows.map(function (x) {
       return '<div class="xrow"><span><b>' + esc(x.course) + "</b><br><small>" + esc(x.familyName || x.family) + " — " + esc(x.family) + (x.note ? " — " + esc(x.note) : "") + "</small></span><b>" + money(x.amount) + "</b>" +
-        '<span><button type="button" class="ghost small" data-ce="' + esc(x.id) + '">تعديل</button> <button type="button" class="ghost small" data-cd="' + esc(x.id) + '">حذف</button></span></div>';
+        '<span><button type="button" class="ghost small" data-ce="' + esc(x.id) + '">تعديل</button> <button type="button" class="ghost small btn-danger" data-cd="' + esc(x.id) + '">حذف</button></span></div>';
     }).join("") : '<div class="note">لا توجد رسوم دورات في هذا الشهر.</div>';
   }
   function renderExp() {
@@ -1831,7 +1836,7 @@
       h += '<div class="xh">' + esc(k[1]) + " — " + money(sum[k[0]] || 0) + "</div>";
       h += rows.map(function (r) {
         return '<div class="xrow"><span><b>' + esc(r.name) + "</b>" + (r.note ? "<br><small>" + esc(r.note) + "</small>" : "") + "</span><b>" + money(r.amount) + "</b><span>" +
-          (r.deduct ? '<span class="badge warn">خصم ' + money(r.deduct) + "</span>" : "") + '</span><span style="white-space:nowrap"><button type="button" class="ghost small" data-xe="' + esc(r.id) + '" aria-label="تعديل">✏️</button> <button type="button" class="ghost small" data-xd="' + esc(r.id) + '" aria-label="حذف">🗑</button></span></div>';
+          (r.deduct ? '<span class="badge warn">خصم ' + money(r.deduct) + "</span>" : "") + '</span><span style="white-space:nowrap"><button type="button" class="ghost small" data-xe="' + esc(r.id) + '" aria-label="تعديل">✏️</button> <button type="button" class="ghost small btn-danger" data-xd="' + esc(r.id) + '" aria-label="حذف">🗑</button></span></div>';
       }).join("");
     });
     var prior = [];
@@ -2130,7 +2135,7 @@
     $("holList").innerHTML = HOL.length ? HOL.map(function (h) {
       return '<div class="inv-family-row"><span class="inv-fname">' + esc(h.name) + " — من " + esc(holTxt(h.start)) + " إلى " + esc(holTxt(h.end)) + '</span>' +
         '<button type="button" class="ghost small" data-act="add" data-hs="' + esc(h.start) + '" data-he="' + esc(h.end) + '">إعادة التطبيق</button> ' +
-        '<button type="button" class="ghost small" data-act="remove" data-hs="' + esc(h.start) + '" data-he="' + esc(h.end) + '">إلغاء</button></div>';
+        '<button type="button" class="ghost small btn-danger" data-act="remove" data-hs="' + esc(h.start) + '" data-he="' + esc(h.end) + '">إلغاء</button></div>';
     }).join("") : '<div class="note">لا توجد عطل مسجَّلة.</div>';
   }
   function holRun(action, payload, wait) {
@@ -3576,7 +3581,7 @@
       '<a class="ghost small" id="wdWa" target="_blank" rel="noopener" style="display:block;text-align:center;padding:9px 0;margin-bottom:8px">💬 مراسلته على واتساب</a>' +
       '<div class="field"><label for="wdNote">ملاحظات</label><textarea id="wdNote" rows="2"></textarea></div>' +
       '<div class="note" id="wdStatusNote" hidden></div>' +
-      '<div class="msg" id="wdMsg" hidden></div><div class="actions"><button type="button" class="ghost" id="wdDel">🗑 حذف من القائمة</button><button type="button" class="primary" id="wdSave">حفظ التعديل</button></div>' +
+      '<div class="msg" id="wdMsg" hidden></div><div class="actions"><button type="button" class="ghost btn-danger" id="wdDel">🗑 حذف من القائمة</button><button type="button" class="primary" id="wdSave">حفظ التعديل</button></div>' +
       // المال
       '<div class="box"><h3>مبلغ الحجز</h3><div id="wdMoney"></div>' +
       '<div class="seg" id="wpKind" style="margin-top:8px"><button type="button" class="on" data-wk="حجز">➕ دفعة حجز</button><button type="button" data-wk="استرداد">↩️ استرداد</button></div>' +
@@ -3744,7 +3749,7 @@
     (e.moves || []).forEach(function (m) {
       h += '<div class="mv"><span>' + esc(m.kind) + "<br><small>" + esc(m.date) + " · عن " + esc(m.month) + (m.method ? " · " + esc(m.method) : "") + (m.note ? " · " + esc(m.note) : "") + "</small></span>" +
         '<b class="' + (m.amount < 0 ? "neg" : "pos") + '">' + wlMoney(m.amount, m.currency) + "</b>" +
-        (m.kind === "نقل إلى رصيد الأسرة" ? "<span></span>" : '<button type="button" class="ghost small" data-wmd="' + esc(m.id) + '" aria-label="حذف الحركة">🗑</button>') + "</div>";
+        (m.kind === "نقل إلى رصيد الأسرة" ? "<span></span>" : '<button type="button" class="ghost small btn-danger" data-wmd="' + esc(m.id) + '" aria-label="حذف الحركة">🗑</button>') + "</div>";
     });
     if (!(e.moves || []).length) h += '<div class="note">لم يُدفع مبلغ للحجز.</div>';
     $("wdMoney").innerHTML = h;
@@ -3864,7 +3869,7 @@
     $("wlCrsList").innerHTML = WL.courses.length ? WL.courses.map(function (c) {
       return '<div class="crow"><span><b>' + esc(c.name) + "</b> " + (c.state === "مفتوحة" ? '<span class="wl-st st2">مفتوحة</span>' : '<span class="wl-st st3">مغلقة</span>') +
         "<br><small>" + (cnt[c.id] || 0) + " في الانتظار" + (c.note ? " · " + esc(c.note) : "") + "</small></span>" +
-        '<span style="white-space:nowrap"><button type="button" class="ghost small" data-wke="' + esc(c.id) + '" aria-label="تعديل">✏️</button> <button type="button" class="ghost small" data-wkd="' + esc(c.id) + '" aria-label="حذف">🗑</button></span></div>';
+        '<span style="white-space:nowrap"><button type="button" class="ghost small" data-wke="' + esc(c.id) + '" aria-label="تعديل">✏️</button> <button type="button" class="ghost small btn-danger" data-wkd="' + esc(c.id) + '" aria-label="حذف">🗑</button></span></div>';
     }).join("") : '<div class="note">لا توجد دورات بعد. أضف أول دورة من النموذج أدناه.</div>';
   }
   function wlCourseEditOpen(id) {
@@ -4433,7 +4438,7 @@
     if (me.tfa) {
       box.innerHTML = '<p><span class="pill ok">مفعّل</span> يصلك رمز على بريدك عند الدخول من جهاز جديد، والأجهزة التي تختار تذكّرها لا يُطلب عليها ' + DEV_DAYS + " يومًا.</p>" +
         '<div class="field"><label for="tfaPw">لإيقافه اكتب كلمة السر</label><input id="tfaPw" type="password" autocomplete="current-password"></div>' +
-        '<div class="msg" id="tfaMsg" hidden></div><div class="actions"><button type="button" class="ghost" id="tfaOff">إيقاف رمز التأكيد</button></div>';
+        '<div class="msg" id="tfaMsg" hidden></div><div class="actions"><button type="button" class="ghost btn-danger" id="tfaOff">إيقاف رمز التأكيد</button></div>';
       $("tfaOff").onclick = function () {
         var b = this; b.disabled = true;
         api("tfaOff", { password: $("tfaPw").value }).then(function () { me.tfa = false; tfaRender(me); })
@@ -4834,7 +4839,7 @@
         '<div class="note">' + esc([x.age, x.gender, x.course].filter(Boolean).join(" · ")) + "</div>" +
         '<div class="note">' + pfTeacherLink(x.teacher, x.teacher || "بلا معلم") + " — " + esc(x.slot || "بلا موعد") + (x.notified ? " · أُبلغ المعلم" : x.teacher ? " · لم يُبلَّغ بعد" : "") + "</div></div>" +
         '<div class="ev-acts" style="flex-direction:column;align-items:flex-end;gap:4px"><button type="button" class="link-btn" data-evbedit="' + esc(x.id) + '">تغيير المعلم أو الموعد</button>' +
-        '<button type="button" class="link-btn" style="color:#b3261e" data-evbcancel="' + esc(x.id) + '">إلغاء التقييم</button></div></div>';
+        '<button type="button" class="link-btn btn-danger" data-evbcancel="' + esc(x.id) + '">إلغاء التقييم</button></div></div>';
     };
     var rowGone = function (x) {
       var why = String(x.bookNote || "").split("\n").filter(function (l) { return /^أُلغي/.test(l); }).pop() || "";
@@ -6009,7 +6014,7 @@
   }
   function pfStopForm(scope, id, name, categories) {
     var family = scope === "family";
-    return '<details class="pf-teacher-edit"><summary class="link-btn">' + (family ? "إيقاف كل مجالس الأسرة" : "إيقاف المجالس") + '</summary>' +
+    return '<details class="pf-teacher-edit"><summary class="link-btn btn-danger">' + (family ? "إيقاف كل مجالس الأسرة" : "إيقاف المجالس") + '</summary>' +
       '<form id="pfStopForm" class="pf-form" data-scope="' + scope + '" data-id="' + esc(id) + '" data-name="' + esc(name) + '">' +
       (!family ? '<label class="field">المجالس<select name="category"><option value="">كل المجالس</option>' +
         (categories.length > 1 ? categories.map(function (cat) { return '<option value="' + esc(cat) + '">' + esc(cat) + '</option>'; }).join("") : "") +
@@ -6165,7 +6170,7 @@
   function pfImmediateStopForm(student) {
     var lessons = student.courses.filter(function (lesson) { return lesson.cat && lesson.column && !lesson.stopped; });
     if (!lessons.length) return "";
-    return '<details class="pf-teacher-edit"><summary class="link-btn">إيقاف درس فورًا</summary>' +
+    return '<details class="pf-teacher-edit"><summary class="link-btn btn-danger">إيقاف درس فورًا</summary>' +
       '<form id="pfImmediateStopForm" class="pf-form"><label class="field">الدرس<select name="lesson" required>' +
       '<option value="">اختر درسًا</option>' + lessons.map(function (lesson) {
         var target = { code: student.code, teacher: lesson.teacher, column: lesson.column, month: lesson.month, groupKey: lesson.groupKey };
@@ -6621,7 +6626,7 @@
                 esc(unit.month) + '" data-group="' + esc(unit.groupKey) + '"';
               return '<li>' + pfStu(member.code, member.name) +
                 (group && r.canSplitCouncil && member.canSplit ? ' <button type="button" class="link-btn" data-pf-council-split' + attr + '>تحويل إلى فردي</button>' : '') +
-                (group && r.canStopMember ? ' <button type="button" class="link-btn" data-pf-council-stop' + attr + '>إيقاف من هذه المجموعة</button>' : '') + '</li>';
+                (group && r.canStopMember ? ' <button type="button" class="link-btn btn-danger" data-pf-council-stop' + attr + '>إيقاف من هذه المجموعة</button>' : '') + '</li>';
             }).join("") + '</ul>' + (r.canEditLesson ? pfLessonForm(unit, unit.code) : '') +
             (group ? pfGroupTransferForm(r, unit) : "") +
             '<p class="note" data-pf-council-status role="status"></p></details></article>';
