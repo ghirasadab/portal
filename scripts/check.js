@@ -84,6 +84,29 @@ async function smoke() {
     }
     await p.close();
   }
+  // قاعدة المحاذاة (docs/ui-rules.md): في كل تبويب للمدير، لا يتجاوز زر أو حقل حدود الحاوية التي هو فيها، ولا تظهر مرورة أفقية
+  for (const w of [420, 1200]) {
+    const p = await b.newPage({ viewport: { width: w, height: 800 } });
+    await p.goto(`http://localhost:${port}/next/?demo=admin`, { waitUntil: "networkidle" }); await p.waitForTimeout(1500);
+    const tabs = await p.$$eval(".portal-drawer [data-atab]", (e) => e.map((t) => t.getAttribute("data-atab")));
+    const bad2 = [];
+    for (const t of tabs) {
+      await p.evaluate((t) => document.querySelector('[data-atab="' + t + '"]').click(), t); await p.waitForTimeout(450);
+      const r = await p.evaluate(() => {
+        const out = [];
+        document.querySelectorAll("#adminView button, #adminView select, #adminView input").forEach((e) => {
+          if (!e.offsetParent || e.type === "checkbox" || e.type === "radio" || e.closest(".portal-drawer, .gdlg, [hidden]")) return;
+          const p = e.parentElement, r = e.getBoundingClientRect(), pr = p.getBoundingClientRect();
+          if (r.width > 40 && (r.left < pr.left - 1 || r.right > pr.right + 1)) out.push((e.id || e.className || e.tagName).toString().slice(0, 30));
+        });
+        return out.slice(0, 3);
+      });
+      if (r.length) bad2.push(`${t}: ${r.join("، ")}`);
+    }
+    const sw = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (bad2.length || sw > 2) fail(`محاذاة (${w}px): ${bad2.join(" | ")}${sw > 2 ? " | مرورة أفقية " + sw : ""}`); else ok(`محاذاة كل التبويبات بعرض ${w}px`);
+    await p.close();
+  }
   await b.close(); srv.close();
 }
 smoke().then(() => { if (bad) { console.error(bad + " فحص فشل"); process.exit(1); } console.log("كل الفحوص نجحت"); }, (e) => { console.error(e); process.exit(1); });
