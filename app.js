@@ -6762,6 +6762,7 @@
       '</section><section class="card"><h3>ملخص الأداء · ' + esc(r.month) + '</h3><div data-pft-stats class="note" aria-live="polite">جارٍ تحميل الملخص…</div></section>';
     return h;
   }
+  document.head.insertAdjacentHTML("beforeend", "<style>.pf-cn summary{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;text-align:start;width:100%}.pf-cn summary b{font-size:14.5px}.pf-cn-m{flex:1 1 100%;font-weight:400;color:var(--text,#222)}.pf-cn-d{font-size:12.5px;font-weight:400;color:var(--muted,#5b6b60)}.pf-cn-w{font-size:12px;font-weight:700;color:#8a5a00;background:#fff3cd;border-radius:999px;padding:1px 8px}</style>");
   function pfTeacherCouncilsHtml(r) {
     if (!r.councils) return "";
     return '<section class="card"><h3>المجالس · ' + esc(r.month) + '</h3>' +
@@ -6769,7 +6770,14 @@
         var units = r.councils.filter(function (unit) { return unit.group === group; });
         return '<h4>' + (group ? "المجموعات" : "المجالس الفردية") + ' (' + units.length + ')</h4>' + (units.length ? units.map(function (unit) {
           var title = unit.cat || (group ? "مجموعة" : "مجلس فردي");
-          return '<article class="pf-kid"><details><summary class="link-btn">' + esc(title) + '</summary>' +
+          var names = unit.members.map(function (m) { return m.name; }).filter(Boolean);
+          var warns = [];
+          if (group && names.length === 1) warns.push("مجموعة بعضو واحد");
+          if (/^[\d\s.]*$/.test(String(unit.cat || "")) && unit.cat) warns.push("تحقق من الفئة");
+          return '<article class="pf-kid pf-cn"><details><summary class="link-btn"><b>' + esc(title) + '</b>' +
+            (names.length ? '<span class="pf-cn-m">' + esc(names.join("، ")) + '</span>' : "") +
+            '<span class="pf-cn-d">' + (unit.days ? esc(unit.days) : "بلا موعد مسجّل") + (group ? " · " + names.length + " طلاب" : "") + '</span>' +
+            warns.map(function (w) { return '<span class="pf-cn-w">⚠ ' + w + "</span>"; }).join("") + '</summary>' +
             '<dl class="kv"><dt>نوع المجلس</dt><dd>' + (group ? "جماعي" : "فردي") +
             '</dd><dt>الموعد المسجّل</dt><dd>' + esc(unit.days || "غير مسجّل") + '</dd>' +
             (unit.rate !== undefined ? '<dt>أجر المعلم للساعة</dt><dd>' + esc(unit.rate === "" ? "غير مسجّل" : unit.rate) + '</dd>' : '') +
