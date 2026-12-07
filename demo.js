@@ -270,6 +270,12 @@
       family.payments.unshift({ date: p.date, amount: amount, month: p.month, method: p.method, notes: p.notes });
       return { saved: true };
     }
+    if (p.action === "pfLessonSchedule") {
+      var sc = demoStudent(p.code).courses.find(function (c) { return c.column === Number(p.column) && c.teacher === p.teacher; });
+      if (!sc) throw new Error("تغيّر الدرس. أعد فتح ملف الطالب.");
+      demoStudents.forEach(function (s) { s.courses.forEach(function (c) { if (c.teacher === sc.teacher && (c === sc || (sc.groupKey && c.groupKey === sc.groupKey))) c.days = p.newDays; }); });
+      return { message: "عُدّل موعد الدرس إلى «" + p.newDays + "» وكُتب في الكالندر. أُخطرت الإدارة.", changed: true };
+    }
     if (!/^(pfFamilyRegister|pfStudentLesson|pfLessonSave|pfPackageSave|pfStopStudent|pfStopFamily|pfStopCouncilMember)$/.test(p.action)) return null;
     if (!manage) throw new Error("ليست لديك صلاحية إدارة الطلاب.");
     if (p.action === "pfStopCouncilMember") {

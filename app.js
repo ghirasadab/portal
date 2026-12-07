@@ -217,7 +217,7 @@
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
   var API_MAX = 3, apiBusy = 0, apiWait = [], apiWaitFg = [];
   var API_READ = /^(myCalendar|teacherAvailability|evBookingForm|ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats|pfImmediateStopPreview|pfLessonChangePreview)$/;
-  var API_LONG = /^(evalRegister|paySave|pfFamilyPay|pfFamilySave|pfFamilyRegister|pfStudentLesson|pfPackageSave|pfLessonSave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall|pfStopStudent|pfStopFamily|pfTransferGroup|pfLessonChangeSave|pfLessonChangeAsk)$/;
+  var API_LONG = /^(evalRegister|paySave|pfFamilyPay|pfFamilySave|pfFamilyRegister|pfStudentLesson|pfPackageSave|pfLessonSave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall|pfStopStudent|pfStopFamily|pfTransferGroup|pfLessonChangeSave|pfLessonChangeAsk|pfLessonSchedule)$/;
   // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
   // القراءات الثقيلة والحفظ والعمليات الطويلة على مهلتها القديمة.
@@ -6129,7 +6129,10 @@
     }).join("");
     var open = PF_LC_REQ ? " open" : "";
     if (teacher) {
-      return '<details class="pf-teacher-edit"><summary class="link-btn">طلب تغيير الدرس</summary>' +
+      return '<details class="pf-teacher-edit"><summary class="link-btn">تعديل موعد المجلس</summary>' +
+        '<form id="pfLessonSched" class="pf-form"><label class="field">الدرس<select name="lesson" required>' + options + '</select></label>' +
+        '<div class="wide" data-ls-body hidden></div><p class="wide note" role="status"></p></form></details>' +
+        '<details class="pf-teacher-edit"><summary class="link-btn">طلب تغيير الدرس</summary>' +
         '<form id="pfLessonAsk" class="pf-form"><label class="field">الدرس<select name="lesson" required>' + options + '</select></label>' +
         '<label class="field wide">التغيير المطلوب (الفئة أو النوع أو المعلم)<textarea name="wanted" rows="3" maxlength="1000" required></textarea></label>' +
         '<div class="wide"><button type="submit" class="primary small">إرسال الطلب إلى الإدارة</button><p class="note" role="status"></p></div></form></details>';
@@ -6138,6 +6141,48 @@
       '<form id="pfLessonChange" class="pf-form"><label class="field">الدرس<select name="lesson" required>' + options + '</select></label>' +
       '<div class="wide" data-lc-body hidden></div><p class="wide note" role="status"></p></form></details>';
   }
+  // المعلم يعدّل موعد مجلسه الثابت بنفسه (أيام وساعة ومدة)؛ تُخطَر الإدارة ولا يحتاج موافقة
+  function pfLsDays(text) {
+    var out = [];
+    PF_CAL_DAYS.forEach(function (n, i) { if (String(text || "").indexOf(n) !== -1 || (n === "الأحد" && /(^|\s)الحد(\s|$)/.test(String(text || "")))) out.push(i); });
+    return out;
+  }
+  document.addEventListener("change", function (event) {
+    var form = event.target.form;
+    if (!form || form.id !== "pfLessonSched" || event.target.name !== "lesson") return;
+    var body = form.querySelector("[data-ls-body]"), status = form.querySelector("[role=status]");
+    status.textContent = "";
+    if (!event.target.value) { body.hidden = true; return; }
+    var t = JSON.parse(event.target.value), cur = pfLsDays(t.days);
+    body.innerHTML = '<p class="note">الدرس الحالي: ' + esc(t.cat) + (t.group ? " (مجموعة)" : " (فردي)") + " · " + esc(t.days || "بلا موعد") + "</p>" +
+      '<div class="field cal-wrap"><label>أيام المجلس</label><div class="cal-days" data-ls-days>' + PF_CAL_DAYS.map(function (n, i) {
+        return '<label><input type="checkbox" value="' + i + '"' + (cur.indexOf(i) !== -1 ? " checked" : "") + "><span>" + n + "</span></label>"; }).join("") + "</div>" +
+      '<div class="row2"><div><label>الساعة</label><input name="calTime" type="time" required></div><div><label>المدة</label><select name="calMin" class="date-sel">' +
+      [30, 45, 60, 90].map(function (m) { return '<option value="' + m + '"' + (m === 60 ? " selected" : "") + ">" + m + " دقيقة</option>"; }).join("") + "</select></div></div></div>" +
+      '<p class="note">' + (t.group ? "هذا مجلس مجموعة، فيتغيّر موعده لكل أعضائها. " : "") + "يسري التعديل فورًا في الكالندر وجدولك، وتصل الإدارة رسالة بالتغيير. لتغيير الفئة أو المعلم استعمل «طلب تغيير الدرس».</p>" +
+      '<button type="submit" class="primary small">حفظ الموعد</button>';
+    body.hidden = false;
+  });
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (!form || form.id !== "pfLessonSched") return;
+    event.preventDefault();
+    var status = form.querySelector("[role=status]"), b = form.querySelector("[type=submit]");
+    if (!form.elements.lesson.value || !b || b.disabled) return;
+    var t = JSON.parse(form.elements.lesson.value);
+    var cd = Array.prototype.map.call(form.querySelectorAll("[data-ls-days] input:checked"), function (i) { return Number(i.value); });
+    var ct = form.elements.calTime.value;
+    if (!cd.length) { status.textContent = "اختر يومًا واحدًا على الأقل."; return; }
+    if (!ct) { status.textContent = "اكتب ساعة المجلس."; return; }
+    var text = cd.map(function (i) { return PF_CAL_DAYS[i]; }).join(" و") + " " + pfCalTimeAr(ct);
+    if (!gaOk("تغيير موعد «" + t.cat + "» إلى: " + text + (t.group ? " (لكل أعضاء المجموعة)" : "") + ". تصل الإدارة رسالة بذلك. متابعة؟")) return;
+    b.disabled = true; status.textContent = "جارٍ حفظ الموعد…";
+    api("pfLessonSchedule", { code: t.code, teacher: t.teacher, column: t.column, month: t.month, groupKey: t.groupKey, calDays: cd.join(","), calTime: ct,
+      calMin: form.elements.calMin.value, newDays: text, changeToken: stTok() }).then(function (result) {
+      STU = null;
+      if (form.isConnected) pfOpen("s", t.code, true, result.message);
+    }).catch(function (error) { status.textContent = error.message; b.disabled = false; });
+  });
   function pfLcVal(form, name) { return form.elements[name] ? form.elements[name].value : ""; }
   document.addEventListener("change", function (event) {
     var form = event.target.form;
