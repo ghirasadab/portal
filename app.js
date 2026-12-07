@@ -2928,7 +2928,7 @@
     seg.insertAdjacentHTML("beforeend", '<button type="button" data-zm="fin">💰 فحص مالي</button><button type="button" data-zm="pkg">📦 باقة الطالب</button>');
     aZ.insertAdjacentHTML("beforeend",
       '<style>#aZ .fin-t{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}#aZ .fin-t th,#aZ .fin-t td{padding:5px 4px;border-top:1px dashed var(--line);text-align:center}#aZ .fin-t td:first-child{text-align:right}' +
-      '#aZ .fin-flag{color:var(--danger);font-size:12px}#aZ .fin-scope{display:flex;flex-direction:column;gap:6px;margin:8px 0}#aZ .fin-scope label{display:flex;gap:6px;align-items:flex-start}</style>' +
+      '#aZ .fin-flag{color:var(--danger);font-size:12px}#aZ .fin-scope{display:grid;gap:8px;margin:10px 0}#aZ .fin-scope label{display:flex;flex-direction:row;gap:10px;align-items:flex-start;margin:0;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;font-weight:400;line-height:1.7}#aZ .fin-scope label:has(input:checked){border-color:var(--green);background:rgba(46,125,50,.09)}#aZ .fin-scope input[type=radio]{width:18px!important;height:18px;flex:none;margin:4px 0 0;padding:0;accent-color:var(--green)}#aZ .fin-scope b{display:block;color:var(--green);font-size:15px}#aZ .fin-scope span{flex:1;min-width:0;font-size:14px}</style>' +
       '<section class="card" id="zFin" hidden><h2>الفحص المالي للأسرة</h2>' +
       '<div class="field"><label for="zvQ">الأسرة (باسم ولي الأمر أو المعرّف أو اسم طالب)</label><input id="zvQ" type="search" autocomplete="off" placeholder="مثال: أماني أو س.0001"></div>' +
       '<div id="zvRes"></div><div id="zvOut" class="money" hidden></div>' +
@@ -2938,8 +2938,8 @@
       '<div id="zpRes"></div><div class="picked" id="zpPicked" hidden></div>' +
       '<div id="zpBox" hidden><div class="row2"><div class="field"><label for="zpNew">عدد مجالس الباقة الجديد</label><input id="zpNew" inputmode="decimal" placeholder="مثال: 8"></div>' +
       '<div class="field"><label for="zpPrice">سعر المجلس الجديد</label><input id="zpPrice" inputmode="decimal" placeholder="مثال: 125"></div></div>' +
-      '<div class="fin-scope"><label><input type="radio" name="zpScope" value="month" checked><span><b>هذا الشهر فقط</b> — تعود الباقة والسعر السابقان عند قفل الشهر.</span></label>' +
-      '<label><input type="radio" name="zpScope" value="always"><span><b>من الآن وما بعده</b> — تبقى الباقة والسعر الجديدان في الأشهر القادمة.</span></label></div>' +
+      '<div class="fin-scope"><label><input type="radio" name="zpScope" value="month" checked><span><b>هذا الشهر فقط</b>تعود الباقة والسعر السابقان عند قفل الشهر.</span></label>' +
+      '<label><input type="radio" name="zpScope" value="always"><span><b>من الآن وما بعده</b>تبقى الباقة والسعر الجديدان في الأشهر القادمة.</span></label></div>' +
       '<div class="confirm" id="zpConfirm" hidden></div><div class="actions"><button type="button" class="primary" id="zpBtn">حفظ الباقة</button></div>' +
       '<div class="note">يتغير عدد المجالس أو سعر المجلس في «الأسر والطلاب» فتتغير فاتورة الشهر، ولا يتغير أجر المعلم (يُحسب من أجر ساعته في شيته حسب فردي أو مجموعة)، والمجالس المرحّلة من الشهور المقفولة تبقى بسعرها القديم، ويُسجَّل كل تعديل في تبويب «سجل تعديل الباقات». الفواتير التي أُرسلت للأسرة قبل التعديل لا تتغير وحدها.</div></div></section>' +
       '<section class="card" id="zPkgFam" hidden><h2>تعديل سعر المجلس لأسرة</h2>' +
@@ -2948,8 +2948,8 @@
       '<div class="row2"><div class="field"><label for="zgAll">سعر موحَّد لكل الطلاب</label><input id="zgAll" inputmode="decimal" placeholder="مثال: 125"></div>' +
       '<div class="field"><label>&nbsp;</label><button type="button" class="ghost" id="zgApply">تطبيق على الكل</button></div></div>' +
       '<div id="zgKids"></div>' +
-      '<div class="fin-scope"><label><input type="radio" name="zgScope" value="month" checked><span><b>هذا الشهر فقط</b> — يعود السعر السابق عند قفل الشهر.</span></label>' +
-      '<label><input type="radio" name="zgScope" value="always"><span><b>من الآن وما بعده</b></span></label></div>' +
+      '<div class="fin-scope"><label><input type="radio" name="zgScope" value="month" checked><span><b>هذا الشهر فقط</b>يعود السعر السابق عند قفل الشهر.</span></label>' +
+      '<label><input type="radio" name="zgScope" value="always"><span><b>من الآن وما بعده</b>يبقى السعر الجديد في الأشهر القادمة.</span></label></div>' +
       '<div class="confirm" id="zgConfirm" hidden></div><div class="actions"><button type="button" class="primary" id="zgBtn">حفظ الأسعار</button></div>' +
       '<div class="note">يمكنك تعديل سعر كل طالب على حدة، أو تطبيق سعر واحد على الجميع ثم تعديل من تشاء. لا يُحفظ إلا من تغيّر سعره، ويُتخطّى الطالب الموقوف. أجر المعلم لا يتغير.</div></div></section>');
 
