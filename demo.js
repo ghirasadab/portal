@@ -449,7 +449,7 @@
     if (p.action === "msgHide") { DEMO_MSGS.forEach(function (m) { if (m.id === p.id) m.hidden.push("me"); }); return { saved: true }; }
     throw new Error("غير متاح في التجربة.");
   }
-  var DEMO_RECOPEN = {};
+  var DEMO_RECOPEN = {}; var DEMO_LINK = "";
   // مواعيد التعويض (وهمية): تأجيل من المعلم قبل ثلاثة أيام بلا موعد تعويض
   var DEMO_MK = [];
   // للتجربة بصفة معلم من حسابه: رمز يبدأ بـ S1. في localStorage
@@ -524,11 +524,13 @@
           if (/^wl/.test(p.action)) { try { return ok(WLD.call(p)); } catch (err) { return ok(Promise.reject(err)); } }
           if (p.action === "search") return ok({ ok: true, reports: [{ date: key(today), teacher: "أ. معلم تجريبي", unit: "طالب تجريبي أول", status: "حضر", minutes: "60", studied: "قصيدة الأطلال.", homework: "حفظ خمسة أبيات.", by: "المعلم" }] });
         }
+        if (p.action === "calLink") { DEMO_LINK = p.unitKey || ""; return ok({ ok: true, linked: true }); }
         if (p.action === "init") {
           var sch = {}; sch[key(today)] = [{ from: "17:00", to: "18:00", mins: 60, title: DATA.units[1].title, kind: "session", unitKey: DATA.units[1].key },
             { from: "15:00", to: "15:45", mins: 45, title: DATA.units[0].title, kind: "session", unitKey: DATA.units[0].key },
             { from: "18:30", to: "19:00", mins: 30, title: "تقييم يوسف علي", kind: "eval", name: "يوسف علي" },
-            { from: "19:00", to: "19:45", mins: 45, title: "مجلس قرآن — " + DATA.units[3].title, kind: "session", unitKey: DATA.units[3].key }];
+            { from: "19:00", to: "19:45", mins: 45, title: "مجلس قرآن — " + DATA.units[3].title, kind: "session", unitKey: DATA.units[3].key },
+            { from: "20:00", to: "20:45", mins: 45, title: "مجلس محمد الزواوي", kind: "session", unitKey: DEMO_LINK || undefined }];
           var d2 = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2); sch[key(d2)] = [{ from: "16:00", to: "17:00", mins: 60, title: DATA.units[2] ? DATA.units[2].title : DATA.units[0].title, kind: "session", unitKey: (DATA.units[2] || DATA.units[0]).key }];
           var nf = {}, nm = new Date(today.getFullYear(), today.getMonth() + 1, 6); nf[DATA.units[1].key] = key(nm);
           return ok(JSON.parse(JSON.stringify(Object.assign({ ok: true, admin: ADMIN_DEMO, schedule: sch, nextFirst: nf, recLimitH: 12, recOpen: DEMO_RECOPEN, makeups: DEMO_MK, mkLastDay: 25 }, DATA, demoSessionTeacher() ? { role: "teacher" } : {}, ADMIN_DEMO ? { teacher: p.as } : {}))));
