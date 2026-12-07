@@ -2871,7 +2871,7 @@
       '<div class="field"><label for="zPrice">سعر المجلس</label><input id="zPrice" inputmode="decimal" placeholder="0 = تطوّع"></div></div>' +
       '<div class="confirm" id="zResConfirm" hidden></div><div class="actions"><button type="button" class="primary" id="zResumeBtn">إعادة التفعيل</button></div>' +
       '<div class="note">تُضاف قيمة الباقة إلى فاتورة الأسرة لهذا الشهر. بعد التفعيل أضِفه إلى معلمه.</div></div>' +
-      '<div class="actions"><button type="button" class="ghost small" id="zToTeacher" hidden>➕ إضافته إلى معلم الآن</button></div></section>' +
+      '<div class="actions"><button type="button" class="primary small" id="zToTeacher" hidden>➕ إضافته إلى معلم الآن</button></div></section>' +
       // أسرة
       '<section class="card" id="zFamCard" hidden><h2>إيقاف أسرة كاملة أو إعادة تفعيلها</h2>' +
       '<div class="field"><label for="zfQ">الأسرة (باسم ولي الأمر أو المعرّف أو اسم طالب)</label><input id="zfQ" type="search" autocomplete="off" placeholder="مثال: أماني أو س.0001"></div>' +
@@ -4763,7 +4763,7 @@
   (function buildEvBooked() {
     if (!NX || !$("aEvals")) return;
     $("aEvals").insertAdjacentHTML("afterbegin", '<section class="card" id="evbCard"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">التقييمات المحجوزة</h2>' +
-      '<button type="button" class="ghost small" id="evbNew">➕ حجز يدوي</button></div><p class="note">تصل من فورم التسجيل في الموقع وحدها، ويُبلَّغ المعلم بالبريد. الحجز اليدوي للحالات التي تأتي من خارج الموقع.</p>' +
+      '<button type="button" class="primary small" id="evbNew">➕ حجز يدوي</button></div><p class="note">تصل من فورم التسجيل في الموقع وحدها، ويُبلَّغ المعلم بالبريد. الحجز اليدوي للحالات التي تأتي من خارج الموقع.</p>' +
       '<div id="evbForm"></div><div id="evbList"><div class="loading">جارٍ التحميل…</div></div></section>');
   })();
   // نسخة محفوظة في المتصفح: تظهر القائمة فورًا من آخر فتح، ثم تتحدث من الخادم في الخلفية
@@ -6015,7 +6015,7 @@
         (categories.length > 1 ? categories.map(function (cat) { return '<option value="' + esc(cat) + '">' + esc(cat) + '</option>'; }).join("") : "") +
         '</select></label>' : "") +
       '<label class="field">يسري<select name="when"><option value="next">من الشهر القادم</option><option value="now">من الآن</option></select></label>' +
-      '<label class="field wide">السبب (اختياري)<input name="reason" maxlength="500"></label><div class="wide"><button type="submit" class="ghost small">تأكيد الإيقاف</button>' +
+      '<label class="field wide">السبب (اختياري)<input name="reason" maxlength="500"></label><div class="wide"><button type="submit" class="primary small">تأكيد الإيقاف</button>' +
       '<p class="note" data-stop-result role="status" style="white-space:pre-line"></p></div></form></details>';
   }
 
@@ -6037,7 +6037,7 @@
       return '<details class="pf-teacher-edit"><summary class="link-btn">طلب تغيير الدرس</summary>' +
         '<form id="pfLessonAsk" class="pf-form"><label class="field">الدرس<select name="lesson" required>' + options + '</select></label>' +
         '<label class="field wide">التغيير المطلوب (الفئة أو النوع أو المعلم)<textarea name="wanted" rows="3" maxlength="1000" required></textarea></label>' +
-        '<div class="wide"><button type="submit" class="ghost small">إرسال الطلب إلى الإدارة</button><p class="note" role="status"></p></div></form></details>';
+        '<div class="wide"><button type="submit" class="primary small">إرسال الطلب إلى الإدارة</button><p class="note" role="status"></p></div></form></details>';
     }
     return '<details class="pf-teacher-edit"' + open + '><summary class="link-btn">تغيير الدرس (الفئة أو النوع أو المعلم)</summary>' +
       '<form id="pfLessonChange" class="pf-form"><label class="field">الدرس<select name="lesson" required>' + options + '</select></label>' +
@@ -6130,7 +6130,7 @@
       (p.warnings || []).forEach(function (w) { h += '<p class="note">⚠ ' + esc(w) + "</p>"; });
       if (p.needsGroupConfirm) h += '<p><label><input name="confirmGroup" type="checkbox" required> تطبيق التعديل على جميع طلاب المجموعة</label></p>';
       if (p.family && p.canPrice) { form.elements.newPrice.disabled = false; form.elements.newPrice.value = form.elements.newPrice.defaultValue = p.family.price; h += '<p class="note">سعر المجلس الحالي على الأسرة: ' + esc(p.family.price) + " (يُعدَّل أعلاه إن لزم، ويسري على هذا الشهر).</p>"; }
-      h += '<button type="submit" class="ghost small">تأكيد تغيير الدرس</button>';
+      h += '<button type="submit" class="primary small">تأكيد تغيير الدرس</button>';
       review.innerHTML = h; review.hidden = false; status.textContent = "";
     }).catch(function (error) { stopWait(); status.textContent = "⚠ " + error.message + " — اضغط «معاينة الأثر» مرة أخرى."; }).finally(function () { button.disabled = false; });
   });
@@ -6198,7 +6198,7 @@
         '<label class="field">سعر المجلس بعد الإيقاف<input name="price" type="number" min="0" max="10000" step=".01" required value="' + esc(p.price) + '"></label>' +
         '<label class="field">تطبيق الباقة والسعر<select name="scope"><option value="month">هذا الشهر فقط</option><option value="always">هذا الشهر والأشهر التالية</option></select></label>' +
         '<label class="field">السبب (اختياري)<input name="reason" maxlength="500"></label>' +
-        '<p data-stop-total aria-live="polite"></p><button type="submit" class="ghost small">تأكيد إيقاف الدرس وحفظ الحساب</button>';
+        '<p data-stop-total aria-live="polite"></p><button type="submit" class="primary small">تأكيد إيقاف الدرس وحفظ الحساب</button>';
       review.hidden = false;
       message.textContent = "";
       pfImmediateStopTotal(form);
@@ -6365,7 +6365,7 @@
       var options = function (values, selected) {
         return values.map(function (value) { return '<option' + (value === selected ? ' selected' : '') + '>' + esc(value) + '</option>'; }).join("");
       };
-      card.insertAdjacentHTML("beforeend", '<div class="actions"><button type="button" class="ghost" data-pf-payment>إضافة دفعة</button>' +
+      card.insertAdjacentHTML("beforeend", '<div class="actions"><button type="button" class="primary small" data-pf-payment>إضافة دفعة</button>' +
         (m.month && m.remaining > 0 ? '<button type="button" class="ghost" data-pf-payment="full">تسجيل سداد المتبقي</button>' : '') +
         '</div><form class="pf-family-pay" hidden><div class="row2">' +
         '<div class="field"><label for="pfPayAmount">المبلغ (' + (m.usd ? 'دولار' : 'جنيه') + ')</label><input id="pfPayAmount" name="amount" type="number" min="0.01" step="any" required></div>' +
@@ -6638,7 +6638,7 @@
       '</select></label><label>تاريخ النقل <input name="date" type="date" required min="' +
       esc(profile.groupTransferDate) + '" value="' + esc(profile.groupTransferDate) + '"></label>' +
       '<p class="note">تنتقل المجموعة بأعضائها وموعدها المسجّل. تبقى المجالس المسجّلة لدى المعلم السابق.</p>' +
-      '<button type="submit" class="ghost small">نقل المجموعة</button><p class="note" role="status"></p></form></details>';
+      '<button type="submit" class="primary small">نقل المجموعة</button><p class="note" role="status"></p></form></details>';
   }
   function pfBindTeacher(inn, r, seq) {
     pfBindEdits(inn, "t", r, seq);
