@@ -422,3 +422,9 @@ html.ga-dark .inv-card-foot { background: var(--mint); }
 .pf-teacher-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; margin: 12px 0; }
 .pf-teacher-students { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px 20px; padding-inline-start: 20px; }
 #pfWrap bdi { overflow-wrap: anywhere; }
+/* حقول الاختيار داخل .field لا تتجاوز عرض حقلها */
+.field > select.date-sel, .cal-wrap select.date-sel { min-width: 0; max-width: 100%; box-sizing: border-box; }
+#wkState { width: 100%; min-width: 0; box-sizing: border-box; }
+/* اسم المعلم وأزراره في خلية الجدول: يلتفّ الزر إلى سطر ثانٍ بدل أن يتراكب على العمود المجاور */
+.t-cell .link-btn { white-space: nowrap; }
+.t-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; }

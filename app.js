@@ -1502,8 +1502,8 @@
   function cnt(t, k) { return t.counts ? (t.counts[k] || 0) : 0; }
   function badgesOf(t) { return (t.onLeave ? '<span class="badge">إجازة</span>' : "") + (t.stopAfter ? '<span class="badge warn">يتوقف بعد ' + esc(t.stopAfter) + "</span>" : ""); }
   function tBtn(t, attr) {
-    return pfTeacherLink(t.name) + badgesOf(t) + ' <button type="button" class="link-btn" ' +
-      attr + '="' + esc(t.name) + '">' + (attr === "data-t" ? "فتح الجدول" : "تفاصيل المجالس") + "</button>";
+    return '<span class="t-cell">' + pfTeacherLink(t.name) + badgesOf(t) + ' <button type="button" class="link-btn" ' +
+      attr + '="' + esc(t.name) + '">' + (attr === "data-t" ? "فتح الجدول" : "تفاصيل المجالس") + "</button></span>";
   }
 
   // الإحصاءات: لكل معلم عدد المجالس والساعات والتقييمات والحالات
@@ -2380,7 +2380,7 @@
         '<div class="note">يتكرر أسبوعيًا في كالندر المعلم وفي كالندر البورتال، ويُزال تلقائيًا عند إيقاف الطالب أو نقله.</div></div></div>';
     };
     $("adminView").insertAdjacentHTML("beforeend",
-      '<style>#aStu .row2{grid-template-columns:repeat(2,minmax(0,1fr))}.cal-days{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.cal-days label{margin:0;cursor:pointer}.cal-days input{position:absolute;opacity:0;pointer-events:none}.cal-days span{display:inline-block;padding:6px 12px;border:1px solid var(--line,#cfd8cf);border-radius:999px;background:#fff;font-size:13px}.cal-days input:checked+span{background:#1B5E20;border-color:#1B5E20;color:#fff}.cal-days input:focus-visible+span{outline:2px solid #E65100}#aStu input:not([type=checkbox]),#aStu select{width:100%;box-sizing:border-box}</style>' +
+      '<style>#aStu .row2{grid-template-columns:repeat(2,minmax(0,1fr))}.cal-days{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.cal-days label{margin:0;cursor:pointer}.cal-days input{position:absolute;opacity:0;pointer-events:none}.cal-days span{display:inline-block;padding:6px 12px;border:1px solid var(--line,#cfd8cf);border-radius:999px;background:#fff;font-size:13px}.cal-days input:checked+span{background:#1B5E20;border-color:#1B5E20;color:#fff}.cal-days input:focus-visible+span{outline:2px solid #E65100}#aStu input:not([type=checkbox]),#aStu select{width:100%;box-sizing:border-box}.cal-wrap .row2>div{min-width:0}.cal-wrap .row2 select{margin:0}</style>' +
       '<div id="aStu" hidden><section class="card"><div class="seg" id="stSeg"><button type="button" class="on" data-stm="new">🆕 طالب جديد</button><button type="button" data-stm="add">➕ إضافة إلى معلم</button><button type="button" data-stm="move">🔁 نقل إلى معلم آخر</button><button type="button" data-stm="leave">🔀 تحويل إلى فردي</button></div></section>' +
       '<div id="stLoading" class="loading">جارٍ تحميل الطلاب والأسر…</div>' +
       // طالب جديد
