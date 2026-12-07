@@ -162,6 +162,11 @@ html.ga-dark .ok-line { color: #8fd096; }
 /* صفحة المدير */
 .as-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--orange); color: #fff; border-radius: 12px; padding: 8px 14px; margin-bottom: 14px; font-size: 14px; }
 .as-bar select { font-family: inherit; font-size: 14px; border-radius: 8px; border: none; padding: 4px 8px; }
+/* شريط «أنت تعمل بصفة المدير»: الأزرار مجموعة واحدة على الطرف الآخر (ألوانها في كتلة الأنماط داخل app.js) */
+.as-bar { padding: 10px 14px; gap: 10px 12px; }
+.as-bar > span:first-child { font-weight: 600; }
+.as-bar select { min-height: 34px; font-weight: 600; }
+.as-bar #asHome { margin-inline-start: auto; }
 .link-btn.light { color: #fff; text-decoration: underline; }
 .admin-tabs { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .admin-tabs .spacer { flex: 1; }

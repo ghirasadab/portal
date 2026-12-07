@@ -38,6 +38,9 @@ body.is-admin .admin-tabs .date-sel, body.is-admin .admin-tabs .ghost { width: 1
   line-height: 1;
 }
 .portal-drawer > #navBtn:hover { background: rgba(128,128,128,.16); }
+/* زر الطي والفتح ثابت أعلى الشريط: لا يتحرك حين يتمرّر الشريط من الداخل (عند اختيار تبويب بعيد مثلًا) */
+.portal-drawer > #navBtn { position: sticky; top: 0; z-index: 5; box-shadow: 0 6px 0 -1px var(--side, var(--card)); background: var(--side, var(--card)); }
+.portal-drawer > #navBtn:hover { background: var(--side-on, rgba(128,128,128,.3)); }
 body.has-portal-nav {
   --portal-nav-width: 56px;
   --portal-nav-gap: 14px;
