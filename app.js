@@ -2370,10 +2370,17 @@
         '<select id="' + p + 'Target" class="date-sel" style="width:100%;margin-top:6px" hidden></select></div>' +
         '<div id="' + p + 'NewUnit"><div class="row2"><div class="field"><label for="' + p + 'Cat">فئة المجلس</label><input id="' + p + 'Cat" placeholder="مجلس فردي"></div>' +
         '<div class="field"><label for="' + p + 'Rate">أجر الساعة للمعلم</label><input id="' + p + 'Rate" inputmode="decimal" value="70"></div></div>' +
-        '<div class="field" id="' + p + 'DaysWrap"><label for="' + p + 'Days">المواعيد (اختياري)</label><input id="' + p + 'Days" placeholder="مثال: الأحد والأربعاء 5:00م"></div></div>';
+        '<div class="field" id="' + p + 'DaysWrap"><label for="' + p + 'Days">المواعيد (اختياري)</label><input id="' + p + 'Days" placeholder="مثال: الأحد والأربعاء 5:00م"></div>' +
+        '<div class="field cal-wrap" id="' + p + 'CalWrap"><label>موعد ثابت في الكالندر (اختياري)</label>' +
+        '<div class="cal-days" id="' + p + 'CalDays">' + ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"].map(function (n, i) {
+          return '<label><input type="checkbox" value="' + i + '"><span>' + n + "</span></label>";
+        }).join("") + "</div>" +
+        '<div class="row2"><div><label for="' + p + 'CalTime">الساعة</label><input id="' + p + 'CalTime" type="time"></div>' +
+        '<div><label for="' + p + 'CalMin">المدة</label><select id="' + p + 'CalMin" class="date-sel"><option value="30">30 دقيقة</option><option value="45">45 دقيقة</option><option value="60" selected>60 دقيقة</option><option value="90">90 دقيقة</option></select></div></div>' +
+        '<div class="note">يتكرر أسبوعيًا في كالندر المعلم وفي كالندر البورتال، ويُزال تلقائيًا عند إيقاف الطالب أو نقله.</div></div></div>';
     };
     $("adminView").insertAdjacentHTML("beforeend",
-      '<style>#aStu .row2{grid-template-columns:repeat(2,minmax(0,1fr))}#aStu input:not([type=checkbox]),#aStu select{width:100%;box-sizing:border-box}</style>' +
+      '<style>#aStu .row2{grid-template-columns:repeat(2,minmax(0,1fr))}.cal-days{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.cal-days label{margin:0;cursor:pointer}.cal-days input{position:absolute;opacity:0;pointer-events:none}.cal-days span{display:inline-block;padding:6px 12px;border:1px solid var(--line,#cfd8cf);border-radius:999px;background:#fff;font-size:13px}.cal-days input:checked+span{background:#1B5E20;border-color:#1B5E20;color:#fff}.cal-days input:focus-visible+span{outline:2px solid #E65100}#aStu input:not([type=checkbox]),#aStu select{width:100%;box-sizing:border-box}</style>' +
       '<div id="aStu" hidden><section class="card"><div class="seg" id="stSeg"><button type="button" class="on" data-stm="new">🆕 طالب جديد</button><button type="button" data-stm="add">➕ إضافة إلى معلم</button><button type="button" data-stm="move">🔁 نقل إلى معلم آخر</button><button type="button" data-stm="leave">🔀 تحويل إلى فردي</button></div></section>' +
       '<div id="stLoading" class="loading">جارٍ تحميل الطلاب والأسر…</div>' +
       // طالب جديد
@@ -2451,7 +2458,8 @@
     $("aStu").addEventListener("input", function (e) { if (e.target.id !== "suQ" && e.target.id !== "snFamQ") stDisarm(); });
     $("snSave").addEventListener("click", stRegister);
     $("stDoneAgain").addEventListener("click", function () {
-      ["snName", "snAge", "snParent", "snPhone", "snPkg", "snPrice", "snPDays", "snFee", "snCat", "snDays"].forEach(function (k) { $(k).value = ""; });
+      ["snName", "snAge", "snParent", "snPhone", "snPkg", "snPrice", "snPDays", "snFee", "snCat", "snDays", "snCalTime"].forEach(function (k) { $(k).value = ""; });
+      $("snCalDays").querySelectorAll("input").forEach(function (i) { i.checked = false; });
       $("snStart").value = (AD && AD.today) || ""; $("snTeacher").value = ""; $("snMode").value = "single"; $("snRate").value = 70;
       stFam = null; $("snFamPicked").hidden = true; stInfo = null; stModeUI("sn");
       if (PF_STU_PANEL && PF_STU_PANEL.kind === "f") pfStuSelectFamily(PF_STU_PANEL.family);
@@ -2574,7 +2582,7 @@
     var m = $(p + "Mode").value, tg = $(p + "Target");
     tg.hidden = !(m === "join" || m === "pair");
     $(p + "NewUnit").hidden = m === "join";
-    $(p + "DaysWrap").hidden = m === "pair";
+    $(p + "DaysWrap").hidden = m === "pair"; $(p + "CalWrap").hidden = m === "pair";
     if (!tg.hidden) {
       var info = p === "sn" ? stInfo : (stPick ? stPick._info : null);
       var items = !info ? [] : m === "join" ? info.groups.map(function (g) { return [g.start, g.label]; }) : info.singles.map(function (x) { return [x.code, x.label]; });
@@ -2621,23 +2629,33 @@
         .then(function (r) { box.textContent = r.message || ""; }).catch(function (e) { box.textContent = "⚠ " + e.message; });
     }, 500);
   }
+  var CAL_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+  function calTimeAr(t) { var h = Number(t.slice(0, 2)), m = t.slice(3, 5); return (h % 12 || 12) + ":" + m + (h >= 12 ? "م" : "ص"); }
   function stUnitData(p) {
     var m = $(p + "Mode").value, d = { teacher: $(p + "Teacher").value, mode: m, category: $(p + "Cat").value.trim(), rate: digits($(p + "Rate").value), days: $(p + "Days").value.trim() };
     if (m === "join") d.groupStart = $(p + "Target").value;
     if (m === "pair") d.pairCode = $(p + "Target").value;
+    if (m !== "join" && m !== "pair") {
+      var cd = Array.prototype.map.call($(p + "CalDays").querySelectorAll("input:checked"), function (i) { return i.value; }), ct = $(p + "CalTime").value;
+      if (cd.length && ct) {
+        d.calDays = cd.join(","); d.calTime = ct; d.calMin = $(p + "CalMin").value;
+        if (!d.days) d.days = cd.map(function (i) { return CAL_DAYS[i]; }).join(" و") + " " + calTimeAr(ct);
+      }
+    }
     return d;
   }
   function stUnitCheck(p, d) {
     if (!d.teacher) return "اختر المعلم.";
     if (d.mode === "join" && !d.groupStart) return "اختر المجموعة.";
     if (d.mode === "pair" && !d.pairCode) return "اختر الطالب الفردي.";
+    if (d.mode !== "join" && d.mode !== "pair" && ($(p + "CalDays").querySelector("input:checked") ? !$(p + "CalTime").value : !!$(p + "CalTime").value)) return "للموعد الثابت اختر يومًا واحدًا على الأقل وحدّد الساعة، أو اترك الحقلين فارغين.";
     if (d.mode !== "join" && (d.rate === "" || isNaN(Number(d.rate)))) return "اكتب أجر الساعة للمعلم (0 إن كان تطوّعًا).";
     return "";
   }
   function stUnitTxt(p, d) {
     return d.mode === "join" ? "ينضم إلى " + $(p + "Target").options[$(p + "Target").selectedIndex].text
       : d.mode === "pair" ? "مع " + $(p + "Target").options[$(p + "Target").selectedIndex].text + " ليصيرا مجموعة"
-      : (d.mode === "newgroup" ? "مجموعة جديدة" : "مجلس فردي") + " بأجر " + d.rate + " للساعة";
+      : (d.mode === "newgroup" ? "مجموعة جديدة" : "مجلس فردي") + " بأجر " + d.rate + " للساعة" + (d.calDays ? "، ويُكتب موعده الأسبوعي (" + d.days + ") في الكالندر" : "");
   }
   function stRegister() {
     if (stBusy || !STU) return;
@@ -5645,7 +5663,8 @@
         $("stSeg").querySelector('[data-stm="new"]').hidden = true;
         $("stSeg").parentElement.hidden = false;
         $("suQ").parentElement.hidden = $("lvQ").parentElement.hidden = true;
-        ["suTeacher", "suFrom", "suCat", "suDays", "lvStart"].forEach(function (key) { $(key).value = ""; });
+        ["suTeacher", "suFrom", "suCat", "suDays", "lvStart", "suCalTime"].forEach(function (key) { $(key).value = ""; });
+        $("suCalDays").querySelectorAll("input").forEach(function (i) { i.checked = false; });
         $("suMode").value = "single"; $("suRate").value = $("lvRate").value = $("lvOther").value = 70;
         suPick(id);
         lvPick(id);
