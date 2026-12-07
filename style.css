@@ -237,7 +237,7 @@ html.ga-dark .tab.on { color: #0b2210; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .units .tm { color: var(--green); font-weight: 700; }
 .units li.cal-ev { cursor: pointer; }
-.units li.cal-ev.muted { opacity: .7; cursor: default; }
+.units li.cal-ev.muted { cursor: default; } .units li.cal-ev.muted .nm, .units li.cal-ev.muted .mt { opacity: .7; }
 .units .ev-ic { font-size: 18px; }
 
 /* ======================= الفواتير ======================= */

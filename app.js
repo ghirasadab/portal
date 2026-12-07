@@ -201,6 +201,7 @@
     }
     #aZ.pf-z #zToTeacher { display: none !important; }
     .ev-acts { gap: 8px !important; flex-wrap: wrap; }
+    .cal-ev .calink-box { margin-top: 8px; display: grid; gap: 8px; } .cal-ev .calink-box[hidden] { display: none; } .calink-box select, .calink-box .field { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; } .calink-box .actions { justify-content: flex-start; gap: 8px; }
     .ev-acts > :is(.link-btn, .ghost, .primary) { margin-inline-start: 0 !important; }
   </style>`);
   var TOKEN_KEY = "ga-portal-token";
@@ -770,7 +771,8 @@
       if (e.kind === "eval") return '<li class="cal-ev" data-eval="' + esc(e.name) + '"><div><div class="nm">تقييم: ' + esc(e.name) + '</div><div class="mt"><b class="tm">' + esc(fmtTime(e.from)) + '</b> — اضغط لكتابة التقييم</div></div><span class="ev-ic">📝</span></li>';
       var course = /دورة|دوره/.test(e.title || "");
       return '<li class="cal-ev muted"><div><div class="nm">' + esc(e.title) + '</div><div class="mt"><b class="tm">' + esc(fmtTime(e.from)) + "</b> — " +
-        (course ? "دورة: أرسل التقرير مباشرة على مجموعة الواتساب" : "موعد في الكالندر لم يُربط بمجلس") + "</div></div></li>";
+        (course ? "دورة: أرسل التقرير مباشرة على مجموعة الواتساب" : "موعد في الكالندر لم يُربط بمجلس") + "</div>" +
+        (course || !D.units.length ? "" : '<button type="button" class="link-btn" data-calink="' + esc(e.title) + '">ربط بمجلس</button><div class="calink-box" hidden></div>') + "</div></li>";
     }).join("");
     $("unitsToday").innerHTML = (today.length ? today.map(li).join("") : (extra ? "" : '<li class="empty">لا توجد مجالس مجدولة في هذا اليوم.</li>')) + extra;
     $("unitsOther").innerHTML = other.length ? other.map(li).join("") : '<li class="empty">—</li>';
@@ -1331,6 +1333,26 @@
     if (NX && $("tNav") && !$("tNav").hidden) return;   // المعلم بحسابه: يفتح قالب التقييم الجديد (صفحة «التقييمات»)
     e.stopPropagation(); $("evalOpen").click(); $("evName").value = ev.getAttribute("data-eval");
   }, true);
+  // ربط موعد الكالندر بمجلس يدويًا: يُحفظ في الخادم بعنوان الموعد، فيسري على كل أسابيعه
+  $("unitsToday").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-calink]"), sv = e.target.closest("[data-calink-save]"), cx = e.target.closest("[data-calink-cancel]");
+    if (!b && !sv && !cx) return;
+    e.stopPropagation();
+    var li = e.target.closest("li"), box = li.querySelector(".calink-box"), title = li.querySelector("[data-calink]").getAttribute("data-calink");
+    if (cx) { box.hidden = true; return; }
+    if (b) {
+      if (!box.hidden) { box.hidden = true; return; }
+      box.innerHTML = '<label class="field">اختر المجلس<select>' + D.units.map(function (u) { return '<option value="' + esc(u.key) + '">' + esc(u.title) + " — " + esc(u.cat) + "</option>"; }).join("") + "</select></label>" +
+        '<div class="actions"><button type="button" class="primary small" data-calink-save="1">حفظ الربط</button><button type="button" class="ghost small" data-calink-cancel="1">إلغاء</button></div><p class="note" role="status"></p>';
+      box.hidden = false; return;
+    }
+    var key = box.querySelector("select").value, st = box.querySelector("[role=status]"); sv.disabled = true; st.textContent = "جارٍ الحفظ…";
+    api("calLink", { title: title, unitKey: key }).then(function () {
+      Object.keys(D.schedule || {}).forEach(function (k) { D.schedule[k].forEach(function (x) { if (x.title === title) x.unitKey = key; }); });
+      renderUnits();
+      load(D.month, unit ? unit.key : "");
+    }).catch(function (err) { sv.disabled = false; st.textContent = "⚠ " + err.message; });
+  });
   $("evalOpen").addEventListener("click", function () {
     if (unit) closeUnit();
     $("empty").hidden = true; $("form").hidden = true; $("evalForm").hidden = false;
