@@ -458,6 +458,60 @@
   var DEMO_RECOPEN = {}; var DEMO_LINK = "";
   // مواعيد التعويض (وهمية): تأجيل من المعلم قبل ثلاثة أيام بلا موعد تعويض
   var DEMO_MK = [];
+  // دورات المعلمين (Courses.gs): عدد مجالس ثابت، وطلاب بلا أكواد، والأجر عند الانتهاء
+  var DEMO_TC = (function () {
+    var me = "أ. معلم تجريبي", d0 = function (n) { var x = new Date(today.getFullYear(), today.getMonth(), today.getDate() - n); return key(x); };
+    var C = [
+      { id: "c1", teacher: me, title: "دورة السيرة", students: ["تالية", "خديجة"], total: 16, rate: 130, before: 9, state: "جارية", endMonth: "", days: "السبت 1:00م", note: "", created: d0(40) },
+      { id: "c2", teacher: "أ. معلمة تجريبية", title: "دورة الخط", students: ["سلمى", "ريم", "جنى"], total: 8, rate: 150, before: 8, state: "انتهت", endMonth: DATA.month, days: "الأربعاء 5:00م", note: "", created: d0(60) }
+    ];
+    var A = [
+      { id: "a1", course: "c1", date: d0(7), marks: { "تالية": "حضور", "خديجة": "حضور" }, postponed: false, counted: true, note: "" },
+      { id: "a2", course: "c1", date: d0(3), marks: { "تالية": "حضور", "خديجة": "اعتذار" }, postponed: false, counted: true, note: "غزوة بدر" }
+    ];
+    function pub(c) {
+      var recs = A.filter(function (a) { return a.course === c.id; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+      var done = c.before + recs.filter(function (a) { return a.counted; }).length;
+      return { id: c.id, teacher: c.teacher, title: c.title, students: c.students.slice(), total: c.total, rate: c.rate, before: c.before, done: done, state: c.state, endMonth: c.endMonth,
+        amount: c.total * c.rate, days: c.days, note: c.note, created: c.created, recs: JSON.parse(JSON.stringify(recs)) };
+    }
+    function recalc(c) {
+      if (c.state === "ملغاة") return;
+      var done = pub(c).done;
+      if (done >= c.total) { c.state = "انتهت"; c.endMonth = DATA.month; } else { c.state = "جارية"; c.endMonth = ""; }
+    }
+    function find(id) { var c = C.filter(function (x) { return x.id === id; })[0]; if (!c) throw new Error("الدورة غير موجودة."); return c; }
+    return {
+      mine: function () { return C.filter(function (c) { return c.teacher === me && c.state !== "ملغاة"; }).map(pub); },
+      pay: function () { var o = {}; C.forEach(function (c) { if (c.state === "انتهت" && c.endMonth === DATA.month) (o[c.teacher] = o[c.teacher] || []).push({ id: c.id, title: c.title, total: c.total, rate: c.rate, amount: c.total * c.rate }); }); return o; },
+      call: function (p) {
+        if (p.action === "tcList") return { courses: C.map(pub), teachers: [me, "أ. معلمة تجريبية"] };
+        if (p.action === "tcSave") {
+          var st = String(p.students || "").split(/[،,\n]+/).map(function (x) { return x.trim(); }).filter(String);
+          if (!p.teacher || !String(p.title || "").trim() || !st.length || !(Number(p.total) > 0)) throw new Error("أكمل بيانات الدورة.");
+          var c = p.id ? find(p.id) : { id: "c" + Date.now(), state: "جارية", endMonth: "", created: key(today) };
+          Object.assign(c, { teacher: p.teacher, title: String(p.title).trim(), students: st, total: Number(p.total), rate: Number(p.rate) || 0, before: Number(p.before) || 0, days: p.days || "", note: p.note || "" });
+          if (!p.id) C.push(c); recalc(c); return { saved: true, id: c.id, warning: "" };
+        }
+        if (p.action === "tcDelete") { var dc = find(p.id); if (A.some(function (a) { return a.course === dc.id; })) { dc.state = "ملغاة"; dc.endMonth = ""; return { saved: true, cancelled: true }; } C = C.filter(function (x) { return x !== dc; }); return { saved: true, deleted: true }; }
+        if (p.action === "tcRecDel") { var ra = A.filter(function (a) { return a.id === p.rec; })[0]; if (!ra) throw new Error("التسجيل غير موجود."); A = A.filter(function (a) { return a !== ra; }); var rc = find(ra.course); recalc(rc); return { saved: true, course: pub(rc) }; }
+        if (p.action === "tcRec") {
+          var c2 = find(p.course);
+          if (!p.date) throw new Error("اختر تاريخ المجلس.");
+          var marks = {}; if (!p.postponed) c2.students.forEach(function (n) { if (!p.marks || !p.marks[n]) throw new Error("حدّد حالة " + n + "."); marks[n] = p.marks[n]; });
+          var counted = !p.postponed && Object.keys(marks).some(function (k) { return marks[k] !== "اعتذار"; });
+          var old = A.filter(function (a) { return a.course === c2.id && a.date === p.date; })[0];
+          var doneNow = c2.before + A.filter(function (a) { return a.course === c2.id && a.counted && a !== old; }).length;
+          if (counted && doneNow >= c2.total) throw new Error("اكتملت مجالس الدورة (" + c2.total + "). لزيادة العدد تواصل مع الإدارة.");
+          var rec = old || { id: "a" + Date.now(), course: c2.id, date: p.date }; Object.assign(rec, { marks: marks, postponed: !!p.postponed, counted: counted, note: p.note || "" });
+          if (!old) A.push(rec);
+          var was = c2.state; recalc(c2);
+          return { saved: true, course: pub(c2), finished: was !== "انتهت" && c2.state === "انتهت" };
+        }
+        throw new Error("عملية غير معروفة");
+      }
+    };
+  })();
   // للتجربة بصفة معلم من حسابه: رمز يبدأ بـ S1. في localStorage
   function demoSessionTeacher() { try { return !ADMIN_DEMO && String(localStorage.getItem("ga-portal-token") || "").indexOf("S1.") === 0; } catch (e) { return false; } }
   (function () { var i = today.getDate() - 4; if (i >= 0) { DATA.units[0].members[0].cells[i] = ["", "pTeacher"]; DATA.units[1].members[1].cells[i] = ["", "pStudent"]; } })();
@@ -469,6 +523,8 @@
         if (/^mr[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_MR(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (/^evg[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_EVG(p))); } catch (e) { return ok(Promise.reject(e)); } }
         if (/^msg[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_MSG(p))); } catch (e) { return ok(Promise.reject(e)); } }
+        if (/^tc[A-Z]/.test(p.action)) { try { return ok(Object.assign({ ok: true }, DEMO_TC.call(p))); } catch (e) { return ok(Promise.reject(e)); } }
+        if (p.action === "salList") return ok({ ok: true, month: p.month, rows: {}, courses: DEMO_TC.pay() });
         if (ADMIN_DEMO && !p.as) {
           if (p.action === "init") return ok({ ok: true, admin: true, adminHome: true, role: DEMO_ROLE, perms: DEMO_PERMS[DEMO_ROLE] || null, user: { admin: "المدير", sub: "المدير المساعد", cs: "خدمة العملاء" }[DEMO_ROLE], today: key(today), todayWeekday: tw, months: [DATA.month],
             teachers: [{ name: "أ. معلم تجريبي", allowWrite: true }, { name: "أ. معلمة تجريبية", allowWrite: true, onLeave: true }] });
@@ -539,7 +595,7 @@
             { from: "20:00", to: "20:45", mins: 45, title: "مجلس محمد الزواوي", kind: "session", unitKey: DEMO_LINK || undefined }];
           var d2 = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2); sch[key(d2)] = [{ from: "16:00", to: "17:00", mins: 60, title: DATA.units[2] ? DATA.units[2].title : DATA.units[0].title, kind: "session", unitKey: (DATA.units[2] || DATA.units[0]).key }];
           var nf = {}, nm = new Date(today.getFullYear(), today.getMonth() + 1, 6); nf[DATA.units[1].key] = key(nm);
-          return ok(JSON.parse(JSON.stringify(Object.assign({ ok: true, admin: ADMIN_DEMO, schedule: sch, nextFirst: nf, recLimitH: 12, recOpen: DEMO_RECOPEN, makeups: DEMO_MK, mkLastDay: 25 }, DATA, demoSessionTeacher() ? { role: "teacher" } : {}, ADMIN_DEMO ? { teacher: p.as } : {}))));
+          return ok(JSON.parse(JSON.stringify(Object.assign({ ok: true, admin: ADMIN_DEMO, schedule: sch, nextFirst: nf, recLimitH: 12, recOpen: DEMO_RECOPEN, makeups: DEMO_MK, mkLastDay: 25, tcourses: DEMO_TC.mine() }, DATA, demoSessionTeacher() ? { role: "teacher" } : {}, ADMIN_DEMO ? { teacher: p.as } : {}))));
         }
         if (p.action === "stats") return ok({ ok: true, stats: { ok: true, name: p.as || "أ. معلم تجريبي", month: DATA.month, sessions: 46, hours: 34, evaluations: 2, absentExcluded: { sessions: 2, hours: 3.5 }, salary: 2380, bonus: 0, bonusLimit: 60,
           counts: { done: 40, makeup: 4, absent: 2, pTeacher: 1, pStudent: 3 },

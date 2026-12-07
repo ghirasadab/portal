@@ -216,7 +216,7 @@
   // الطلبات تمر في طابور: ثلاثة معًا على الأكثر، فلا تتزاحم عند فتح الصفحة الرئيسية.
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
   var API_MAX = 3, apiBusy = 0, apiWait = [], apiWaitFg = [];
-  var API_READ = /^(myCalendar|teacherAvailability|evBookingForm|ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats|pfImmediateStopPreview|pfLessonChangePreview)$/;
+  var API_READ = /^(myCalendar|teacherAvailability|evBookingForm|ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats|pfImmediateStopPreview|pfLessonChangePreview|tcList)$/;
   var API_LONG = /^(evalRegister|paySave|pfFamilyPay|pfFamilySave|pfFamilyRegister|pfStudentLesson|pfPackageSave|pfLessonSave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall|pfStopStudent|pfStopFamily|pfTransferGroup|pfLessonChangeSave|pfLessonChangeAsk|pfLessonSchedule)$/;
   // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
@@ -779,7 +779,8 @@
     // مواعيد الكالندر غير المرتبطة بمجلس، والتقييمات
     var extra = (dayEvents(dateKey) || []).filter(function (e) { return !e.unitKey; }).map(function (e) {
       if (e.kind === "eval") return '<li class="cal-ev" data-eval="' + esc(e.name) + '"><div><div class="nm">تقييم: ' + esc(e.name) + '</div><div class="mt"><b class="tm">' + esc(fmtTime(e.from)) + '</b> — اضغط لكتابة التقييم</div></div><span class="ev-ic">📝</span></li>';
-      var course = /دورة|دوره/.test(e.title || "");
+      var course = /دورة|دوره/.test(e.title || ""), tc = course ? tcMatch(e.title) : null;
+      if (tc) return '<li class="cal-ev" tabindex="0" data-tc-ev="' + esc(tc.id) + '"><div><div class="nm">' + esc(e.title) + '</div><div class="mt"><b class="tm">' + esc(fmtTime(e.from)) + "</b> — دورة: " + numf(tc.done) + " من " + numf(tc.total) + "، اضغط لتسجيل الحضور</div></div></li>";
       return '<li class="cal-ev muted"><div><div class="nm">' + esc(e.title) + '</div><div class="mt"><b class="tm">' + esc(fmtTime(e.from)) + "</b> — " +
         (course ? "دورة: أرسل التقرير مباشرة على مجموعة الواتساب" : "موعد في الكالندر لم يُربط بمجلس") + "</div>" +
         (course || !D.units.length ? "" : '<button type="button" class="link-btn" data-calink="' + esc(e.title) + '">ربط بمجلس</button><div class="calink-box" hidden></div>') + "</div></li>";
@@ -788,6 +789,7 @@
     $("unitsOther").innerHTML = other.length ? other.map(li).join("") : '<li class="empty">—</li>';
     $("otherHead").hidden = !other.length && !q;
     renderRecent(list);
+    tcRender();
   }
   // آخر ما سجّله المعلم هذا الشهر (من بيانات الجدول نفسها، بلا طلب إضافي): الأحدث أولًا، والضغط يفتح المجلس في يومه للتعديل
   function renderRecent(list) {
@@ -841,6 +843,7 @@
     var assignmentIndex = dateIdx(dateKey);
     if (!u.members.some(function (m) { return assignedOn(m, assignmentIndex); })) return closeUnit();
     if ($("recLock")) $("recLock").hidden = true;
+    if ($("tcPanel")) tcHide();
     if (D && !D.admin && recLocked(u, dateKey)) return showRecLock(u);
     if ($("recAdminBar")) { var lk = D && D.admin && recLocked(u, dateKey); $("recAdminBar").hidden = !lk;
       if (lk) $("recAdminBar").innerHTML = '🔒 انتهت مهلة المعلم لتسجيل هذا المجلس، ويمكنك تسجيله أنت. <button type="button" class="link-btn" data-recopen="1">افتحه للمعلم 24 ساعة</button>'; }
@@ -906,6 +909,7 @@
     $("app").classList.remove("picked");
     $("form").hidden = true; $("evalForm").hidden = true; $("empty").hidden = false;
     if ($("recLock")) $("recLock").hidden = true;
+    if ($("tcPanel")) tcHide();
     renderUnits();
   }
 
@@ -1630,7 +1634,10 @@
     var x = SAL && SAL.month === o.month && SAL.rows[name];
     return x || { paid: false, paidDate: "", extra: 0, deduct: 0, note: "" };
   }
-  function netOf(o, t) { var x = salOf(o, t.name); return Math.round((t.salary + (x.extra || 0) - (x.deduct || 0)) * 100) / 100; }
+  // الدورات التي اكتملت في هذا الشهر (Courses.gs): مستحقها يُضاف إلى الصافي
+  function crsOf(o, name) { return (SAL && SAL.month === o.month && SAL.courses && SAL.courses[name]) || []; }
+  function crsSum(o, name) { return crsOf(o, name).reduce(function (a, c) { return a + (Number(c.amount) || 0); }, 0); }
+  function netOf(o, t) { var x = salOf(o, t.name); return Math.round((t.salary + crsSum(o, t.name) + (x.extra || 0) - (x.deduct || 0)) * 100) / 100; }
   // الرواتب والمصروفات والتقرير المالي لا تُحمَّل مع الفتح العام: تُطلب عند فتح تبويب «الرواتب» (الأربعة) أو «المالية» (التقرير فقط).
   // كل جزء له حالته وخطؤه داخل قسمه، ولا تظهر أرقام افتراضية على أنها مؤكدة قبل وصولها.
   var FIN = { m: "", sal: "", exp: "", crs: "", rep: "", err: {}, warn: "" };   // "" لم يُطلب، load جارٍ، ok وصل، err تعذّر
@@ -1702,9 +1709,9 @@
     var ready = SAL && SAL.month === o.month;
     // رأس الجدول يُبنى هنا بنفس ترتيب خلايا الصفوف حتى لا يختلف عنها مهما كانت نسخة index.html المخزّنة في المتصفح
     var th = $("pTable").querySelector("thead tr");
-    if (th && !th.getAttribute("data-v")) {
-      th.setAttribute("data-v", "2");
-      th.innerHTML = ["المعلم", "قبض", "المجالس", "الساعات", "التقييمات", "الأجر قبل الحافز", "حافز الإنترنت", "إجمالي الأجر", "حافز إضافي", "خصم", "الصافي", "السبب", "ملاحظة"].map(function (h) { return "<th>" + h + "</th>"; }).join("");
+    if (th && th.getAttribute("data-v") !== "3") {
+      th.setAttribute("data-v", "3");
+      th.innerHTML = ["المعلم", "قبض", "المجالس", "الساعات", "التقييمات", "الأجر قبل الحافز", "حافز الإنترنت", "إجمالي الأجر", "الدورات", "حافز إضافي", "خصم", "الصافي", "السبب", "ملاحظة"].map(function (h) { return "<th>" + h + "</th>"; }).join("");
     }
     var focused = document.activeElement && $("pTable").contains(document.activeElement);
     if (!focused) $("pTable").querySelector("tbody").innerHTML = rows.map(function (t) {
@@ -1717,23 +1724,24 @@
         '<span class="sal-date">' + (x.paid && x.paidDate ? esc(fmtDate(x.paidDate)) : "") + "</span></label></td>" +
         "<td>" + numf(t.sessions) + "</td><td>" + numf(t.hours, 2) + "</td><td>" + numf(t.evaluations) + "</td><td>" +
         money(t.beforeBonus) + "</td><td>" + (t.bonus ? money(t.bonus) : "—") + "</td><td><b>" + money(t.salary) + "</b></td>" +
+        "<td>" + (!ready ? "…" : crsOf(o, t.name).length ? '<span title="' + esc(crsOf(o, t.name).map(function (c) { return c.title + ": " + c.total + " × " + c.rate; }).join("، ")) + '">' + money(crsSum(o, t.name)) + "</span>" : "—") + "</td>" +
         '<td><span class="sal-wrap plus" title="حافز إضافي"><b>+</b><input class="sal-in" data-sf="extra" inputmode="decimal" placeholder="حافز" value="' + (x.extra || "") + '" aria-label="حافز إضافي ' + esc(t.name) + '"' + dis + "></span></td>" +
         '<td><span class="sal-wrap minus" title="خصم"><b>−</b><input class="sal-in" data-sf="deduct" inputmode="decimal" placeholder="خصم" value="' + (x.deduct || "") + '" aria-label="خصم ' + esc(t.name) + '"' + dis + "></span></td>" +
         '<td data-net><b>' + (ready ? money(netOf(o, t)) : "…") + "</b></td>" +
         '<td><input class="sal-note" data-sf="note" maxlength="200" placeholder="اختياري" value="' + esc(x.note || "") + '" aria-label="سبب ' + esc(t.name) + '"' + dis + "></td><td>" + note + "</td></tr>";
-    }).join("") || '<tr><td colspan="13" class="note">لا يوجد معلمون في هذا التصنيف.</td></tr>';
+    }).join("") || '<tr><td colspan="14" class="note">لا يوجد معلمون في هذا التصنيف.</td></tr>';
     payTotals(o, rows, ok, got);
   }
   function payTotals(o, rows, ok, got) {
-    var tot = { s: 0, h: 0, e: 0, a: 0, b: 0, p: 0, x: 0, d: 0, n: 0 };
+    var tot = { s: 0, h: 0, e: 0, a: 0, b: 0, p: 0, c: 0, x: 0, d: 0, n: 0 };
     rows.forEach(function (t) {
       var x = salOf(o, t.name);
       tot.s += t.sessions; tot.h += t.hours; tot.e += t.evaluations; tot.a += t.beforeBonus || 0; tot.b += t.bonus; tot.p += t.salary;
-      tot.x += x.extra || 0; tot.d += x.deduct || 0; tot.n += netOf(o, t);
+      tot.c += crsSum(o, t.name); tot.x += x.extra || 0; tot.d += x.deduct || 0; tot.n += netOf(o, t);
     });
     var sr = SAL && SAL.month === o.month;
     $("pTable").querySelector("tfoot").innerHTML = "<tr><td>الإجمالي (" + rows.length + ")</td><td></td><td>" + numf(tot.s) + "</td><td>" + numf(tot.h, 2) + "</td><td>" + numf(tot.e) + "</td><td>" +
-      money(tot.a) + "</td><td>" + money(tot.b) + "</td><td>" + money(tot.p) + "</td><td>" + (!sr ? "…" : tot.x ? money(tot.x) : "") + "</td><td>" + (!sr ? "…" : tot.d ? money(tot.d) : "") + "</td><td>" + (sr ? money(tot.n) : "…") + "</td><td></td><td></td></tr>";
+      money(tot.a) + "</td><td>" + money(tot.b) + "</td><td>" + money(tot.p) + "</td><td>" + (!sr ? "…" : tot.c ? money(tot.c) : "") + "</td><td>" + (!sr ? "…" : tot.x ? money(tot.x) : "") + "</td><td>" + (!sr ? "…" : tot.d ? money(tot.d) : "") + "</td><td>" + (sr ? money(tot.n) : "…") + "</td><td></td><td></td></tr>";
     var all = ok.reduce(function (a, t) { return a + netOf(o, t); }, 0), bon = got.reduce(function (a, t) { return a + t.bonus; }, 0);
     var paidList = ok.filter(function (t) { return salOf(o, t.name).paid; });
     var paidSum = paidList.reduce(function (a, t) { return a + netOf(o, t); }, 0);
@@ -2469,7 +2477,7 @@
           return '<label><input type="checkbox" value="' + i + '"><span>' + n + "</span></label>";
         }).join("") + "</div>" +
         '<div class="row2"><div><label for="' + p + 'CalTime">الساعة</label><input id="' + p + 'CalTime" type="time"></div>' +
-        '<div><label for="' + p + 'CalMin">المدة</label><select id="' + p + 'CalMin" class="date-sel"><option value="30">30 دقيقة</option><option value="45">45 دقيقة</option><option value="60" selected>60 دقيقة</option><option value="90">90 دقيقة</option></select></div></div>' +
+        '<div><label for="' + p + 'CalMin">المدة</label><select id="' + p + 'CalMin" class="date-sel"><option value="30">30 دقيقة</option><option value="45">45 دقيقة</option><option value="60" selected>60 دقيقة</option><option value="90">90 دقيقة</option></select></div></div>' + calPerHtml() +
         '<div class="note">يتكرر أسبوعيًا في كالندر المعلم وفي كالندر البورتال، ويُزال تلقائيًا عند إيقاف الطالب أو نقله.</div></div></div>';
     };
     $("adminView").insertAdjacentHTML("beforeend",
@@ -2552,7 +2560,7 @@
     $("snSave").addEventListener("click", stRegister);
     $("stDoneAgain").addEventListener("click", function () {
       ["snName", "snAge", "snParent", "snPhone", "snPkg", "snPrice", "snPDays", "snFee", "snCat", "snDays", "snCalTime"].forEach(function (k) { $(k).value = ""; });
-      $("snCalDays").querySelectorAll("input").forEach(function (i) { i.checked = false; });
+      $("snCalDays").querySelectorAll("input").forEach(function (i) { i.checked = false; }); calPerReset($("snCalWrap"));
       $("snStart").value = (AD && AD.today) || ""; $("snTeacher").value = ""; $("snMode").value = "single"; $("snRate").value = 70;
       stFam = null; $("snFamPicked").hidden = true; stInfo = null; stModeUI("sn");
       if (PF_STU_PANEL && PF_STU_PANEL.kind === "f") pfStuSelectFamily(PF_STU_PANEL.family);
@@ -2723,16 +2731,51 @@
     }, 500);
   }
   var CAL_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+  /* ساعة مختلفة لكل يوم في الموعد الثابت (السبت 4 والثلاثاء 4:30 مثلًا).
+   * داخل أي .cal-wrap فيه .cal-days (خانات الأيام) وحقل الساعة: زر يفتح ساعة لكل يوم مختار.
+   * الخادم يكتب صفًا في «مواعيد المجالس الثابتة» لكل ساعة، فيظهر لكل ساعة حدث متكرر في الكالندر. */
+  function calPerHtml() { return '<button type="button" class="link-btn cal-per-btn" data-calper aria-expanded="false">ساعة مختلفة لكل يوم</button><div class="cal-per" hidden></div>'; }
+  function calPerMain(wrap) { return wrap.querySelector('input[type=time]:not([data-cpd])'); }
+  function calPerRender(wrap) {
+    var box = wrap.querySelector(".cal-per"); if (!box || box.hidden) return;
+    var old = {}; box.querySelectorAll("[data-cpd]").forEach(function (i) { old[i.getAttribute("data-cpd")] = i.value; });
+    var main = calPerMain(wrap), def = main ? main.value : "";
+    var days = Array.prototype.map.call(wrap.querySelectorAll(".cal-days input:checked"), function (i) { return i.value; }).sort(function (a, b) { return (Number(a) + 1) % 7 - (Number(b) + 1) % 7; });
+    box.innerHTML = days.length ? days.map(function (i) {
+      return '<label class="cal-per-row"><span>' + CAL_DAYS[i] + '</span><input type="time" data-cpd="' + i + '" value="' + esc(old[i] || def) + '" aria-label="ساعة يوم ' + CAL_DAYS[i] + '"></label>';
+    }).join("") : '<div class="note">اختر الأيام أولًا.</div>';
+  }
+  // يعيد { time: أول ساعة، times: "6=16:00,2=16:30" أو "" إن تساوت الساعات، text: «السبت 4:00م والثلاثاء 4:30م» }
+  function calSlots(wrap, cd, ct) {
+    var per = {}, box = wrap && wrap.querySelector(".cal-per");
+    if (box && !box.hidden) box.querySelectorAll("[data-cpd]").forEach(function (i) { if (i.value) per[i.getAttribute("data-cpd")] = i.value; });
+    var tm = {}, order = [], groups = {};
+    cd = cd.slice().sort(function (a, b) { return (Number(a) + 1) % 7 - (Number(b) + 1) % 7; });   // الأسبوع يبدأ بالسبت
+    cd.forEach(function (i) { var x = per[i] || ct || ""; tm[i] = x; if (!x) return; if (!groups[x]) { groups[x] = []; order.push(x); } groups[x].push(i); });
+    if (cd.some(function (i) { return !tm[i]; })) return { time: "", times: "", text: "" };
+    var text = order.map(function (x) { return groups[x].map(function (i) { return CAL_DAYS[i]; }).join(" و") + " " + calTimeAr(x); }).join(" و");
+    return { time: cd.length ? tm[cd[0]] : ct, times: order.length > 1 ? cd.map(function (i) { return i + "=" + tm[i]; }).join(",") : "", text: text };
+  }
+  function calPerReset(wrap) { var b = wrap && wrap.querySelector(".cal-per"); if (b) { b.hidden = true; b.innerHTML = ""; var t = wrap.querySelector("[data-calper]"); t.textContent = "ساعة مختلفة لكل يوم"; t.setAttribute("aria-expanded", "false"); } }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-calper]"); if (!b) return;
+    var wrap = b.closest(".cal-wrap"), box = wrap.querySelector(".cal-per");
+    if (box.hidden) { box.hidden = false; b.textContent = "ساعة واحدة لكل الأيام"; b.setAttribute("aria-expanded", "true"); calPerRender(wrap); }
+    else calPerReset(wrap);
+  });
+  document.addEventListener("change", function (e) { if (e.target.closest && e.target.closest(".cal-days")) { var w = e.target.closest(".cal-wrap"); if (w) calPerRender(w); } });
   function calTimeAr(t) { var h = Number(t.slice(0, 2)), m = t.slice(3, 5); return (h % 12 || 12) + ":" + m + (h >= 12 ? "م" : "ص"); }
   function stUnitData(p) {
     var m = $(p + "Mode").value, d = { teacher: $(p + "Teacher").value, mode: m, category: $(p + "Cat").value.trim(), rate: digits($(p + "Rate").value), days: $(p + "Days").value.trim() };
     if (m === "join") d.groupStart = $(p + "Target").value;
     if (m === "pair") d.pairCode = $(p + "Target").value;
     if (m !== "join" && m !== "pair") {
-      var cd = Array.prototype.map.call($(p + "CalDays").querySelectorAll("input:checked"), function (i) { return i.value; }), ct = $(p + "CalTime").value;
-      if (cd.length && ct) {
-        d.calDays = cd.join(","); d.calTime = ct; d.calMin = $(p + "CalMin").value;
-        if (!d.days) d.days = cd.map(function (i) { return CAL_DAYS[i]; }).join(" و") + " " + calTimeAr(ct);
+      var cd = Array.prototype.map.call($(p + "CalDays").querySelectorAll("input:checked"), function (i) { return i.value; });
+      var cs = calSlots($(p + "CalWrap"), cd, $(p + "CalTime").value);
+      if (cd.length && cs.time) {
+        d.calDays = cd.join(","); d.calTime = cs.time; d.calMin = $(p + "CalMin").value;
+        if (cs.times) d.calTimes = cs.times;
+        if (!d.days) d.days = cs.text;
       }
     }
     return d;
@@ -2741,7 +2784,7 @@
     if (!d.teacher) return "اختر المعلم.";
     if (d.mode === "join" && !d.groupStart) return "اختر المجموعة.";
     if (d.mode === "pair" && !d.pairCode) return "اختر الطالب الفردي.";
-    if (d.mode !== "join" && d.mode !== "pair" && ($(p + "CalDays").querySelector("input:checked") ? !$(p + "CalTime").value : !!$(p + "CalTime").value)) return "للموعد الثابت اختر يومًا واحدًا على الأقل وحدّد الساعة، أو اترك الحقلين فارغين.";
+    if (d.mode !== "join" && d.mode !== "pair" && ($(p + "CalDays").querySelector("input:checked") ? !calSlots($(p + "CalWrap"), Array.prototype.map.call($(p + "CalDays").querySelectorAll("input:checked"), function (i) { return i.value; }), $(p + "CalTime").value).time : !!$(p + "CalTime").value)) return "للموعد الثابت اختر يومًا واحدًا على الأقل وحدّد الساعة، أو اترك الحقلين فارغين.";
     if (d.mode !== "join" && (d.rate === "" || isNaN(Number(d.rate)))) return "اكتب أجر الساعة للمعلم (0 إن كان تطوّعًا).";
     return "";
   }
@@ -3616,6 +3659,120 @@
     $("lgBody").innerHTML = h;
   }
 
+  /* ---------- الإدارة: تبويب «دورات المعلمين» ---------- */
+  var TCA = null, tcaEdit = "";
+  (function buildTcTab() {
+    var tabs = document.querySelector(".admin-tabs"), after = tabs && (tabs.querySelector('[data-atab="mreports"]') || tabs.querySelector('[data-atab="evals"]'));
+    if (!tabs || !after || !$("adminView")) return;
+    after.insertAdjacentHTML("afterend", '<button type="button" class="tab" data-atab="courses">دورات المعلمين</button>');
+    $("adminView").insertAdjacentHTML("beforeend", '<div id="aTc" hidden>' +
+      '<section class="card"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">دورات المعلمين</h2>' +
+      '<button type="button" class="primary small" id="tcAddBtn">➕ إضافة دورة</button></div>' +
+      '<p class="note">الدورة الموقوتة (سيرة، خط، نحو المبتدئين…) لها عدد مجالس ثابت، وطلابها بلا أكواد. المعلم يسجّل حضورها من صفحته، ويُضاف مستحقها (عدد المجالس × أجر المجلس) إلى راتب الشهر الذي تكتمل فيه.</p>' +
+      '<div class="seg" id="tcView" style="margin-top:6px"><button type="button" class="on" data-tv="جارية">جارية</button><button type="button" data-tv="انتهت">انتهت</button><button type="button" data-tv="ملغاة">ملغاة</button><button type="button" data-tv="">الكل</button></div>' +
+      '<div class="msg" id="tcTopMsg" hidden></div><div id="tcAList"><div class="loading">جارٍ التحميل…</div></div></section>' +
+      '<section class="card" id="tcEd" hidden><h2 id="tcEdH">إضافة دورة</h2>' +
+      '<div class="row2"><div class="field"><label for="tceTeacher">المعلم</label><select id="tceTeacher" class="date-sel"></select></div>' +
+      '<div class="field"><label for="tceTitle">اسم الدورة</label><input id="tceTitle" maxlength="80" placeholder="مثال: دورة السيرة"></div></div>' +
+      '<div class="field"><label for="tceStudents">أسماء الطلاب (افصل بينها بفاصلة «،»)</label><textarea id="tceStudents" rows="2" placeholder="مثال: تالية، خديجة"></textarea></div>' +
+      '<div class="row2"><div class="field"><label for="tceTotal">عدد المجالس</label><input id="tceTotal" inputmode="numeric" placeholder="16"></div>' +
+      '<div class="field"><label for="tceRate">أجر المجلس للمعلم</label><input id="tceRate" inputmode="decimal" placeholder="130"></div></div>' +
+      '<div class="row2"><div class="field"><label for="tceBefore">المنجز قبل البورتال</label><input id="tceBefore" inputmode="numeric" placeholder="0"></div>' +
+      '<div class="field"><label>المستحق عند الانتهاء</label><div class="tc-big" id="tceAmt" style="font-size:18px;padding:8px 0">—</div></div></div>' +
+      '<div class="field cal-wrap" id="tceCal"><label>الأيام والموعد</label><div class="cal-days">' + CAL_DAYS.map(function (n, i) { return '<label><input type="checkbox" value="' + i + '"><span>' + n + "</span></label>"; }).join("") + "</div>" +
+      '<div class="row2"><div><label for="tceTime">الساعة</label><input id="tceTime" type="time"></div><div></div></div>' + calPerHtml() +
+      '<label for="tceDays" style="margin-top:6px">نص الموعد (يُكتب من الاختيار أعلاه، ويمكن تعديله)</label><input id="tceDays" maxlength="120" placeholder="مثال: السبت 1:00م"></div>' +
+      '<div class="field"><label for="tceNote">ملاحظة (اختياري)</label><input id="tceNote" maxlength="300"></div>' +
+      '<div class="msg" id="tceMsg" hidden></div><div class="actions"><button type="button" class="ghost" id="tceCancel">إلغاء</button><button type="button" class="primary" id="tceSave">حفظ الدورة</button></div></section></div>');
+    $("tcAddBtn").addEventListener("click", function () { tcaOpen(""); });
+    $("tceCancel").addEventListener("click", function () { $("tcEd").hidden = true; tcaEdit = ""; });
+    $("tceSave").addEventListener("click", tcaSave);
+    ["tceTotal", "tceRate"].forEach(function (k) { $(k).addEventListener("input", tcaAmt); });
+    var syncDays = function () {
+      var cd = Array.prototype.map.call($("tceCal").querySelectorAll(".cal-days input:checked"), function (i) { return i.value; });
+      var cs = calSlots($("tceCal"), cd, $("tceTime").value);
+      if (cd.length && cs.text) $("tceDays").value = cs.text;
+    };
+    $("tceCal").addEventListener("change", syncDays); $("tceCal").addEventListener("input", function (e) { if (e.target.type === "time") syncDays(); });
+    $("tcView").addEventListener("click", function (e) { var b = e.target.closest("[data-tv]"); if (!b) return; $("tcView").querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); }); tcaRender(); });
+    $("tcAList").addEventListener("click", function (e) {
+      var ed = e.target.closest("[data-tce]"), dl = e.target.closest("[data-tcdl]"), op = e.target.closest("[data-tcop]");
+      if (ed) tcaOpen(ed.getAttribute("data-tce"));
+      if (dl) tcaDelete(dl.getAttribute("data-tcdl"), dl);
+      if (op) { var c = tcaFind(op.getAttribute("data-tcop")); if (c) tcaRecs(c, op); }
+    });
+  })();
+  function tcaFind(id) { return TCA ? TCA.courses.filter(function (c) { return c.id === id; })[0] || null : null; }
+  function loadTc(force) {
+    if (TCA && !force) { tcaRender(); return; }
+    if (!TCA) $("tcAList").innerHTML = '<div class="loading">جارٍ التحميل…</div>';
+    return api("tcList", {}).then(function (d) { TCA = d; tcaRender(); }).catch(function (e) { $("tcAList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+  }
+  function tcaRender() {
+    if (!TCA) return;
+    var on = $("tcView").querySelector("button.on"), v = on ? on.getAttribute("data-tv") : "";
+    var l = TCA.courses.filter(function (c) { return !v || c.state === v; });
+    $("tcAList").innerHTML = l.length ? l.map(function (c) {
+      return '<div class="tc-row"><div><b>' + esc(c.title) + "</b> — " + pfTeacherLink(c.teacher) + "<br><small>" + esc(c.students.join("، ")) + (c.days ? " · " + esc(c.days) : "") + "</small>" + tcBar(c) +
+        "<small>" + numf(c.done) + " من " + numf(c.total) + " · " + money(c.rate) + " للمجلس · المستحق " + money(c.amount) + (c.state === "انتهت" ? " في راتب " + esc(c.endMonth) : c.state === "ملغاة" ? " (ملغاة)" : "") + "</small></div>" +
+        '<div class="tc-act"><button type="button" class="ghost small" data-tcop="' + esc(c.id) + '">الحضور (' + numf((c.recs || []).length) + ")</button>" +
+        '<button type="button" class="ghost small" data-tce="' + esc(c.id) + '">تعديل</button>' +
+        (c.state !== "ملغاة" ? '<button type="button" class="ghost small btn-danger" data-tcdl="' + esc(c.id) + '">' + ((c.recs || []).length ? "إلغاء" : "حذف") + "</button>" : "") + "</div>" +
+        '<div class="tc-recs" data-tcr="' + esc(c.id) + '" hidden style="grid-column:1/-1"></div></div>';
+    }).join("") : '<div class="note" style="margin-top:10px">لا دورات هنا.</div>';
+  }
+  function tcaRecs(c, btn) {
+    var box = $("tcAList").querySelector('[data-tcr="' + c.id + '"]'); if (!box) return;
+    box.hidden = !box.hidden; if (box.hidden) return;
+    box.innerHTML = (c.recs || []).length ? c.recs.map(function (r) {
+      return '<div class="tc-rec" style="cursor:default"><div><b>' + esc(tcWd(r.date) + " " + fmtDate(r.date)) + '</b><span class="tc-tag ' + (r.counted ? "yes" : "no") + '">' + (r.counted ? "يُحسب" : "لا يُحسب") + "</span><br><small>" + esc(tcRecText(r)) + (r.note ? " · " + esc(r.note) : "") + "</small></div>" +
+        '<button type="button" class="ghost small btn-danger" data-tcrd="' + esc(r.id) + '">حذف</button></div>';
+    }).join("") : '<div class="note">لم يُسجَّل حضور بعد.</div>';
+    box.onclick = function (e) {
+      var b = e.target.closest("[data-tcrd]"); if (!b) return;
+      if (!gaOk("حذف هذا التسجيل من حضور الدورة؟ يُعاد حساب المنجز والمستحق.")) return;
+      b.disabled = true;
+      api("tcRecDel", { rec: b.getAttribute("data-tcrd") }).then(function (r) { if (r.warning) wlMsg("tcTopMsg", "⚠ " + r.warning, true); return loadTc(true); }).catch(function (err) { b.disabled = false; gaAlert("⚠ " + err.message); });
+    };
+  }
+  function tcaAmt() {
+    var t = Number(digits($("tceTotal").value)), r = Number(String(digits($("tceRate").value)).replace(/[٫,]/g, "."));
+    $("tceAmt").textContent = t > 0 && r >= 0 && !isNaN(r) ? money(t * r) : "—";
+  }
+  function tcaOpen(id) {
+    var c = id ? tcaFind(id) : null; tcaEdit = id || "";
+    $("tceTeacher").innerHTML = '<option value="">— اختر —</option>' + (TCA ? TCA.teachers : []).map(function (n) { return "<option>" + esc(n) + "</option>"; }).join("");
+    $("tceTeacher").value = c ? c.teacher : "";
+    $("tceTitle").value = c ? c.title : ""; $("tceStudents").value = c ? c.students.join("، ") : "";
+    $("tceTotal").value = c ? c.total : ""; $("tceRate").value = c ? c.rate : ""; $("tceBefore").value = c ? c.before : "";
+    $("tceDays").value = c ? c.days || "" : ""; $("tceNote").value = c ? c.note || "" : ""; $("tceTime").value = "";
+    $("tceCal").querySelectorAll(".cal-days input").forEach(function (i) { i.checked = false; }); calPerReset($("tceCal"));
+    $("tcEdH").textContent = c ? "تعديل «" + c.title + "»" : "إضافة دورة";
+    wlMsg("tceMsg", "");
+    tcaAmt();
+    $("tcEd").hidden = false; $("tceTitle").focus();
+  }
+  function tcaSave() {
+    var b = $("tceSave"); if (b.disabled) return;
+    var body = { id: tcaEdit, teacher: $("tceTeacher").value, title: $("tceTitle").value, students: $("tceStudents").value, total: digits($("tceTotal").value), rate: $("tceRate").value,
+      before: digits($("tceBefore").value) || "0", days: $("tceDays").value, note: $("tceNote").value };
+    if (!body.teacher) return wlMsg("tceMsg", "اختر المعلم.", true);
+    if (!body.title.trim()) return wlMsg("tceMsg", "اكتب اسم الدورة.", true);
+    b.disabled = true; b.textContent = "جارٍ الحفظ…";
+    api("tcSave", body).then(function (r) {
+      b.disabled = false; b.textContent = "حفظ الدورة"; $("tcEd").hidden = true; tcaEdit = "";
+      wlMsg("tcTopMsg", r.warning ? "⚠ حُفظت الدورة، لكن: " + r.warning : "✓ حُفظت الدورة.", !!r.warning);
+      return loadTc(true);
+    }).catch(function (err) { b.disabled = false; b.textContent = "حفظ الدورة"; wlMsg("tceMsg", "⚠ " + err.message, true); });
+  }
+  function tcaDelete(id, btn) {
+    var c = tcaFind(id); if (!c) return;
+    var has = (c.recs || []).length;
+    if (!gaOk(has ? "إلغاء دورة «" + c.title + "»؟ يبقى سجل حضورها، ويُزال مستحقها من الرواتب." : "حذف دورة «" + c.title + "»؟")) return;
+    btn.disabled = true;
+    api("tcDelete", { id: id }).then(function (r) { wlMsg("tcTopMsg", r.cancelled ? "✓ أُلغيت الدورة." : "✓ حُذفت الدورة.", false); return loadTc(true); }).catch(function (err) { btn.disabled = false; gaAlert("⚠ " + err.message); });
+  }
+
   /* ---------- قوائم انتظار الدورات ---------- */
   var WL = null, wlCourse = "", wlView = "active", wlSel = null, wlBusy = false, wlArm = "", wlFam = null, wlCourseEdit = "";
   var WL_ACTIVE = ["منتظر", "تم التواصل"];
@@ -4137,7 +4294,7 @@
   }
   // تبويب ← مجموعة الصلاحيات
   var TAB_GROUP = { stats: "overview", pay: "salaries", money: "money", invoices: "money", payments: "money", evals: "evals", arch: "archive",
-    holidays: "holidays", students: "students", status: "students", waitlist: "waitlist", requests: "requests", mreports: "mreports", messages: "messages", accounts: "_admin" };
+    holidays: "holidays", students: "students", status: "students", waitlist: "waitlist", requests: "requests", mreports: "mreports", messages: "messages", accounts: "_admin", courses: "_admin" };
   function canTab(t) {
     var g = TAB_GROUP[t];
     if (ROLE === "admin" || !ROLE) return true;
@@ -5757,7 +5914,7 @@
         $("stSeg").parentElement.hidden = false;
         $("suQ").parentElement.hidden = $("lvQ").parentElement.hidden = true;
         ["suTeacher", "suFrom", "suCat", "suDays", "lvStart", "suCalTime"].forEach(function (key) { $(key).value = ""; });
-        $("suCalDays").querySelectorAll("input").forEach(function (i) { i.checked = false; });
+        $("suCalDays").querySelectorAll("input").forEach(function (i) { i.checked = false; }); calPerReset($("suCalWrap"));
         $("suMode").value = "single"; $("suRate").value = $("lvRate").value = $("lvOther").value = 70;
         suPick(id);
         lvPick(id);
@@ -6160,8 +6317,8 @@
     body.innerHTML = '<p class="note">الدرس الحالي: ' + esc(t.cat) + (t.group ? " (مجموعة)" : " (فردي)") + " · " + esc(t.days || "بلا موعد") + "</p>" +
       '<div class="field cal-wrap"><label>أيام المجلس</label><div class="cal-days" data-ls-days>' + PF_CAL_DAYS.map(function (n, i) {
         return '<label><input type="checkbox" value="' + i + '"' + (cur.indexOf(i) !== -1 ? " checked" : "") + "><span>" + n + "</span></label>"; }).join("") + "</div>" +
-      '<div class="row2"><div><label>الساعة</label><input name="calTime" type="time" required></div><div><label>المدة</label><select name="calMin" class="date-sel">' +
-      [30, 45, 60, 90].map(function (m) { return '<option value="' + m + '"' + (m === 60 ? " selected" : "") + ">" + m + " دقيقة</option>"; }).join("") + "</select></div></div></div>" +
+      '<div class="row2"><div><label>الساعة</label><input name="calTime" type="time"></div><div><label>المدة</label><select name="calMin" class="date-sel">' +
+      [30, 45, 60, 90].map(function (m) { return '<option value="' + m + '"' + (m === 60 ? " selected" : "") + ">" + m + " دقيقة</option>"; }).join("") + "</select></div></div>" + calPerHtml() + "</div>" +
       '<p class="note">' + (t.group ? "هذا مجلس مجموعة، فيتغيّر موعده لكل أعضائها. " : "") + "يسري التعديل فورًا في الكالندر وجدولك، وتصل الإدارة رسالة بالتغيير. لتغيير الفئة أو المعلم استعمل «طلب تغيير الدرس».</p>" +
       '<button type="submit" class="primary small">حفظ الموعد</button>';
     body.hidden = false;
@@ -6174,13 +6331,13 @@
     if (!form.elements.lesson.value || !b || b.disabled) return;
     var t = JSON.parse(form.elements.lesson.value);
     var cd = Array.prototype.map.call(form.querySelectorAll("[data-ls-days] input:checked"), function (i) { return Number(i.value); });
-    var ct = form.elements.calTime.value;
+    var cs = calSlots(form.querySelector(".cal-wrap"), cd, form.elements.calTime.value), ct = cs.time;
     if (!cd.length) { status.textContent = "اختر يومًا واحدًا على الأقل."; return; }
     if (!ct) { status.textContent = "اكتب ساعة المجلس."; return; }
-    var text = cd.map(function (i) { return PF_CAL_DAYS[i]; }).join(" و") + " " + pfCalTimeAr(ct);
+    var text = cs.text;
     if (!gaOk("تغيير موعد «" + t.cat + "» إلى: " + text + (t.group ? " (لكل أعضاء المجموعة)" : "") + ". تصل الإدارة رسالة بذلك. متابعة؟")) return;
     b.disabled = true; status.textContent = "جارٍ حفظ الموعد…";
-    api("pfLessonSchedule", { code: t.code, teacher: t.teacher, column: t.column, month: t.month, groupKey: t.groupKey, calDays: cd.join(","), calTime: ct,
+    api("pfLessonSchedule", { code: t.code, teacher: t.teacher, column: t.column, month: t.month, groupKey: t.groupKey, calDays: cd.join(","), calTime: ct, calTimes: cs.times,
       calMin: form.elements.calMin.value, newDays: text, changeToken: stTok() }).then(function (result) {
       STU = null;
       if (form.isConnected) pfOpen("s", t.code, true, result.message);
@@ -6204,7 +6361,7 @@
         '<label class="field" data-lc-f="days">الأيام والموعد<input name="newDays" maxlength="200" value="' + esc(t.days) + '"></label>' +
         '<div class="field cal-wrap wide" data-lc-f="cal"><label>موعد ثابت في الكالندر (اختياري)</label><div class="cal-days" data-lc-caldays>' + PF_CAL_DAYS.map(function (n, i) {
           return '<label><input type="checkbox" value="' + i + '"><span>' + n + "</span></label>"; }).join("") + "</div>" +
-        '<div class="row2"><div><label>الساعة</label><input name="calTime" type="time"></div><div><label>المدة</label><select name="calMin" class="date-sel"><option value="30">30 دقيقة</option><option value="45">45 دقيقة</option><option value="60" selected>60 دقيقة</option><option value="90">90 دقيقة</option></select></div></div>' +
+        '<div class="row2"><div><label>الساعة</label><input name="calTime" type="time"></div><div><label>المدة</label><select name="calMin" class="date-sel"><option value="30">30 دقيقة</option><option value="45">45 دقيقة</option><option value="60" selected>60 دقيقة</option><option value="90">90 دقيقة</option></select></div></div>' + calPerHtml() +
         '<div class="note">إن اخترت أيامًا وساعة يُنهى موعد الكالندر القديم لهذا الدرس ويُكتب الجديد، وتُكتب «الأيام والموعد» تلقائيًا إن تركتها كما هي. للمجموعات يُضبط الكالندر مباشرة.</div></div>' +
         '<label class="field" data-lc-f="rate">أجر المعلم للساعة<input name="newRate" inputmode="decimal" maxlength="12" value="' + esc(t.rate === undefined ? "" : t.rate) + '"></label>' +
         '<label class="field" data-lc-f="price">سعر المجلس على الأسرة (يظهر بعد المعاينة)<input name="newPrice" type="number" min="0" max="10000" step=".01" disabled></label>' +
@@ -6256,10 +6413,12 @@
     if (join) input.groupStart = f.groupStart.value;
     else {
       input.newCategory = f.newCategory.value; input.newDays = f.newDays.value; if (f.newRate.value.trim() !== "") input.newRate = f.newRate.value;
-      var cd = Array.prototype.map.call(form.querySelectorAll("[data-lc-caldays] input:checked"), function (i) { return i.value; }), ct = f.calTime.value;
+      var cd = Array.prototype.map.call(form.querySelectorAll("[data-lc-caldays] input:checked"), function (i) { return i.value; });
+      var cs = calSlots(form.querySelector('[data-lc-f="cal"]'), cd, f.calTime.value), ct = cs.time;
       if (cd.length && ct) {
         input.calDays = cd.join(","); input.calTime = ct; input.calMin = f.calMin.value;
-        if (f.newDays.value.trim() === String(t.days || "").trim()) input.newDays = cd.map(function (i) { return PF_CAL_DAYS[i]; }).join(" و") + " " + pfCalTimeAr(ct);
+        if (cs.times) input.calTimes = cs.times;
+        if (f.newDays.value.trim() === String(t.days || "").trim()) input.newDays = cs.text;
       }
     }
     if (!f.newPrice.disabled && f.newPrice.value !== "" && f.newPrice.value !== f.newPrice.defaultValue) input.newPrice = f.newPrice.value;
@@ -7129,7 +7288,7 @@
       if (NAV_DONE) navSave({ tab: t });
       if ($("pfWrap") && !NAV_APPLY) pfCloseAll();
       document.querySelectorAll("[data-atab]").forEach(function (x) { x.classList.toggle("on", x === b); });
-      var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts" || t === "requests" || t === "mreports" || t === "messages";
+      var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts" || t === "requests" || t === "mreports" || t === "messages" || t === "courses";
       $("aSum").hidden = own; $("aArch").hidden = t !== "arch"; $("aEvals").hidden = t !== "evals"; $("aInvoices").hidden = t !== "invoices"; $("aHol").hidden = t !== "holidays";
       if ($("aPay")) $("aPay").hidden = t !== "payments";
       if (t === "holidays") loadHolidays();
@@ -7148,6 +7307,8 @@
       if (t === "mreports") loadMrAdmin(AMR && AMR.month);
       if ($("aMsg")) $("aMsg").hidden = t !== "messages";
       if (t === "messages") loadMsgAdmin();
+      if ($("aTc")) $("aTc").hidden = t !== "courses";
+      if (t === "courses") loadTc();
       $("aMonth").hidden = own; $("aFresh").hidden = own;
       if (t === "evals") { if (EVSUB) EVSUB.reload(); else { loadEvals(); loadEvBooked(); loadEvg(); } }
       if (t === "today" && AD) loadAHome();
@@ -7831,6 +7992,165 @@
     });
     return out;
   }
+  /* ---------- دورات المعلمين: حضور الدورة الموقوتة والمعلم يُحاسَب عند اكتمال عدد مجالسها ----------
+   * الخادم (Courses.gs) يحفظ الدورات في «دورات المعلمين» والحضور في «حضور الدورات».
+   * المجلس يُحسب إن حضر طالب أو غاب دون تنبيه، ولا يُحسب إن أجّله المعلم أو اعتذر الطلاب كلهم. */
+  var TC_MARKS = ["حضور", "غياب دون تنبيه", "اعتذار"], tcCur = "";
+  (function tcStyle() {
+    var st = document.createElement("style"); st.id = "tcStyle";
+    st.textContent = ".tc-prog{height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin:6px 0 4px}.tc-prog>i{display:block;height:100%;background:var(--green);border-radius:999px}" +
+      ".tc-big{font-size:22px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}.tc-sub{color:var(--muted);font-size:13.5px}" +
+      ".tc-st{display:grid;grid-template-columns:minmax(90px,auto) minmax(0,1fr);gap:8px 10px;align-items:center;margin:10px 0}.tc-st>b{color:var(--ink);font-size:15px}.tc-st .seg{margin:0}.tc-st .seg button{padding:7px 6px;font-size:13.5px}" +
+      ".tc-chk{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:14.5px;color:var(--ink)}.tc-chk input{width:18px;height:18px;margin:0;flex:none}" +
+      ".tc-hint{margin:8px 0;font-size:14px;font-weight:600}.tc-hint.yes{color:var(--ok)}.tc-hint.no{color:var(--orange-text)}" +
+      ".tc-rec{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 2px;border-top:1px dashed var(--line);cursor:pointer}.tc-rec:hover{background:var(--beige)}.tc-rec small{color:var(--muted)}" +
+      ".tc-tag{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 9px;margin-inline-start:6px;border:1px solid currentColor}.tc-tag.yes{color:var(--ok)}.tc-tag.no{color:var(--orange-text)}" +
+      ".field .cal-days label,.field .cal-per-row{border-inline-start:0;padding-inline-start:0}" +
+      ".cal-per{display:grid;gap:6px;margin:4px 0 6px}.cal-per-row{display:flex;align-items:center;gap:8px;margin:0;font-weight:400}.cal-per-row span{min-width:72px;font-weight:600;color:var(--ink)}.cal-per-row input{max-width:170px;margin:0}.cal-per-btn{margin:2px 0 6px}" +
+      "#aTc .row2{grid-template-columns:repeat(2,minmax(0,1fr))}#aTc input:not([type=checkbox]),#aTc select,#aTc textarea{width:100%;box-sizing:border-box}" +
+      "#aTc .tc-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 4px;border-top:1px dashed var(--line);align-items:center}#aTc .tc-row small{color:var(--muted)}#aTc .tc-row .tc-prog{max-width:260px}" +
+      "#aTc .tc-act{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}#aTc .tc-row>div:first-child{min-width:0;overflow-wrap:anywhere}#aTc .tc-row .pf-link{white-space:normal}@media(max-width:720px){#aTc .tc-row{grid-template-columns:minmax(0,1fr)}#aTc .tc-act{justify-content:flex-start}}";
+    document.head.appendChild(st);
+  })();
+  function tcList() { return (D && D.tcourses) || []; }
+  function tcFind(id) { return tcList().filter(function (c) { return c.id === id; })[0] || null; }
+  function tcWd(key) { var p = key.split("-"); return CAL_DAYS[new Date(+p[0], +p[1] - 1, +p[2]).getDay()]; }
+  function tcBar(c) { var pct = c.total ? Math.min(100, Math.round(c.done * 100 / c.total)) : 0; return '<div class="tc-prog" role="progressbar" aria-valuemin="0" aria-valuemax="' + c.total + '" aria-valuenow="' + c.done + '"><i style="width:' + pct + '%"></i></div>'; }
+  function tcCounts(marks) { return Object.keys(marks).some(function (k) { return marks[k] === "حضور" || marks[k] === "غياب دون تنبيه"; }); }
+  function tcRecText(r) { return r.postponed ? "أجّل المعلم المجلس" : Object.keys(r.marks || {}).map(function (k) { return k + ": " + r.marks[k]; }).join("، "); }
+  // مطابقة موعد كالندر عنوانه فيه «دورة» بدورة من دورات المعلم
+  function tcMatch(title) {
+    var t = norm(title || "");
+    return tcList().filter(function (c) { var n = norm(c.title).replace(/^دوره\s*/, "").trim(); return n && t.indexOf(n) !== -1; })[0] || null;
+  }
+  (function tcBuild() {
+    if (!$("unitsToday") || !$("panel")) return;
+    $("unitsToday").insertAdjacentHTML("afterend", '<h2 id="tcHead" hidden>الدورات</h2><ul id="unitsCourses" class="units"></ul>');
+    $("panel").insertAdjacentHTML("beforeend", '<div id="tcPanel" hidden></div>');
+    $("unitsCourses").addEventListener("click", function (e) { var li = e.target.closest("li[data-tc]"); if (li) tcOpen(li.getAttribute("data-tc")); });
+    $("unitsToday").addEventListener("click", function (e) { var li = e.target.closest("li[data-tc-ev]"); if (li) { e.stopPropagation(); tcOpen(li.getAttribute("data-tc-ev")); } });
+    $("unitsCourses").addEventListener("keydown", function (e) { if (e.key === "Enter") { var li = e.target.closest("li[data-tc]"); if (li) tcOpen(li.getAttribute("data-tc")); } });
+    // أي اختيار آخر في القائمة يغلق لوحة الدورة
+    document.addEventListener("click", function (e) {
+      if (!$("tcPanel") || $("tcPanel").hidden) return;
+      if (e.target.closest("#unitsToday li[data-key], #unitsOther li, #unitsRecent li, #evalOpen, .cal-ev[data-eval]")) tcHide();
+    }, true);
+    $("panel").addEventListener("click", tcPanelClick);
+    $("panel").addEventListener("change", tcPanelChange);
+  })();
+  function tcRender() {
+    var box = $("unitsCourses"); if (!box || !D) return;
+    var l = tcList();
+    $("tcHead").hidden = !l.length;
+    box.innerHTML = l.map(function (c) {
+      var rec = (c.recs || []).some(function (r) { return r.date === dateKey; });
+      return '<li tabindex="0" data-tc="' + esc(c.id) + '"' + (tcCur === c.id && !$("tcPanel").hidden ? ' class="sel"' : "") + '><div><div class="nm">' + esc(c.title) + '</div><div class="mt"><b class="tm">' + numf(c.done) + " من " + numf(c.total) + "</b> — " +
+        esc(c.students.join("، ")) + (c.state === "انتهت" ? " — ✓ اكتملت" : "") + (c.days ? " — " + esc(c.days) : "") + '</div></div><span class="dot' + (rec ? " done" : "") + '" title="' + (rec ? "مسجَّل في هذا اليوم" : "غير مسجَّل في هذا اليوم") + '"></span></li>';
+    }).join("");
+  }
+  function tcHide() { if ($("tcPanel")) $("tcPanel").hidden = true; tcCur = ""; document.querySelectorAll("#unitsCourses li").forEach(function (li) { li.classList.remove("sel"); }); }
+  function tcOpen(id, date) {
+    var c = tcFind(id); if (!c) return;
+    tcCur = id; unit = null; clearMsg();
+    $("app").classList.add("picked");
+    $("empty").hidden = true; $("form").hidden = true; $("evalForm").hidden = true; if ($("recLock")) $("recLock").hidden = true;
+    document.querySelectorAll("#unitsToday li, #unitsOther li").forEach(function (li) { li.classList.remove("sel"); });
+    document.querySelectorAll("#unitsCourses li").forEach(function (li) { li.classList.toggle("sel", li.getAttribute("data-tc") === id); });
+    var today = D.today || cairoKey(), d = date || (dateKey && dateKey <= today ? dateKey : today);
+    var minD = (function () { var p = today.split("-").map(Number), x = new Date(Date.UTC(p[0], p[1] - 1, p[2] - 14)); return x.toISOString().slice(0, 10); })();
+    var ended = c.state === "انتهت", left = Math.max(c.total - c.done, 0);
+    var p = $("tcPanel");
+    p.innerHTML = '<div class="unit-head"><div><div class="unit-cat">دورة' + (c.days ? " · " + esc(c.days) : "") + '</div><h1 class="unit-title">' + esc(c.title) + '</h1></div><button type="button" class="link-btn" data-tcx>→ رجوع</button></div>' +
+      '<div class="tc-big">' + numf(c.done) + " من " + numf(c.total) + ' مجلسًا</div>' + tcBar(c) +
+      '<div class="tc-sub">' + (ended ? "✓ اكتملت الدورة، ويُضاف مستحقها " + money(c.amount) + " إلى راتب " + esc(c.endMonth || "شهر انتهائها") + "." :
+        "بقي " + numf(left) + " — ويُضاف المستحق (" + numf(c.total) + " × " + money(c.rate) + " = " + money(c.amount) + ") إلى الراتب عند اكتمالها.") +
+      (c.before ? " منها " + numf(c.before) + " قبل البورتال." : "") + "</div>" +
+      '<form id="tcForm" novalidate style="margin-top:14px">' +
+      '<div class="field"><label for="tcDate">تاريخ المجلس</label><input id="tcDate" type="date" min="' + esc(D.admin ? "" : minD) + '" max="' + esc(today) + '" value="' + esc(d) + '"></div>' +
+      '<label class="tc-chk"><input type="checkbox" id="tcPost"> أجّلتُ المجلس (لا يُحسب حتى يُعوَّض)</label>' +
+      '<div id="tcMarks">' + c.students.map(function (n) {
+        return '<div class="tc-st"><b>' + esc(n) + '</b><div class="seg" data-tcs="' + esc(n) + '">' + TC_MARKS.map(function (m) { return '<button type="button" data-v="' + esc(m) + '">' + esc(m) + "</button>"; }).join("") + "</div></div>";
+      }).join("") + "</div>" +
+      '<div class="field"><label for="tcNote">ملاحظة أو ما دُرس (اختياري)</label><textarea id="tcNote" rows="2" maxlength="500" placeholder="مثال: غزوة بدر"></textarea></div>' +
+      '<div class="tc-hint" id="tcHint" aria-live="polite"></div>' +
+      '<div class="actions"><button type="submit" class="primary" id="tcSave">حفظ الحضور</button></div>' +
+      '<div class="note">الحضور للمتابعة فقط ولا دقائق فيه. يُحسب المجلس إن حضر طالب واحد أو غاب دون تنبيه، ولا يُحسب إن أجّلته أو اعتذر الطلاب كلهم.</div></form>' +
+      '<h3 style="margin:16px 0 4px;font-size:15.5px">آخر التسجيلات</h3><div id="tcRecs">' + ((c.recs || []).length ? c.recs.map(function (r) {
+        return '<div class="tc-rec" data-tcd="' + esc(r.date) + '"><div><b>' + esc(tcWd(r.date) + " " + fmtDate(r.date)) + '</b><span class="tc-tag ' + (r.counted ? "yes" : "no") + '">' + (r.counted ? "يُحسب" : "لا يُحسب") + "</span><br><small>" + esc(tcRecText(r)) + (r.note ? " · " + esc(r.note) : "") + "</small></div>" +
+          '<button type="button" class="ghost small btn-danger" data-tcdel="' + esc(r.id) + '">حذف</button></div>';
+      }).join("") : '<div class="note">لا تسجيلات بعد.</div>') + "</div>";
+    p.hidden = false;
+    tcFill(c, d);
+    if (window.innerWidth <= 860) window.scrollTo({ top: 0 });
+  }
+  function tcFill(c, d) {
+    var r = (c.recs || []).filter(function (x) { return x.date === d; })[0];
+    $("tcPost").checked = !!(r && r.postponed);
+    $("tcNote").value = r ? r.note || "" : "";
+    $("tcMarks").querySelectorAll("[data-tcs]").forEach(function (seg) {
+      var v = r && !r.postponed ? r.marks[seg.getAttribute("data-tcs")] || "" : "";
+      seg.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-v") === v); });
+    });
+    $("tcSave").textContent = r ? "حفظ التعديل" : "حفظ الحضور";
+    tcHint();
+  }
+  function tcRead() {
+    var marks = {}, miss = "";
+    $("tcMarks").querySelectorAll("[data-tcs]").forEach(function (seg) { var on = seg.querySelector("button.on"); if (on) marks[seg.getAttribute("data-tcs")] = on.getAttribute("data-v"); else if (!miss) miss = seg.getAttribute("data-tcs"); });
+    return { marks: marks, miss: miss, postponed: $("tcPost").checked };
+  }
+  function tcHint() {
+    var c = tcFind(tcCur), x = tcRead(), h = $("tcHint"); if (!c || !h) return;
+    $("tcMarks").hidden = x.postponed;
+    var d = $("tcDate").value, old = (c.recs || []).filter(function (r) { return r.date === d; })[0];
+    var base = c.done - (old && old.counted ? 1 : 0);
+    if (x.postponed) { h.className = "tc-hint no"; h.textContent = "لا يُحسب: أجّلتَ المجلس. سجّل يوم التعويض حين يُعقد."; return; }
+    if (x.miss) { h.className = "tc-hint"; h.textContent = "حدّد حالة كل طالب."; return; }
+    if (tcCounts(x.marks)) { h.className = "tc-hint yes"; h.textContent = base >= c.total ? "اكتملت مجالس الدورة (" + c.total + ")؛ لزيادة العدد تواصل مع الإدارة." : "✓ يُحسب هذا المجلس: " + numf(base + 1) + " من " + numf(c.total) + "."; }
+    else { h.className = "tc-hint no"; h.textContent = "لا يُحسب: اعتذر الطلاب كلهم."; }
+  }
+  function tcPanelChange(e) {
+    if ($("tcPanel").hidden) return;
+    if (e.target.id === "tcDate") { var c = tcFind(tcCur); if (c && e.target.value) tcFill(c, e.target.value); }
+    if (e.target.id === "tcPost") tcHint();
+  }
+  function tcAfter(r, msg) {
+    var c = r.course;
+    D.tcourses = tcList().filter(function (x) { return x.id !== c.id; }).concat([c]);
+    tcRender(); tcOpen(c.id, $("tcDate") ? $("tcDate").value : "");
+    showMsg(msg, true);
+    if (r.finished) gaAlert("✓ اكتملت مجالس «" + c.title + "» (" + c.total + " مجلسًا)، ويُضاف مستحقها " + money(c.amount) + " إلى راتب " + (c.endMonth || "هذا الشهر") + ".");
+  }
+  function tcPanelClick(e) {
+    if ($("tcPanel").hidden) return;
+    var t = e.target;
+    if (t.closest("[data-tcx]")) { tcHide(); $("app").classList.remove("picked"); $("empty").hidden = false; return; }
+    var sb = t.closest("[data-tcs] button");
+    if (sb) { sb.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === sb); }); tcHint(); return; }
+    var del = t.closest("[data-tcdel]");
+    if (del) {
+      e.stopPropagation();
+      if (!gaOk("حذف هذا التسجيل من حضور الدورة؟")) return;
+      del.disabled = true;
+      api("tcRecDel", { rec: del.getAttribute("data-tcdel") }).then(function (r) { tcAfter(r, "✓ حُذف التسجيل."); }).catch(function (err) { del.disabled = false; gaAlert("⚠ " + err.message); });
+      return;
+    }
+    var rec = t.closest(".tc-rec[data-tcd]");
+    if (rec) { $("tcDate").value = rec.getAttribute("data-tcd"); tcFill(tcFind(tcCur), rec.getAttribute("data-tcd")); $("tcDate").focus(); }
+  }
+  document.addEventListener("submit", function (e) {
+    if (!e.target || e.target.id !== "tcForm") return;
+    e.preventDefault();
+    var c = tcFind(tcCur), x = tcRead(), b = $("tcSave"); if (!c || b.disabled) return;
+    var d = $("tcDate").value;
+    if (!d) return gaAlert("اختر تاريخ المجلس.");
+    if (!x.postponed && x.miss) return gaAlert("حدّد حالة " + x.miss + ".");
+    b.disabled = true; b.textContent = "جارٍ الحفظ…";
+    api("tcRec", { course: c.id, date: d, marks: x.postponed ? {} : x.marks, postponed: x.postponed, note: $("tcNote").value }).then(function (r) {
+      tcAfter(r, "✓ حُفظ حضور «" + c.title + "» ليوم " + fmtDate(d) + ".");
+    }).catch(function (err) { b.disabled = false; b.textContent = "حفظ الحضور"; gaAlert("⚠ " + err.message); });
+  });
+
   /* ---------- مواعيد التعويض: بعد تسجيل «تأجيل» يحدّد المعلم موعد تعويضه ----------
    * الخادم (Makeup.gs) يحفظه في «مواعيد التعويض» ويضعه في كالندر المعلم، ويظهر هنا في يومه بحالة «تعويض».
    * تسجيله مفتوح حتى نهاية يوم 25 من شهره؛ وبعد يوم 25 أو في الشهر التالي يحتاج موافقة الإدارة. */

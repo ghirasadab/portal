@@ -6,7 +6,7 @@
   if (!AV || !tabs) return;
 
   // اسم الرابط المباشر ← اسم التبويب في البوابة
-  var ROUTES = { today: "today", stats: "stats", salaries: "pay", money: "money", evals: "evals", students: "students", status: "status", waitlist: "waitlist", archive: "arch", payments: "payments", invoices: "invoices", holidays: "holidays", requests: "requests", mreports: "mreports", messages: "messages" };
+  var ROUTES = { today: "today", stats: "stats", salaries: "pay", money: "money", evals: "evals", students: "students", status: "status", waitlist: "waitlist", archive: "arch", payments: "payments", invoices: "invoices", holidays: "holidays", requests: "requests", mreports: "mreports", messages: "messages", courses: "courses" };
   window.GA_ROUTES = ROUTES;
   var NAME = {}; Object.keys(ROUTES).forEach(function (k) { NAME[ROUTES[k]] = k; });
 
@@ -15,7 +15,7 @@
     ["اليوم", ["today"]],
     ["الطلاب والأسر", ["students", "status", "waitlist", "arch"]],
     ["المال", ["money", "invoices", "payments", "pay"]],
-    ["المعلمون", ["stats", "evals", "mreports", "requests", "messages"]],
+    ["المعلمون", ["stats", "evals", "mreports", "courses", "requests", "messages"]],
     ["الإعدادات", ["holidays", "accounts"]]
   ];
   (function regroup() {
