@@ -113,7 +113,7 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--g
 .empty-state { text-align: center; color: var(--muted); padding: 50px 10px; }
 .empty-icon { font-size: 40px; }
 .unit-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; border-bottom: 1px dashed var(--line); padding-bottom: 10px; }
-.unit-cat { display: inline-block; background: var(--orange); color: #fff; border-radius: 999px; padding: 0 10px; font-size: 12px; font-weight: 700; }
+.unit-cat { display: inline-block; background: var(--orange-text); color: var(--card); border-radius: 999px; padding: 0 10px; font-size: 12px; font-weight: 700; }
 .unit-title { margin: 6px 0 2px; font-size: 20px; color: var(--green); }
 .unit-meta { font-size: 13px; color: var(--muted); }
 .link-btn { background: none; border: none; color: var(--orange); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 0; white-space: nowrap; }
