@@ -5120,7 +5120,7 @@
         var kind = councilReportKind(u.cat);
         return '<div class="mr-unit" data-u="' + ui + '"><h3>' + (g ? "مجموعة: " : "") + esc(u.title) + "</h3>" +
           '<p class="note">' + esc([u.cat, u.days].filter(String).join(" · ")) + "</p>" +
-          (kind === "literature" ? '<div class="mr-info">الأبيات في الشهر: <b>' + (u.verses || 0) + "</b>" + (diff ? " (" + esc(diff) + ")" : "") + ' <span class="note">من تقارير المجالس، وصعوبتها للإدارة فقط.</span></div>' : "") +
+          (kind === "literature" ? '<div class="mr-info">الأبيات في الشهر: <b>' + (u.verses || 0) + "</b>" + (diff ? " (" + esc(diff) + ")" : "") + ' <span class="admin-tag">للإدارة فقط</span> <span class="note">من تقارير المجالس، وصعوبتها.</span></div>' : "") +
           mrTxt("ses", "ما دُرس في المجلس هذا الشهر", u.ses, true, "اذكر المادة المدروسة فقط. اكتب تقييم كل طالب في خانته أدناه.").replace("<textarea ", '<textarea style="min-height:150px" ') +
           '<p class="note">يظهر هذا الملخص في تقارير الأسر. اكتفِ بالمادة المدروسة وتجنّب ذكر أسماء الطلاب أو تقييماتهم هنا.</p>' +
           (u.autoSes && u.autoSes !== u.ses ? '<button type="button" class="link-btn" data-mr-auto="' + ui + '" style="margin:-6px 0 8px">استرجاع ما جُمع من المجالس</button>' : "") +
@@ -5339,7 +5339,7 @@
     api("mrGet", { month: AMR.month, teacher: teacher }).then(function (r) {
       var pend = r.status === "بانتظار المراجعة";
       box.innerHTML = "<h2>تقرير " + pfTeacherLink(teacher) + " · " + esc(r.month) + " " + mrPill(r.status) + "</h2>" +
-        (r.gen ? '<div class="mr-info"><b>ملاحظات عامة من المعلم (للإدارة فقط):</b><br>' + esc(r.gen).replace(/\n/g, "<br>") + "</div>" : "") +
+        (r.gen ? '<div class="mr-info admin-note"><span class="admin-tag">للإدارة فقط</span> <b>ملاحظات عامة من المعلم:</b><br>' + esc(r.gen).replace(/\n/g, "<br>") + "</div>" : "") +
         (r.note && !pend ? '<div class="mr-info" style="background:#fde8e6;color:#7a1a12"><b>ملاحظة الإعادة:</b> ' + esc(r.note) + "</div>" : "") +
         r.units.map(function (u) { return mrUnitView(u, true); }).join("") +
         (pend ? '<div class="mr-f"><label>ملاحظة للمعلم عند الإعادة</label><textarea id="mrRevNote" placeholder="ما يحتاج تعديله"></textarea></div>' +
@@ -5937,7 +5937,7 @@
         (r.teachers.length ? '<button type="button" class="ghost" data-pf-stu-move>نقل الطالب إلى معلم آخر</button>' : "") + '</div>' : "") +
       (teach ? '<div class="pf-origin">' + pfOriginTxt(r.origin) + "</div>" : "");
     if (r.moves) {
-      h += '<details style="margin-top:10px"><summary class="link-btn" style="font-weight:700">حركة التنقلات (' + r.moves.length + ')</summary><span class="pf-tag">للإدارة فقط</span>' +
+      h += '<details style="margin-top:10px"><summary class="link-btn" style="font-weight:700">حركة التنقلات (' + r.moves.length + ')</summary><span class="admin-tag">للإدارة فقط</span>' +
         (r.moves.length ? '<div class="pf-tl">' + r.moves.map(function (m) { return "<p><b>" + esc(pfDate(m.date)) + "</b> " + pfMoveTxt(m) + (m.state === "معلّق" ? " <small>(معلّق)</small>" : "") + "</p>"; }).join("") + "</div>"
           : '<p class="note">لا حركات مسجّلة في «تنقلات الطلاب».</p>') + "</details>";
     }
