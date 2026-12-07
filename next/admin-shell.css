@@ -8,7 +8,7 @@ body.is-admin .wrap { max-width: 1360px; }
 .admin-tabs .nav-grp:first-child { padding-top: 4px; }
 body.is-admin .admin-tabs .tab { display: flex; align-items: center; gap: 10px; text-align: right; border: 0; background: transparent; border-radius: 10px; padding: 9px 10px; font-family: "Cairo", sans-serif; font-weight: 600; font-size: 14.5px; }
 body.is-admin .admin-tabs .tab:hover { background: var(--mint); }
-body.is-admin .admin-tabs .tab.on { background: var(--green); color: #fff; }
+body.is-admin .admin-tabs .tab.on { background: var(--green); color: var(--on-green); }
 html.ga-dark body.is-admin .admin-tabs .tab.on { color: #0b2210; }
 body.is-admin .admin-tabs .tab::before { content: ""; flex: none; width: 18px; height: 18px; background: currentColor; opacity: .85; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
 body.is-admin .admin-tabs .spacer { flex: 0 0 8px; }

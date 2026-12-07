@@ -107,6 +107,60 @@ async function smoke() {
     if (bad2.length || sw > 2) fail(`محاذاة (${w}px): ${bad2.join(" | ")}${sw > 2 ? " | مرورة أفقية " + sw : ""}`); else ok(`محاذاة كل التبويبات بعرض ${w}px`);
     await p.close();
   }
+  // قاعدة التباين (docs/ui-rules.md): كل نص ظاهر في تبويبات المدير وصفحتي معلم وطالب يبلغ تباينه 4.5:1 (3:1 للنص الكبير)، في الوضعين الفاتح والداكن
+  const AUDIT = () => {
+    const parse = (s) => { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const a = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: a[0], g: a[1], b: a[2], a: a.length > 3 ? a[3] : 1 }; };
+    const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const over = (top, bot) => ({ r: top.r * top.a + bot.r * (1 - top.a), g: top.g * top.a + bot.g * (1 - top.a), b: top.b * top.a + bot.b * (1 - top.a), a: 1 });
+    const bgOf = (el) => {
+      const chain = [];
+      for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > 0) { chain.push(c); if (c.a >= 1) break; } }
+      let base = parse(getComputedStyle(document.body).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 };
+      if (base.a < 1) base = { r: 255, g: 255, b: 255, a: 1 };
+      for (let i = chain.length - 1; i >= 0; i--) base = over(chain[i], base);
+      return base;
+    };
+    const out = [];
+    const seen = new Set();
+    document.querySelectorAll("body *").forEach((el) => {
+      if (!el.offsetParent || el.closest("[hidden], script, style, svg, .gdlg-bg")) return;
+      const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3 && n.textContent.trim()).map((n) => n.textContent.trim()).join(" ");
+      if (!own) return;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === "hidden" || el.disabled) return;
+      const fg = parse(cs.color); if (!fg) return;
+      const bg = bgOf(el);
+      const eff = over({ r: fg.r, g: fg.g, b: fg.b, a: fg.a * (parseFloat(cs.opacity) || 1) }, bg);
+      const l1 = lum(eff), l2 = lum(bg), ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      const size = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight, 10) >= 700;
+      const need = size >= 24 || (size >= 18.66 && bold) ? 3 : 4.5;
+      if (ratio < need) {
+        const key = (el.className || el.tagName) + "|" + cs.color + "|" + cs.backgroundColor;
+        if (seen.has(key)) return; seen.add(key);
+        out.push(`${(el.id ? "#" + el.id : "") + "." + String(el.className).split(" ")[0]} "${own.slice(0, 20)}" ${ratio.toFixed(2)} (${cs.color} على ${Math.round(bg.r)},${Math.round(bg.g)},${Math.round(bg.b)})`);
+      }
+    });
+    return out;
+  };
+  for (const dark of [false, true]) {
+    const p = await b.newPage({ viewport: { width: 420, height: 900 } });
+    await p.goto(`http://localhost:${port}/next/?demo=admin`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
+    await p.evaluate((d) => document.documentElement.classList.toggle("ga-dark", d), dark);
+    const tabs = await p.$$eval(".portal-drawer [data-atab]", (e) => e.map((t) => t.getAttribute("data-atab")));
+    const bad3 = [];
+    for (const t of tabs) {
+      await p.evaluate((t) => document.querySelector('[data-atab="' + t + '"]').click(), t); await p.waitForTimeout(350);
+      const r = await p.evaluate(AUDIT); if (r.length) bad3.push(`${t}: ${r.slice(0, 2).join(" ; ")}`);
+    }
+    await p.fill("#gSearch", "تجريبي"); await p.waitForTimeout(900);
+    for (const [idx, name] of [[6, "صفحة المعلم"], [0, "صفحة الطالب"]]) {
+      const items = await p.$$("#gsMenu button, #gsMenu a, #gsMenu li");
+      if (items[idx]) { await items[idx].click(); await p.waitForTimeout(1500); const r = await p.evaluate(AUDIT); if (r.length) bad3.push(`${name}: ${r.slice(0, 2).join(" ; ")}`); }
+      await p.fill("#gSearch", "تجريبي"); await p.waitForTimeout(700);
+    }
+    if (bad3.length) fail(`تباين الألوان (${dark ? "داكن" : "فاتح"}): ${bad3.join(" | ")}`); else ok(`تباين الألوان ${dark ? "داكن" : "فاتح"}`);
+    await p.close();
+  }
   await b.close(); srv.close();
 }
 smoke().then(() => { if (bad) { console.error(bad + " فحص فشل"); process.exit(1); } console.log("كل الفحوص نجحت"); }, (e) => { console.error(e); process.exit(1); });

@@ -12,7 +12,7 @@
   --bg: #F7F4EA;
   --card: #FFFFFF;
   --ink: #1d2a1f;
-  --muted: #637266;
+  --muted: #566358; --orange-text: #A93A00; --on-green: #fff;
   --line: #e2dccb;
   --danger: #b3261e;
   --ok: #1e7a34;
@@ -23,7 +23,7 @@ html.ga-dark {
   --bg: #0b2210;
   --card: #15391B;
   --ink: #eef3ec;
-  --muted: #a8bba9;
+  --muted: #a8bba9; --orange-text: #F08A4B; --on-green: #0C1F0F;
   --line: #2b5232;
   --beige: #1c4422;
   --mint: #1a3f20;
@@ -90,7 +90,7 @@ h2 { font-size: 14px; color: var(--green); margin: 16px 0 8px; font-weight: 700;
 /* اليوم والبحث */
 .day-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .chip { border: 1.5px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 4px 12px; font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
-.chip.on { background: var(--green); border-color: var(--green); color: #fff; }
+.chip.on { background: var(--green); border-color: var(--green); color: var(--on-green); }
 html.ga-dark .chip.on { color: #0b2210; }
 .date-sel, input, textarea, select.st-sel { font-family: inherit; font-size: 15px; color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 .date-sel { flex: 1; min-width: 150px; padding: 5px 8px; }
@@ -175,7 +175,7 @@ html.ga-dark .ok-line { color: #8fd096; }
 .admin-tabs { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .admin-tabs .spacer { flex: 1; }
 .tab { font-family: "Kufam", inherit; font-weight: 700; font-size: 14.5px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 16px; cursor: pointer; }
-.tab.on { background: var(--green); color: #fff; border-color: var(--green); }
+.tab.on { background: var(--green); color: var(--on-green); border-color: var(--green); }
 html.ga-dark .tab.on { color: #0b2210; }
 .ghost.small, .primary.small { width: auto; font-size: 14px; padding: 6px 14px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px; }
@@ -201,7 +201,7 @@ html.ga-dark .tab.on { color: #0b2210; }
 .today-row:last-child { border-bottom: none; }
 .today-row .cnt { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .today-row .cnt.ok { color: var(--ok); }
-.today-row .cnt.no { color: var(--orange); }
+.today-row .cnt.no { color: var(--orange-text); }
 .today-row .pend { font-size: 12.5px; color: var(--muted); }
 .arch-item { border-top: 1px dashed var(--line); padding: 10px 0; font-size: 14px; }
 .arch-item .hd { font-weight: 700; color: var(--green); }
@@ -217,7 +217,7 @@ html.ga-dark .tab.on { color: #0b2210; }
 .eval-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .seg { display: flex; gap: 6px; }
 .seg button { flex: 1; font-family: inherit; font-size: 14px; font-weight: 600; padding: 8px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
-.seg button.on { background: var(--green); color: #fff; border-color: var(--green); }
+.seg button.on { background: var(--green); color: var(--on-green); border-color: var(--green); }
 .ev-item { border-top: 1px dashed var(--line); padding: 10px 0; }
 .ev-item .hd { font-weight: 700; }
 .ev-report-name { cursor: pointer; font-weight: 700; padding: 4px 2px; }
@@ -249,7 +249,7 @@ html.ga-dark .tab.on { color: #0b2210; }
 .inv-family-row:hover { background: var(--mint); }
 .inv-family-row input[type="checkbox"] { flex: none; width: 16px; height: 16px; accent-color: var(--green); cursor: pointer; }
 .inv-fname { flex: 1; }
-.inv-rem { margin-inline-start: auto; font-size: 13px; color: var(--orange); font-weight: 700; }
+.inv-rem { margin-inline-start: auto; font-size: 13px; color: var(--orange-text); font-weight: 700; }
 .badge.ok { background: #c8f0d0; color: #1a5c2a; }
 
 /* بطاقة الفاتورة */
