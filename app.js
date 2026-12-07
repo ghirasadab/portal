@@ -2065,7 +2065,7 @@
   });
   $("aFresh").addEventListener("click", function () { loadOverview(true); });
   if (NX) {
-    $("aFresh").insertAdjacentHTML("afterend", '<button type="button" id="chooseTeacherPreview" class="link-btn" hidden>عرض كمعلم</button>');
+    $("aFresh").insertAdjacentHTML("afterend", '<button type="button" id="chooseTeacherPreview" class="link-btn" title="عرض كمعلم" aria-label="عرض كمعلم" hidden>عرض كمعلم</button>');
     $("chooseTeacherPreview").addEventListener("click", function () {
       if (ROLE !== "admin" || !AD || !isSession()) return;
       var dialog = document.createElement("dialog");
