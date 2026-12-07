@@ -432,3 +432,8 @@ html.ga-dark .inv-card-foot { background: var(--mint); }
 /* اسم المعلم وأزراره في خلية الجدول: يلتفّ الزر إلى سطر ثانٍ بدل أن يتراكب على العمود المجاور */
 .t-cell button.link-btn, .t-cell .link-btn:not(.pf-link) { white-space: nowrap !important; }
 .t-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; }
+/* تنبيهات «للإدارة فقط»: أصفر هادئ ثابت، يختلف عن الأخضر (أساسي) والأحمر (خطر) */
+.admin-tag { display: inline-block; font-size: 11px; font-weight: 700; line-height: 1.7; padding: 0 9px; margin-inline-start: 6px; border-radius: 999px; background: #FFEDB3; color: #5B4300; border: 1px solid #E6C45A; }
+.admin-note, .mr-info.admin-note { background: #FFF6DA; border: 1px solid #E6C45A; color: #5B4300; border-radius: 10px; padding: 8px 12px; }
+html.ga-dark .admin-tag { background: #4a3d10; color: #F3DD9B; border-color: #8a7125; }
+html.ga-dark .admin-note, html.ga-dark .mr-info.admin-note { background: #3b3210; color: #F3DD9B; border-color: #8a7125; }
