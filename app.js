@@ -6113,6 +6113,8 @@
   }
 
   /* ---------- تغيير درس الطالب (الفئة والنوع والمعلم والأسعار) ---------- */
+  var PF_CAL_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+  function pfCalTimeAr(t) { var h = Number(t.slice(0, 2)), m = t.slice(3, 5); return (h % 12 || 12) + ":" + m + (h >= 12 ? "م" : "ص"); }
   function pfLessonChangeForm(student) {
     var teacher = student.viewer === "teacher";
     var admin = !teacher && student.canStop && student.canManageLessons && student.canEditLesson;
@@ -6152,6 +6154,10 @@
         '<label class="field" data-lc-group hidden>المجموعة<select name="groupStart"><option value="">— اختر —</option></select></label>' +
         '<label class="field" data-lc-f="cat">الفئة (أدب · نحو · قرآن · تأسيس…)<input name="newCategory" maxlength="80" value="' + esc(t.cat) + '"></label>' +
         '<label class="field" data-lc-f="days">الأيام والموعد<input name="newDays" maxlength="200" value="' + esc(t.days) + '"></label>' +
+        '<div class="field cal-wrap wide" data-lc-f="cal"><label>موعد ثابت في الكالندر (اختياري)</label><div class="cal-days" data-lc-caldays>' + PF_CAL_DAYS.map(function (n, i) {
+          return '<label><input type="checkbox" value="' + i + '"><span>' + n + "</span></label>"; }).join("") + "</div>" +
+        '<div class="row2"><div><label>الساعة</label><input name="calTime" type="time"></div><div><label>المدة</label><select name="calMin" class="date-sel"><option value="30">30 دقيقة</option><option value="45">45 دقيقة</option><option value="60" selected>60 دقيقة</option><option value="90">90 دقيقة</option></select></div></div>' +
+        '<div class="note">إن اخترت أيامًا وساعة يُنهى موعد الكالندر القديم لهذا الدرس ويُكتب الجديد، وتُكتب «الأيام والموعد» تلقائيًا إن تركتها كما هي. للمجموعات يُضبط الكالندر مباشرة.</div></div>' +
         '<label class="field" data-lc-f="rate">أجر المعلم للساعة<input name="newRate" inputmode="decimal" maxlength="12" value="' + esc(t.rate === undefined ? "" : t.rate) + '"></label>' +
         '<label class="field" data-lc-f="price">سعر المجلس على الأسرة (يظهر بعد المعاينة)<input name="newPrice" type="number" min="0" max="10000" step=".01" disabled></label>' +
         '<label class="field wide">السبب (اختياري)<input name="reason" maxlength="500"></label>' +
@@ -6176,7 +6182,7 @@
     var t = JSON.parse(form.elements.lesson.value);
     var join = mode === "join";
     label.hidden = !join;
-    ["cat", "days", "rate"].forEach(function (k) { form.querySelector('[data-lc-f="' + k + '"]').hidden = join; });
+    ["cat", "days", "cal", "rate"].forEach(function (k) { form.querySelector('[data-lc-f="' + k + '"]').hidden = join; });
     if (!join) return;
     select.innerHTML = '<option value="">جارٍ التحميل…</option>';
     api("stuTeacherInfo", { teacher: form.elements.newTeacher.value, code: t.code }).then(function (info) {
@@ -6200,7 +6206,14 @@
     var input = { code: t.code, teacher: t.teacher, column: t.column, month: t.month, groupKey: t.groupKey,
       newTeacher: f.newTeacher.value, mode: f.mode.value };
     if (join) input.groupStart = f.groupStart.value;
-    else { input.newCategory = f.newCategory.value; input.newDays = f.newDays.value; if (f.newRate.value.trim() !== "") input.newRate = f.newRate.value; }
+    else {
+      input.newCategory = f.newCategory.value; input.newDays = f.newDays.value; if (f.newRate.value.trim() !== "") input.newRate = f.newRate.value;
+      var cd = Array.prototype.map.call(form.querySelectorAll("[data-lc-caldays] input:checked"), function (i) { return i.value; }), ct = f.calTime.value;
+      if (cd.length && ct) {
+        input.calDays = cd.join(","); input.calTime = ct; input.calMin = f.calMin.value;
+        if (f.newDays.value.trim() === String(t.days || "").trim()) input.newDays = cd.map(function (i) { return PF_CAL_DAYS[i]; }).join(" و") + " " + pfCalTimeAr(ct);
+      }
+    }
     if (!f.newPrice.disabled && f.newPrice.value !== "" && f.newPrice.value !== f.newPrice.defaultValue) input.newPrice = f.newPrice.value;
     return input;
   }
