@@ -166,7 +166,15 @@
     .student-stopped { color: #752721; background: #fce9e7; border: 1px solid #a8423c; }
     .ga-dark .student-stopped { color: #ffe1dd; background: #492321; border-color: #d78980; }
     #asBar { background: #ee9652; color: #241508; }
-    #asBar .link-btn { color: #241508; }
+    #asBar .link-btn {
+      color: #241508; display: inline-flex; align-items: center; justify-content: center; min-height: 36px; margin-block: 0;
+      padding: 4px 16px; border: 1.5px solid #241508; border-radius: 999px; background: rgba(255,255,255,.5);
+      font-size: 13.5px; font-weight: 800; text-decoration: none; white-space: nowrap;
+    }
+    #asBar .link-btn:hover { background: rgba(255,255,255,.85); }
+    #asBar #asPreview { background: #241508; color: #fff; }
+    #asBar #asPreview:hover { background: #3d2511; }
+    #asBar #asPreviewNote { background: rgba(36,21,8,.14); border-radius: 999px; padding: 7px 14px; font-weight: 800; font-size: 13.5px; }
     #asBar :is(.link-btn, select):focus-visible { outline-color: #241508; }
     button:disabled, [role="button"][aria-disabled="true"] { cursor: default; }
     /* أزرار الإجراءات: إطار يميّز كل زر، ومسافة بين الأزرار المتجاورة. روابط الأسماء (.pf-link واسم الطالب في التقييمات) تبقى روابط نصية. */
@@ -202,7 +210,7 @@
   // الطلبات تمر في طابور: ثلاثة معًا على الأكثر، فلا تتزاحم عند فتح الصفحة الرئيسية.
   // وطلبات القراءة تُعاد مرة تلقائيًا إن تأخر الرد أو انقطع الاتصال.
   var API_MAX = 3, apiBusy = 0, apiWait = [], apiWaitFg = [];
-  var API_READ = /^(myCalendar|teacherAvailability|evBookingForm|ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats)$/;
+  var API_READ = /^(myCalendar|teacherAvailability|evBookingForm|ping|ridCheck|init|overview|search|history|stats|evals|evBooked|evMine|evgMine|evgList|mrMine|mrAdmin|mrAdminLoad|mrGet|reqList|reqMine|repGet|payInit|payDue|payStatus|invoiceData|invoiceList|expList|accList|wlInit|crsList|salList|readyList|logList|holidayList|pkgGet|permGet|me|stuData|stuReports|stuLeaveInfo|stuTeacherInfo|evalSetup|evalTeacherInfo|evalPreview|famFin|pfTeacher|pfTeacherStats|pfImmediateStopPreview|pfLessonChangePreview)$/;
   var API_LONG = /^(evalRegister|paySave|pfFamilyPay|pfFamilySave|pfFamilyRegister|pfStudentLesson|pfPackageSave|pfLessonSave|stuRegister|stuAdd|stuMove|stuLeave|stuCheck|stCall|pfStopStudent|pfStopFamily|pfTransferGroup|pfLessonChangeSave|pfLessonChangeAsk)$/;
   // القياس أظهر أن بعض الطلبات تضيع في الطريق ولا يصلها رد (وتنجح إعادتها في نحو 3 ث)، وأن الطلبات المنطلقة في اللحظة نفسها تضيع معًا غالبًا.
   // فنفصل بين بدايات الطلبات 250 م، ونعطي أول محاولة لطلب القراءة الخفيف 12 ث فقط ثم نعيدها فورًا (والثانية 45 ث).
@@ -210,6 +218,8 @@
   var API_GAP = 250, API_FIRST = 12000, apiNextAt = 0;
   // القراءات الثقيلة فقط على مهلة 45 ث من أول محاولة؛ قياس الدفعات والفواتير أظهر أنها تعود في 4-5 ث حين تسلم، فتأخذ المهلة القصيرة.
   var API_HEAVY = /^(search|history|invoiceData|stuReports)$/;
+  // معاينتا الأثر المالي (إيقاف الدرس وتغييره): قراءة فقط تحسب من الشيت، فمهلة أول محاولة 20 ث ثم إعادة واحدة بدل الانتظار 45 ث بلا إعادة.
+  var API_MID = /^(pfImmediateStopPreview|pfLessonChangePreview)$/;
   // الطلب الذي لم يرد خلال 6 ث لا يظل يحجز خانة من الخانات الثلاث، فلا تقف بقية الطلبات خلفه (بحد أقصى 6 طلبات جارية فعلًا).
   var API_LEASE = 6000, API_ABS = 6, apiLive = 0;
   // طلب بدأه المستخدم بنقرة (فتح تبويب مثلًا) يتقدّم على طلبات الخلفية المنتظرة، وله خانة رابعة محجوزة.
@@ -239,7 +249,7 @@
     else out = new Promise(function (res, rej) {
       (fg ? apiWaitFg : apiWait).push(function () {
         meta.q = Date.now() - meta.t0; if (pend) { pend.s = "run"; pend.t2 = Date.now(); }
-        apiOnce(action, payload, !API_READ.test(action) ? 0 : API_HEAVY.test(action) ? 1 : 2, meta).then(res, rej);
+        apiOnce(action, payload, !API_READ.test(action) ? 0 : API_HEAVY.test(action) || API_MID.test(action) ? 1 : 2, meta).then(res, rej);
       });
       apiNext();
     });
@@ -379,8 +389,8 @@
     };
     var ctrl = window.AbortController ? new AbortController() : null;
     var isLong = API_LONG.test(action);   // التسجيل والإضافة إلى جداول المعلمين قد تستغرق دقيقة
-    var short = !isLong && meta.at <= 2 && API_READ.test(action) && !API_HEAVY.test(action);
-    var tmo = isLong ? 150000 : short ? API_FIRST : 45000;
+    var short = !isLong && meta.at <= 2 && API_READ.test(action) && !API_HEAVY.test(action) && !API_MID.test(action);
+    var tmo = isLong ? 150000 : short ? API_FIRST : API_MID.test(action) && meta.at <= 1 ? 20000 : 45000;
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, tmo);
     if (PERF.on) {   // معرّف لكل محاولة يصل إلى الخادم، فيُطابَق مع تنفيذاته (ridCheck في لوحة القياس)
       meta.rid = meta.rid ? meta.rid.replace(/\.\d+$/, "." + meta.at) : (Date.now().toString(36) + "-" + meta.id + "." + meta.at);
@@ -6062,6 +6072,17 @@
       select.innerHTML = '<option value="">— اختر —</option>' + info.groups.map(function (g) { return '<option value="' + g.start + '">' + esc(g.label) + "</option>"; }).join("");
     }).catch(function (error) { select.innerHTML = '<option value="">' + esc(error.message) + "</option>"; });
   }
+  // رسالة انتظار تعدّ الثواني وتطمئن المستخدم بدل نص ثابت لا يتغيّر (للمعاينات التي تحسب من الشيت)
+  function pfWait(el, text) {
+    var t0 = Date.now(), last = text, id = setInterval(function () {
+      var n = Math.round((Date.now() - t0) / 1000);
+      if (!el.isConnected || el.textContent !== last) return clearInterval(id);   // تغيّر النص من مكان آخر (اختار المستخدم غير ذلك)
+      last = text + " (" + n.toLocaleString("ar-EG") + " ث)" + (n >= 15 ? " — الخادم يستغرق وقتًا، ما زلنا نحاول…" : "");
+      el.textContent = last;
+    }, 1000);
+    el.textContent = text;
+    return function () { clearInterval(id); };
+  }
   function pfLcInput(form) {
     var t = JSON.parse(form.elements.lesson.value), f = form.elements, join = f.mode.value === "join";
     var input = { code: t.code, teacher: t.teacher, column: t.column, month: t.month, groupKey: t.groupKey,
@@ -6078,8 +6099,9 @@
     if (form.elements.mode.value === "join" && !form.elements.groupStart.value) { status.textContent = "اختر المجموعة."; return; }
     var input = pfLcInput(form);
     delete input.newPrice;
-    button.disabled = true; review.hidden = true; form.lcPreview = null; status.textContent = "جارٍ حساب الأثر…";
+    button.disabled = true; review.hidden = true; form.lcPreview = null; var stopWait = pfWait(status, "جارٍ حساب الأثر");
     api("pfLessonChangePreview", input).then(function (data) {
+      stopWait();
       var p = data.preview, kind = p.kind === "edit";
       form.lcPreview = { p: p, token: Date.now().toString(36) + Math.random().toString(36).slice(2), lesson: form.elements.lesson.value };
       var h = '<p><b>' + (kind ? "تعديل في مكانه " : "نقل ") + esc(p.effective) + '</b>' + (p.nextMonth ? " · يشمل جدول «" + esc(p.nextMonth) + "»" : "") + '</p>';
@@ -6091,7 +6113,7 @@
       if (p.family && p.canPrice) { form.elements.newPrice.disabled = false; form.elements.newPrice.value = form.elements.newPrice.defaultValue = p.family.price; h += '<p class="note">سعر المجلس الحالي على الأسرة: ' + esc(p.family.price) + " (يُعدَّل أعلاه إن لزم، ويسري على هذا الشهر).</p>"; }
       h += '<button type="submit" class="ghost small">تأكيد تغيير الدرس</button>';
       review.innerHTML = h; review.hidden = false; status.textContent = "";
-    }).catch(function (error) { status.textContent = error.message; }).finally(function () { button.disabled = false; });
+    }).catch(function (error) { stopWait(); status.textContent = "⚠ " + error.message + " — اضغط «معاينة الأثر» مرة أخرى."; }).finally(function () { button.disabled = false; });
   });
   document.addEventListener("submit", function (event) {
     var form = event.target;
@@ -6143,8 +6165,9 @@
     button.disabled = true;
     review.hidden = true;
     form.stopPreview = null;
-    message.textContent = "جارٍ حساب الأثر المالي…";
+    var stopWait = pfWait(message, "جارٍ حساب الأثر المالي");
     api("pfImmediateStopPreview", target).then(function (data) {
+      stopWait();
       if (!form.isConnected || select.value !== JSON.stringify(target)) return;
       var p = data.preview;
       form.stopPreview = { data: p, target: target, choice: select.value,
@@ -6160,7 +6183,7 @@
       review.hidden = false;
       message.textContent = "";
       pfImmediateStopTotal(form);
-    }).catch(function (error) { message.textContent = error.message; }).finally(function () { button.disabled = false; });
+    }).catch(function (error) { stopWait(); message.textContent = "⚠ " + error.message + " — اضغط «معاينة الأثر المالي» مرة أخرى."; }).finally(function () { button.disabled = false; });
   });
 
   document.addEventListener("change", function (event) {
