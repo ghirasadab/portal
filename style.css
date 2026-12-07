@@ -426,5 +426,5 @@ html.ga-dark .inv-card-foot { background: var(--mint); }
 .field > select.date-sel, .cal-wrap select.date-sel { min-width: 0; max-width: 100%; box-sizing: border-box; }
 #wkState { width: 100%; min-width: 0; box-sizing: border-box; }
 /* اسم المعلم وأزراره في خلية الجدول: يلتفّ الزر إلى سطر ثانٍ بدل أن يتراكب على العمود المجاور */
-.t-cell .link-btn { white-space: nowrap; }
+.t-cell button.link-btn, .t-cell .link-btn:not(.pf-link) { white-space: nowrap !important; }
 .t-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; }
