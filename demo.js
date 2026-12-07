@@ -450,6 +450,11 @@
     throw new Error("غير متاح في التجربة.");
   }
   var DEMO_RECOPEN = {};
+  // مواعيد التعويض (وهمية): تأجيل من المعلم قبل ثلاثة أيام بلا موعد تعويض
+  var DEMO_MK = [];
+  // للتجربة بصفة معلم من حسابه: رمز يبدأ بـ S1. في localStorage
+  function demoSessionTeacher() { try { return !ADMIN_DEMO && String(localStorage.getItem("ga-portal-token") || "").indexOf("S1.") === 0; } catch (e) { return false; } }
+  (function () { var i = today.getDate() - 4; if (i >= 0) { DATA.units[0].members[0].cells[i] = ["", "pTeacher"]; DATA.units[1].members[1].cells[i] = ["", "pStudent"]; } })();
   window.PORTAL_DEMO = function (p) {
     return new Promise(function (ok) {
       setTimeout(function () {
@@ -526,7 +531,7 @@
             { from: "19:00", to: "19:45", mins: 45, title: "مجلس قرآن — " + DATA.units[3].title, kind: "session", unitKey: DATA.units[3].key }];
           var d2 = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2); sch[key(d2)] = [{ from: "16:00", to: "17:00", mins: 60, title: DATA.units[2] ? DATA.units[2].title : DATA.units[0].title, kind: "session", unitKey: (DATA.units[2] || DATA.units[0]).key }];
           var nf = {}, nm = new Date(today.getFullYear(), today.getMonth() + 1, 6); nf[DATA.units[1].key] = key(nm);
-          return ok(JSON.parse(JSON.stringify(Object.assign({ ok: true, admin: ADMIN_DEMO, schedule: sch, nextFirst: nf, recLimitH: 12, recOpen: DEMO_RECOPEN }, DATA, ADMIN_DEMO ? { teacher: p.as } : {}))));
+          return ok(JSON.parse(JSON.stringify(Object.assign({ ok: true, admin: ADMIN_DEMO, schedule: sch, nextFirst: nf, recLimitH: 12, recOpen: DEMO_RECOPEN, makeups: DEMO_MK, mkLastDay: 25 }, DATA, demoSessionTeacher() ? { role: "teacher" } : {}, ADMIN_DEMO ? { teacher: p.as } : {}))));
         }
         if (p.action === "stats") return ok({ ok: true, stats: { ok: true, name: p.as || "أ. معلم تجريبي", month: DATA.month, sessions: 46, hours: 34, evaluations: 2, absentExcluded: { sessions: 2, hours: 3.5 }, salary: 2380, bonus: 0, bonusLimit: 60,
           counts: { done: 40, makeup: 4, absent: 2, pTeacher: 1, pStudent: 3 },
@@ -554,6 +559,15 @@
           DEMO_REQ.push(rq); return ok({ ok: true, saved: true, req: rq });
         }
         if (p.action === "recAsk") { DEMO_REQ = DEMO_REQ || []; var ra = { id: String(DEMO_REQ.length + 1), time: key(today) + " 06:00", teacher: "أ. معلم تجريبي", type: "فتح تسجيل مجلس", about: p.title || "", scope: "مرة واحدة", date: p.date, newTime: p.unitKey, details: "انتهت مهلة تسجيل المجلس (12 ساعة من موعده)." + (p.note ? "\n" + p.note : ""), state: "بانتظار الرد", reply: "", replyTime: "", replyBy: "" }; DEMO_REQ.push(ra); return ok({ ok: true, saved: true, req: ra }); }
+        if (p.action === "mkSet") {
+          var late = p.date.slice(0, 7) !== p.postDate.slice(0, 7) || Number(p.date.slice(8)) > 25;
+          var mu = DATA.units.filter(function (u) { return u.key === p.unitKey; })[0];
+          var mx = { id: p.id || "m" + Date.now(), unitKey: p.unitKey, title: mu.title, names: mu.members.filter(function (m) { return p.codes.indexOf(m.code) !== -1; }).map(function (m) { return m.name; }).join("، "),
+            codes: p.codes, postDate: p.postDate, kind: "تأجيل من المعلم", date: p.date, time: p.time, mins: Number(p.mins) || 60, state: late && !ADMIN_DEMO ? "بانتظار موافقة الإدارة" : "مجدول" };
+          DEMO_MK = DEMO_MK.filter(function (x) { return x.id !== mx.id; }).concat([mx]);
+          return ok({ ok: true, saved: true, makeup: mx, needsApproval: mx.state !== "مجدول" });
+        }
+        if (p.action === "mkCancel") { DEMO_MK = DEMO_MK.filter(function (x) { return x.id !== p.id; }); return ok({ ok: true, saved: true, id: p.id }); }
         if (p.action === "recOpen") { var until = Date.now() + 24 * 36e5; DEMO_RECOPEN[p.date + "|" + p.unitKey] = until; return ok({ ok: true, date: p.date, unitKey: p.unitKey, until: until }); }
         if (p.action === "reqDecide") { var rr = (DEMO_REQ || []).filter(function (x) { return x.id === p.id; })[0]; rr.state = p.decision === "ok" ? "موافق عليه" : "مرفوض"; rr.reply = p.reply || ""; rr.replyTime = key(today) + " 06:05"; rr.replyBy = "المدير"; if (rr.type === "فتح تسجيل مجلس" && p.decision === "ok") DEMO_RECOPEN[rr.date + "|" + rr.newTime] = Date.now() + 24 * 36e5; return ok({ ok: true, saved: true, req: rr }); }
         if (p.action === "save") {

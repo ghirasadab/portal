@@ -562,9 +562,18 @@
     return v === "الاثنين" ? ["الاثنين", "الاتنين", "الإثنين"].map(norm) : [v];
   }
   // مواعيد اليوم من الكالندر (إن وُجد للمعلم كالندر)
-  function dayEvents(key) { return D && D.schedule ? (D.schedule[key] || []) : null; }
+  function dayEvents(key) {
+    if (!D || !D.schedule) return null;
+    var base = D.schedule[key] || [], mk = typeof mkOn === "function" ? mkOn(key) : [];
+    if (!mk.length) return base;
+    // تعويض مجدول من البورتال: يحلّ محل نسخته الآتية من الكالندر
+    return base.filter(function (e) { return !(e.kind === "makeup" && mk.some(function (x) { return x.unitKey === e.unitKey; })); })
+      .concat(mk.map(function (x) { return { from: x.time, to: mkEnd(x), mins: x.mins, title: "تعويض — " + x.names, kind: "makeup", unitKey: x.unitKey, mk: x.id }; }))
+      .sort(function (a, b) { return a.from < b.from ? -1 : 1; });
+  }
   function unitTime(u, key) {
-    var ev = dayEvents(key); if (!ev) return "";
+    var ev = dayEvents(key);
+    if (!ev) { var mx = mkFor(u, key); return mx ? fmtTime(mx.time) + " (تعويض)" : ""; }
     return ev.filter(function (e) { return e.unitKey === u.key; }).map(function (e) { return fmtTime(e.from) + (e.kind === "makeup" ? " (تعويض)" : ""); }).join("، ");
   }
   function fmtTime(t) {
@@ -572,6 +581,7 @@
     return (h % 12 || 12) + ":" + m + (h < 12 ? "ص" : "م");
   }
   function isUnitToday(u, key) {
+    if (mkFor(u, key)) return true;
     var ev = dayEvents(key);
     if (ev) return ev.some(function (e) { return e.unitKey === u.key; });
     var wd = weekdayOf(key);
@@ -823,7 +833,7 @@
       segSet("rLevel", ""); segSet("rDiff", "متوسط");
       // الحالة الافتراضية: المسجّلة إن وُجدت، وإلا "حضر"
       var known = cur.map(function (c) { return c[1]; }).filter(function (s) { return s && stMeta(s); });
-      status = known.length ? known[0] : "done";
+      status = known.length ? known[0] : (mkFor(u, dateKey) ? "makeup" : "done");
       var m0 = u.members[0];
       $("minutes").value = cur[0][0] !== "" ? cur[0][0] : lastMinutes(m0, dateKey);
     }
@@ -930,12 +940,14 @@
       prev[r.getAttribute("data-col")] = { st: r.querySelector("select").value, min: r.querySelector("input").value };
     });
     var opts = D.statuses.filter(function (s) { return ["done", "absent", "pStudent"].indexOf(s.key) !== -1; });
+    var mx = mkFor(unit, dateKey);   // تعويض لبعض طلاب المجموعة: الباقون «خارج التعويض» ولا يُسجَّل لهم شيء
+    if (mx) opts = opts.concat([{ key: "skip", label: "خارج التعويض" }]);
     $("members").innerHTML = unit.members.map(function (m, k) {
       if (!assignedOn(m, dateIdx(dateKey))) return "";
       var c = cur[k] || ["", ""];
       var p = prev[m.col];
-      var st = p ? p.st : (c[1] === "absent" || c[1] === "pStudent" ? c[1] : "done");
-      var mins = p ? p.min : (c[0] !== "" ? c[0] : lastMinutes(m, dateKey));
+      var st = p ? p.st : (c[1] === "absent" || c[1] === "pStudent" ? c[1] : mx && !c[1] && (mx.codes || []).indexOf(mkCode(m)) === -1 ? "skip" : "done");
+      var mins = p ? p.min : (c[0] !== "" ? c[0] : st === "skip" ? "" : lastMinutes(m, dateKey));
       return '<div class="mrow" data-col="' + m.col + '"><div><div class="mn">' + esc(m.name) + '</div><div class="mc">' + esc(m.code || "") + "</div></div>" +
         '<select class="st-sel" aria-label="حالة ' + esc(m.name) + '">' + opts.map(function (s) {
           return '<option value="' + s.key + '"' + (s.key === st ? " selected" : "") + ">" + esc(s.label) + "</option>";
@@ -1043,7 +1055,7 @@
         // من حضر في مجلس "تعويض" يأخذ لون التعويض
         if (s === "done" && status === "makeup") s = "makeup";
         return { col: col, name: m.name, code: m.code, status: s, minutes: digits(r.querySelector("input").value) };
-      });
+      }).filter(function (m) { return m.status !== "skip"; });
     } else {
       var mins = digits($("minutes").value);
       members = unit.members.filter(function (m) { return assignedOn(m, dateIdx(dateKey)); }).map(function (m) {
@@ -1167,6 +1179,12 @@
     var absMsg = NX ? absenceText() : "";
     $("absBox").hidden = !absMsg;
     if (absMsg) { $("absText").value = absMsg; $("savedLine").textContent = "✓ سُجّل المجلس في جدولك. يمكنك إرسال رسالة إلى ولي الأمر."; }
+    var mkb = $("mkAfter");
+    if (!mkb) { $("sendBox").insertAdjacentHTML("beforeend", '<div id="mkAfter" class="note" style="margin-top:10px" hidden></div>'); mkb = $("mkAfter"); }
+    var pp = mkPostponed(u, key);
+    mkb.hidden = !pp.length;
+    if (pp.length) mkb.innerHTML = "إذا اتفقت مع ولي الأمر على موعد للتعويض فحدّده هنا، ليظهر في جدولك يومه وتسجّل تقريره. " +
+      '<button type="button" class="link-btn" style="margin-top:8px" data-mkset="' + esc(key) + '" data-u="' + esc(u.key) + '">حدّد موعد التعويض</button>';
   }
   // لم يصل رد الحفظ: يُغلق زر الحفظ ويُعرض زر «تحقق من حالة المجلس» الذي يقرأ الجدول من الخادم ويقارنه بما كان قبل الحفظ
   function saveUnknown(u, key, data, pre, msg) {
@@ -7505,6 +7523,7 @@
         m.late || left < 0 ? "فات آخر موعد (" + esc(fmtDate(m.deadline)) + ")" : "آخر موعد " + esc(fmtDate(m.deadline)) + (left <= 1 ? " — غدًا أو اليوم" : " — بعد " + left + " أيام"), "tMr", true, "data-tgo"));
     });
     recLockedAlerts().forEach(function (x) { alerts.push(x); });
+    mkAlerts().forEach(function (x) { alerts.push(x); });
     var alHtml = alerts.length ? '<h3 style="margin:14px 0 2px;font-size:15.5px">يحتاج انتباهك</h3>' + alerts.join("") : "";
     if (THM.alState === "load" && !alerts.length) alHtml = '<div class="note" style="margin-top:12px">⏳ جارٍ تحميل التنبيهات…</div>';
     if (THM.alState === "err") alHtml += '<div class="note" style="margin-top:10px">⚠ تعذّر تحميل بعض التنبيهات' + (THM.alErr ? " (" + esc(THM.alErr) + ")" : "") + "." + retryBtn("a") + "</div>";
@@ -7604,6 +7623,7 @@
   function recLocked(u, dk) {
     if (!D || !D.recLimitH || !u || !dk || dk > D.today) return false;
     if (((D.recOpen || {})[dk + "|" + u.key] || 0) > Date.now()) return false;
+    var mx = mkFor(u, dk); if (mx && Date.now() <= mkDeadline(mx)) return false;   // تعويض مجدول: حتى يوم 25
     return Date.now() > recDeadline(u, dk);
   }
   function recTag(u) {
@@ -7663,6 +7683,165 @@
     });
     return out;
   }
+  /* ---------- مواعيد التعويض: بعد تسجيل «تأجيل» يحدّد المعلم موعد تعويضه ----------
+   * الخادم (Makeup.gs) يحفظه في «مواعيد التعويض» ويضعه في كالندر المعلم، ويظهر هنا في يومه بحالة «تعويض».
+   * تسجيله مفتوح حتى نهاية يوم 25 من شهره؛ وبعد يوم 25 أو في الشهر التالي يحتاج موافقة الإدارة. */
+  var MK_ON = "مجدول", MK_WAIT = "بانتظار موافقة الإدارة", MK_NO = "رفضته الإدارة";
+  function mkList() { return (D && D.makeups) || []; }
+  function mkOn(key) { return mkList().filter(function (x) { return x.state === MK_ON && x.date === key; }); }
+  function mkFor(u, key) { return u ? mkOn(key).filter(function (x) { return x.unitKey === u.key; })[0] || null : null; }
+  function mkEnd(x) { var p = String(x.time).split(":"), m = +p[0] * 60 + +p[1] + (Number(x.mins) || 60); return ("0" + (Math.floor(m / 60) % 24)).slice(-2) + ":" + ("0" + (m % 60)).slice(-2); }
+  function mkLastDay() { return (D && D.mkLastDay) || 25; }
+  function mkDeadline(x) {
+    var a = cairoMs(x.date.slice(0, 8) + mkLastDay(), "23:59"), b = cairoMs(x.date, x.time) + ((Number(x.mins) || 60) + 720) * 6e4;
+    return Math.max(a, b);
+  }
+  function mkCode(m) { return m.code || ("#" + m.name); }
+  function mkWeekday(key) { var p = key.split("-"); return ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"][new Date(+p[0], +p[1] - 1, +p[2]).getDay()]; }
+  function mkDayLabel(key) { return mkWeekday(key) + " " + fmtDate(key); }
+  // في الجدول خانة واحدة لكل يوم: يوم فيه مجلس عادي لهذا المجلس لا يصلح للتعويض
+  function mkBusy(u, date) {
+    if (dateIdx(date) === -1) return false;
+    if (D.schedule) return (D.schedule[date] || []).some(function (e) { return e.unitKey === u.key && e.kind !== "makeup"; });
+    var wd = weekdayOf(date); return !!(wd && u.days) && variants(wd).some(function (v) { return norm(u.days).indexOf(v) !== -1; });
+  }
+  function mkLate(postDate, date) { return date.slice(0, 7) !== postDate.slice(0, 7) || Number(date.slice(8)) > mkLastDay(); }
+  // من أُجّل مجلسه في هذا اليوم ولم يُحدَّد له تعويض (مجدول أو بانتظار الموافقة)
+  function mkPostponed(u, key) {
+    var i = dateIdx(key); if (i === -1) return [];
+    var taken = {};
+    mkList().forEach(function (x) { if (x.unitKey === u.key && x.postDate === key && (x.state === MK_ON || x.state === MK_WAIT)) (x.codes || []).forEach(function (c) { taken[c] = 1; }); });
+    return u.members.filter(function (m) { var s = (m.cells[i] || [])[1]; return (s === "pTeacher" || s === "pStudent") && !taken[mkCode(m)]; });
+  }
+  function mkPostponedAll() {
+    if (!D || dateIdx(D.today) === -1) return [];
+    var out = [];
+    D.dates.forEach(function (d) {
+      if (d.key > D.today) return;
+      D.units.forEach(function (u) { var ms = mkPostponed(u, d.key); if (ms.length) out.push({ u: u, key: d.key, ms: ms }); });
+    });
+    return out;
+  }
+  function mkParentText(x) {
+    return "السلام عليكم ورحمة الله وبركاته،\n" +
+      "نؤكد لكم موعد مجلس التعويض لـ" + x.names + " عن مجلس يوم " + mkDayLabel(x.postDate) + " المؤجَّل، وذلك يوم " + mkDayLabel(x.date) + " الساعة " + fmtTime(x.time) + " إن شاء الله.\n" +
+      "جزاكم الله خيرًا.\n" + (D ? D.teacher + " — غراس الأدب" : "غراس الأدب");
+  }
+  function mkAfterChange() {
+    renderUnits();
+    if (THM && $("tHome") && !$("tHome").hidden) { try { renderTHome(false); } catch (e) {} }
+    if (unit && !$("form").hidden && $("sendBox").hidden) openUnit(unit, true);
+  }
+  // نافذة تحديد الموعد أو تعديله. o = { u, postDate, x (موعد قائم للتعديل) }
+  function mkDialog(o) {
+    var u = o.u, x = o.x || null, postDate = x ? x.postDate : o.postDate, group = u.type === "group";
+    var cand = x ? u.members.filter(function (m) { return (x.codes || []).indexOf(mkCode(m)) !== -1 || mkPostponed(u, postDate).indexOf(m) !== -1; }) : mkPostponed(u, postDate);
+    if (!cand.length) return showMsg("⚠ لا يوجد في هذا اليوم تأجيل بلا موعد تعويض.", false);
+    var ev = ((D.schedule || {})[postDate] || []).filter(function (e) { return e.unitKey === u.key && e.kind !== "makeup"; })[0];
+    var i = dateIdx(postDate), m0 = cand[0];
+    var mins = x ? x.mins : (ev && ev.mins) || Number(lastMinutes(m0, postDate)) || 60;
+    var maxD = (function () { var p = D.today.split("-").map(Number), e = new Date(Date.UTC(p[0], p[1] + 1, 0)); return e.toISOString().slice(0, 10); })();
+    if (!document.getElementById("mkStyle")) {
+      var st = document.createElement("style"); st.id = "mkStyle";
+      st.textContent = "#mkDlg{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}" +
+        "#mkDlg .ga-box{background:var(--card,#fff);color:var(--ink,#222);border-radius:16px;max-width:440px;width:100%;padding:18px 18px 14px;box-shadow:0 12px 40px rgba(0,0,0,.3);border:1px solid var(--line,#ddd)}" +
+        "#mkDlg h3{margin:0 0 6px;font-size:17px;color:var(--green,#1B5E20)}#mkDlg .field{margin:10px 0 0}#mkDlg .field input{width:100%;min-width:0}" +
+        "#mkDlg .mk-row{display:flex;gap:8px}#mkDlg .mk-row .field{flex:1;min-width:0}#mkDlg .chks label{display:flex;gap:8px;align-items:center;justify-content:flex-start;margin:6px 0;border:0;padding:0;font-weight:400;color:inherit;font-size:15px}#mkDlg .chks input{width:auto;min-height:0;margin:0}" +
+        "#mkDlg .ga-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}#mkDlg .ga-act button{width:auto;min-width:96px;min-height:38px}#mkDlg .ga-act .danger{color:var(--danger,#b3261e);border:1px solid var(--danger,#b3261e);background:transparent}";
+      document.head.appendChild(st);
+    }
+    var ov = document.createElement("div"); ov.id = "mkDlg"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+    ov.innerHTML = '<div class="ga-box"><h3>' + (x ? "تعديل موعد التعويض" : "تحديد موعد التعويض") + "</h3>" +
+      '<p class="note" style="margin:0">' + esc(u.title) + " — تأجيل يوم " + esc(mkDayLabel(postDate)) + "</p>" +
+      (group ? '<div class="field"><label>الطلاب الذين يُعوَّض لهم</label><div class="chks">' + cand.map(function (m) {
+        var on = x ? (x.codes || []).indexOf(mkCode(m)) !== -1 : true;
+        return '<label><input type="checkbox" value="' + esc(mkCode(m)) + '"' + (on ? " checked" : "") + "> " + esc(m.name) + "</label>";
+      }).join("") + "</div></div>" : "") +
+      '<div class="field"><label for="mkDate">يوم التعويض</label><input id="mkDate" type="date" min="' + esc(D.admin ? postDate : (D.today > postDate ? D.today : postDate)) + '" max="' + esc(maxD) + '" value="' + esc(x ? x.date : "") + '"></div>' +
+      '<div class="mk-row"><div class="field"><label for="mkTime">الساعة</label><input id="mkTime" type="time" value="' + esc(x ? x.time : (ev ? ("0" + ev.from).slice(-5) : "")) + '"></div>' +
+      '<div class="field"><label for="mkMins">المدة (دقيقة)</label><input id="mkMins" type="text" inputmode="numeric" value="' + esc(mins) + '"></div></div>' +
+      '<div class="note" id="mkHint" style="margin-top:8px"></div>' +
+      '<div class="ga-act"><button type="button" class="primary" data-mk="save">حفظ الموعد</button><button type="button" class="ghost" data-mk="close">رجوع</button>' +
+      (x ? '<button type="button" class="ghost danger" data-mk="cancel">إلغاء الموعد</button>' : "") + "</div></div>";
+    document.body.appendChild(ov);
+    var hint = function () {
+      var d = ov.querySelector("#mkDate").value;
+      ov.querySelector("#mkHint").textContent = d && mkBusy(u, d) ? "⚠ لهذا المجلس موعد عادي يوم " + mkDayLabel(d) + "، وفي الجدول خانة واحدة لكل يوم. اختر يومًا آخر للتعويض." : !d ? "يُضاف الموعد إلى كالندرك، ويظهر في جدولك يومه بحالة «تعويض»، ويبقى تسجيله مفتوحًا حتى يوم " + mkLastDay() + " من الشهر." :
+        mkLate(postDate, d) && !D.admin ? "⚠ هذا اليوم بعد يوم " + mkLastDay() + " أو في الشهر التالي، فيُرسل طلبًا إلى الإدارة ولا يُعتمد إلا بموافقتها." :
+        "يُضاف الموعد إلى كالندرك، ويظهر في جدولك يوم " + mkDayLabel(d) + " بحالة «تعويض».";
+    };
+    ov.querySelector("#mkDate").addEventListener("input", hint); hint();
+    var close = function () { document.removeEventListener("keydown", onKey, true); ov.remove(); };
+    var onKey = function (e) { if (e.key === "Escape") { e.preventDefault(); close(); } };
+    document.addEventListener("keydown", onKey, true);
+    ov.querySelector("#mkDate").focus();
+    ov.addEventListener("click", function (e) {
+      if (e.target === ov) return close();
+      var b = e.target.closest("[data-mk]"); if (!b) return;
+      var a = b.getAttribute("data-mk");
+      if (a === "close") return close();
+      if (a === "cancel") {
+        b.disabled = true;
+        return api("mkCancel", { id: x.id }).then(function () {
+          D.makeups = mkList().filter(function (y) { return y.id !== x.id; });
+          close(); mkAfterChange(); showMsg("✓ أُلغي موعد التعويض وسيُحذف من كالندرك خلال دقائق.", true);
+        }).catch(function (err) { b.disabled = false; gaAlert("⚠ " + err.message); });
+      }
+      var codes = group ? [].map.call(ov.querySelectorAll(".chks input:checked"), function (c) { return c.value; }) : [mkCode(m0)];
+      var p = { id: x ? x.id : "", unitKey: u.key, postDate: postDate, codes: codes, date: ov.querySelector("#mkDate").value, time: ov.querySelector("#mkTime").value, mins: digits(ov.querySelector("#mkMins").value) };
+      if (!codes.length) return gaAlert("اختر الطالب الذي يُعوَّض.");
+      if (!p.date || !p.time) return gaAlert("اختر يوم التعويض وساعته.");
+      if (mkBusy(u, p.date)) return gaAlert("لهذا المجلس موعد عادي يوم " + mkDayLabel(p.date) + ". اختر يومًا آخر للتعويض.");
+      b.disabled = true; b.textContent = "جارٍ الحفظ…";
+      api("mkSet", p).then(function (r) {
+        D.makeups = mkList().filter(function (y) { return y.id !== r.makeup.id; }).concat([r.makeup]);
+        close(); mkAfterChange();
+        if (r.needsApproval) gaAlert("أُرسل موعد التعويض إلى الإدارة لأنه بعد يوم " + mkLastDay() + " أو في الشهر التالي. يظهر في جدولك بعد الموافقة، وستصلك على بريدك وفي «طلباتي».");
+        else gaCopyBox("رسالة تأكيد الموعد لولي الأمر", mkParentText(r.makeup));
+      }).catch(function (err) { b.disabled = false; b.textContent = "حفظ الموعد"; gaAlert("⚠ " + err.message); });
+    });
+  }
+  function mkOpenUnitOn(u, key) {
+    if (typeof tShow === "function" && $("tNav") && !$("tNav").hidden) tShow("app");
+    if (dateIdx(key) !== -1) setDate(key);
+    openUnit(u);
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-mkset],[data-mkedit],[data-mkgo]"); if (!b || !D) return;
+    if (b.hasAttribute("data-mkset")) {
+      var u = D.units.filter(function (y) { return y.key === b.getAttribute("data-u"); })[0];
+      if (u) mkDialog({ u: u, postDate: b.getAttribute("data-mkset") });
+      return;
+    }
+    var x = mkList().filter(function (y) { return y.id === (b.getAttribute("data-mkedit") || b.getAttribute("data-mkgo")); })[0];
+    var u2 = x && D.units.filter(function (y) { return y.key === x.unitKey; })[0];
+    if (!u2) return showMsg("⚠ لم نجد هذا المجلس في جدول الشهر المعروض.", false);
+    if (b.hasAttribute("data-mkedit")) mkDialog({ u: u2, x: x }); else mkOpenUnitOn(u2, x.date);
+  });
+  // تنبيهات الرئيسية: تأجيلات بلا تعويض، وتعويضات قادمة أو لم تُسجَّل، وطلبات الاستثناء
+  function mkAlerts() {
+    if (!D || D.admin) return [];
+    var out = [], row = function (ic, title, sub, btn) { return '<div class="task warn"><div class="n">' + ic + '</div><div class="d"><b>' + title + '</b><div class="note">' + sub + "</div></div>" + btn + "</div>"; };
+    mkPostponedAll().forEach(function (p) {
+      out.push(row("↺", esc(p.u.type === "group" ? p.ms.map(function (m) { return m.name; }).join("، ") : p.u.title), "تأجيل يوم " + esc(mkDayLabel(p.key)) + " لم يُحدَّد موعد تعويضه",
+        '<button type="button" class="link-btn" data-mkset="' + esc(p.key) + '" data-u="' + esc(p.u.key) + '">حدّد موعد التعويض</button>'));
+    });
+    mkList().slice().sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? -1 : 1; }).forEach(function (x) {
+      var u = D.units.filter(function (y) { return y.key === x.unitKey; })[0];
+      var rec = u && dateIdx(x.date) !== -1 && u.members.some(function (m) { return (x.codes || []).indexOf(mkCode(m)) !== -1 && m.cells[dateIdx(x.date)] && m.cells[dateIdx(x.date)][1] && m.cells[dateIdx(x.date)][1] !== "outsideAssignment"; });
+      var when = esc(mkDayLabel(x.date) + " الساعة " + fmtTime(x.time));
+      if (x.state === MK_WAIT) out.push(row("⏳", "تعويض " + esc(x.names), when + " — بانتظار موافقة الإدارة", '<button type="button" class="link-btn" data-mkedit="' + esc(x.id) + '">تعديل</button>'));
+      else if (x.state === MK_NO) {
+        if (!mkList().some(function (y) { return y.id !== x.id && y.unitKey === x.unitKey && y.postDate === x.postDate && (y.state === MK_ON || y.state === MK_WAIT); }) && u && dateIdx(x.postDate) !== -1)
+          out.push(row("✕", "رفضت الإدارة موعد تعويض " + esc(x.names), when, '<button type="button" class="link-btn" data-mkset="' + esc(x.postDate) + '" data-u="' + esc(x.unitKey) + '">حدّد موعدًا آخر</button>'));
+      } else if (x.state === MK_ON && !rec) {
+        if (x.date >= D.today) out.push(row("📅", "تعويض " + esc(x.names), when + (x.date === D.today ? " — اليوم" : ""), '<button type="button" class="link-btn" data-mkedit="' + esc(x.id) + '">تعديل</button>'));
+        else if (Date.now() <= mkDeadline(x)) out.push(row("✎", "تعويض لم يُسجَّل بعد: " + esc(x.names), when + " — يبقى تسجيله مفتوحًا حتى يوم " + mkLastDay(), '<button type="button" class="link-btn" data-mkgo="' + esc(x.id) + '">سجّله الآن</button>'));
+      }
+    });
+    return out;
+  }
+
 
   var archTimer, archRevision = 0;
   function archSearch(immediate) {
