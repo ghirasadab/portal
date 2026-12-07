@@ -7744,18 +7744,16 @@
     loadInvoices(true);
   });
 
-  // توحيد شكل أزرار شريط الفواتير: قالب واحد، والألوان تدل على الوظيفة
+  // توحيد شكل أزرار شريط الفواتير (docs/ui-rules.md): زر أساسي واحد أخضر ممتلئ، وكل ما عداه ثانوي بإطار أخضر
   (function () {
     var st = document.createElement("style");
     st.textContent =
-      "#invGenerate,#invSentMark,#invPayMark,#invZipBulk,#invSelAll,#invSelDue,#invSentOnly{width:auto!important;font:inherit!important;font-size:14px!important;font-weight:700!important;padding:6px 14px!important;border-radius:12px!important;border:1.5px solid var(--green)!important;background:transparent!important;color:var(--green)!important;cursor:pointer;box-shadow:none!important;line-height:1.4}" +
-      "#invGenerate{background:var(--orange)!important;border-color:var(--orange)!important;color:#fff!important}" +
-      "#invGenerate:hover{background:var(--orange-hover)!important}" +
-      "#invSentMark{background:#2e7d32!important;border-color:#2e7d32!important;color:#fff!important}" +
-      "#invPayMark{background:#1565c0!important;border-color:#1565c0!important;color:#fff!important}" +
-      "#invZipBulk{border-color:var(--orange)!important;color:var(--orange)!important}" +
-      "#invSentOnly.on{background:#2e7d32!important;border-color:#2e7d32!important;color:#fff!important}" +
-      "#invGenerate:disabled,#invSentMark:disabled,#invPayMark:disabled,#invZipBulk:disabled{opacity:.6;cursor:default}";
+      "#invGenerate,#invSentMark,#invPayMark,#invZipBulk,#invSelAll,#invSelDue,#invSentOnly{width:auto!important;font:inherit!important;font-size:14px!important;font-weight:700!important;padding:6px 14px!important;min-height:38px;border-radius:12px!important;border:1.5px solid var(--green)!important;background:transparent!important;color:var(--green)!important;cursor:pointer;box-shadow:none!important;line-height:1.4}" +
+      "#invSelAll:hover,#invSelDue:hover,#invSentMark:hover,#invPayMark:hover,#invZipBulk:hover,#invSentOnly:hover{background:var(--mint)!important}" +
+      "#invGenerate{background:var(--green)!important;color:#fff!important}" +
+      "#invGenerate:hover{background:var(--green-dark,#14461A)!important}" +
+      "#invSentOnly.on{background:var(--green)!important;color:#fff!important}" +
+      "#invGenerate:disabled,#invSentMark:disabled,#invPayMark:disabled,#invZipBulk:disabled{opacity:.55;cursor:default}";
     document.head.appendChild(st);
   })();
 
