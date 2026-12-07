@@ -1970,7 +1970,7 @@
     });
     var st = document.createElement("style");
     st.textContent = "#pTable input.sal-in{width:62px;min-width:0;padding:6px 4px;box-sizing:border-box;text-align:center}#pTable input.sal-note{width:96px;min-width:0;padding:6px;box-sizing:border-box}#pTable td,#pTable th{padding-inline:4px}#pTable{font-size:13px}.sal-chk{display:flex;align-items:center;gap:6px;white-space:nowrap}" +
-      ".sal-wrap{display:flex;align-items:center;gap:4px}.sal-wrap b{font-size:18px;width:14px;text-align:center}.sal-wrap.plus b{color:#1e6b34}.sal-wrap.minus b{color:#a12a2a}#pTable .sal-wrap.plus input{border-color:#9ccfa7}#pTable .sal-wrap.minus input{border-color:#e3a5a5}.sal-chk input{width:20px;height:20px}.sal-date{font-size:11.5px;color:var(--muted)}.sal-paid-row td{background:#eaf6ec}.sal-saving{opacity:.55}";
+      ".sal-wrap{display:flex;align-items:center;gap:4px}.sal-wrap b{font-size:18px;width:14px;text-align:center}.sal-wrap.plus b{color:var(--ok,#1e6b34)}.sal-wrap.minus b{color:var(--danger,#a12a2a)}#pTable .sal-wrap.plus input{border-color:#9ccfa7}#pTable .sal-wrap.minus input{border-color:#e3a5a5}.sal-chk input{width:20px;height:20px}.sal-date{font-size:11.5px;color:var(--muted)}.sal-paid-row td{background:#eaf6ec}.sal-saving{opacity:.55}";
     document.head.appendChild(st);
   })();
   // على الموبايل: جدولا الإحصاءات والرواتب يُعرضان كارتًا لكل معلم، وكل خلية تحمل اسم عمودها من رأس الجدول
@@ -2473,7 +2473,7 @@
         '<div class="note">يتكرر أسبوعيًا في كالندر المعلم وفي كالندر البورتال، ويُزال تلقائيًا عند إيقاف الطالب أو نقله.</div></div></div>';
     };
     $("adminView").insertAdjacentHTML("beforeend",
-      '<style>#aStu .row2{grid-template-columns:repeat(2,minmax(0,1fr))}.cal-days{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.cal-days label{margin:0;cursor:pointer}.cal-days input{position:absolute;opacity:0;pointer-events:none}.cal-days span{display:inline-block;padding:6px 12px;border:1px solid var(--line,#cfd8cf);border-radius:999px;background:#fff;font-size:13px}.cal-days input:checked+span{background:#1B5E20;border-color:#1B5E20;color:#fff}.cal-days input:focus-visible+span{outline:2px solid #E65100}#aStu input:not([type=checkbox]),#aStu select{width:100%;box-sizing:border-box}.cal-wrap .row2>div{min-width:0}.cal-wrap .row2 select{margin:0}</style>' +
+      '<style>#aStu .row2{grid-template-columns:repeat(2,minmax(0,1fr))}.cal-days{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.cal-days label{margin:0;cursor:pointer}.cal-days input{position:absolute;opacity:0;pointer-events:none}.cal-days span{display:inline-block;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-size:13px}.cal-days input:checked+span{background:var(--green);border-color:var(--green);color:var(--on-green)}.cal-days input:focus-visible+span{outline:2px solid #E65100}#aStu input:not([type=checkbox]),#aStu select{width:100%;box-sizing:border-box}.cal-wrap .row2>div{min-width:0}.cal-wrap .row2 select{margin:0}</style>' +
       '<div id="aStu" hidden><section class="card"><div class="seg" id="stSeg"><button type="button" class="on" data-stm="new">🆕 طالب جديد</button><button type="button" data-stm="add">➕ إضافة إلى معلم</button><button type="button" data-stm="move">🔁 نقل إلى معلم آخر</button><button type="button" data-stm="leave">🔀 تحويل إلى فردي</button></div></section>' +
       '<div id="stLoading" class="loading">جارٍ تحميل الطلاب والأسر…</div>' +
       // طالب جديد
@@ -6004,7 +6004,7 @@
     return "انتقل إليك من " + f + d + ".";
   }
   function pfSetGroup(title, body) { return body ? '<div class="pf-sg"><h4>' + title + "</h4>" + body + "</div>" : ""; }
-  document.head.insertAdjacentHTML("beforeend", "<style>.pf-set{margin-top:16px}.pf-set-h{margin:0 0 4px;font-size:16px}.pf-sg{border-top:1px solid var(--line,#d8e2d8);padding-top:10px;margin-top:12px}.pf-sg>h4{margin:0 0 8px;font-size:13.5px;color:var(--muted,#5b6b60)}.pf-sg .actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.pf-sg details{margin:0 0 8px}</style>");
+  document.head.insertAdjacentHTML("beforeend", "<style>.pf-set{margin-top:16px}.pf-set-h{margin:0 0 4px;font-size:16px}.pf-sg{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}.pf-sg>h4{margin:0 0 8px;font-size:13.5px;color:var(--muted)}.pf-sg .actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.pf-sg details{margin:0 0 8px}</style>");
   function pfStudentHtml(r) {
     var teach = r.viewer === "teacher";
     var cats = r.courses.filter(function (c) { return !c.stopped; }).map(function (c) { return c.cat; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
@@ -6762,7 +6762,7 @@
       '</section><section class="card"><h3>ملخص الأداء · ' + esc(r.month) + '</h3><div data-pft-stats class="note" aria-live="polite">جارٍ تحميل الملخص…</div></section>';
     return h;
   }
-  document.head.insertAdjacentHTML("beforeend", "<style>.pf-cn summary{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;text-align:start;width:100%}.pf-cn summary b{font-size:14.5px}.pf-cn-m{flex:1 1 100%;font-weight:400;color:var(--text,#222)}.pf-cn-d{font-size:12.5px;font-weight:400;color:var(--muted,#5b6b60)}.pf-cn-w{font-size:12px;font-weight:700;color:#8a5a00;background:#fff3cd;border-radius:999px;padding:1px 8px}</style>");
+  document.head.insertAdjacentHTML("beforeend", "<style>.pf-cn summary{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;text-align:start;width:100%}.pf-cn summary b{font-size:14.5px}.pf-cn-m{flex:1 1 100%;font-weight:400;color:var(--ink)}.pf-cn-d{font-size:12.5px;font-weight:400;color:var(--muted)}.pf-cn-w{font-size:12px;font-weight:700;color:#8a5a00;background:#fff3cd;border-radius:999px;padding:1px 8px}</style>");
   function pfTeacherCouncilsHtml(r) {
     if (!r.councils) return "";
     return '<section class="card"><h3>المجالس · ' + esc(r.month) + '</h3>' +
