@@ -276,6 +276,21 @@
       demoStudents.forEach(function (s) { s.courses.forEach(function (c) { if (c.teacher === sc.teacher && (c === sc || (sc.groupKey && c.groupKey === sc.groupKey))) c.days = p.newDays; }); });
       return { message: "عُدّل موعد الدرس إلى «" + p.newDays + "» وكُتب في الكالندر. أُخطرت الإدارة.", changed: true };
     }
+    if (p.action === "pfLessonChangePreview" || p.action === "pfLessonChangeSave") {
+      if (!manage) throw new Error("تغيير الدرس للمدير والمساعد بصلاحية إدارة الطلاب.");
+      var lc = demoStudent(p.code), lcc = lc.courses.find(function (c) { return c.column === Number(p.column) && c.teacher === p.teacher; });
+      if (!lcc) throw new Error("تغيّر الدرس. أعد فتح ملف الطالب.");
+      var lcKeep = (p.mode || "keep") === "keep", lcSame = (p.newTeacher || p.teacher) === p.teacher, lcStart = lcKeep ? "" : (p.start || "today");
+      if (lcStart === "month" && !lcSame) throw new Error("«من أول الشهر» للمعلم نفسه فقط، لأن مجالس هذا الشهر أدّاها المعلم الحالي.");
+      var lcEff = lcKeep ? "من أول الشهر" : lcStart === "month" ? "من أول الشهر 2026-12-01" : lcStart === "next" ? "من أول الشهر القادم (يناير 2027)" : "من اليوم 2026-12-09";
+      if (p.action === "pfLessonChangeSave") return { message: "غُيّر الدرس " + lcEff + " (تجريبي).", changed: true };
+      var lcCat = p.mode === "newgroup" ? "مجموعة " + (p.newCategory || "أدب").replace(/مجموعة\s*/g, "") : p.mode === "single" ? (p.newCategory || "").replace(/مجموعة\s*/g, "").trim() || "مجلس فردي" : p.newCategory || lcc.cat;
+      return { preview: { kind: lcKeep ? "edit" : "move", effective: lcEff, start: lcStart, nextLabel: "يناير 2027", nextMonth: "يناير 2027",
+        old: { teacher: p.teacher, category: lcc.cat, type: lcc.group ? "group" : "single", rate: lcc.rate }, changes: [], remaining: 6, moved: 3,
+        newLesson: { teacher: p.newTeacher || p.teacher, category: lcCat, days: p.newDays || lcc.days, rate: p.newRate || lcc.rate, group: "" },
+        warnings: lcStart && lcStart !== "next" ? ["في «يناير 2027» يُحذف عمود الدرس القديم ويبقى الجديد فقط."] : [],
+        family: { price: lc.price || 100, pkg: lc.pkg || 8, done: 2 }, canPrice: demoPermit(viewer, "students"), revision: "demo" } };
+    }
     if (!/^(pfFamilyRegister|pfStudentLesson|pfLessonSave|pfPackageSave|pfStopStudent|pfStopFamily|pfStopCouncilMember)$/.test(p.action)) return null;
     if (!manage) throw new Error("ليست لديك صلاحية إدارة الطلاب.");
     if (p.action === "pfStopCouncilMember") {
