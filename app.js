@@ -6355,9 +6355,12 @@
       if (!event.target.value) { body.hidden = true; return; }
       var t = JSON.parse(event.target.value);
       body.innerHTML = '<p class="note">الدرس الحالي: ' + esc(t.cat) + (t.group ? " (جماعي)" : " (فردي)") + " · " + esc(t.teacher) + " · " + esc(t.days || "بلا أيام") + (t.rate !== undefined && t.rate !== "" ? " · أجر المعلم " + esc(t.rate) : "") + '</p>' +
-        '<label class="field">نوع المجلس الجديد<select name="mode"><option value="keep">كما هو (تعديل في مكانه من أول الشهر)</option><option value="single">مجلس فردي</option><option value="newgroup">مجموعة جديدة</option><option value="join">الانضمام إلى مجموعة قائمة</option></select></label>' +
-        '<label class="field">المعلم<select name="newTeacher"><option value="' + esc(t.teacher) + '">' + esc(t.teacher) + ' (الحالي)</option></select></label>' +
-        '<label class="field" data-lc-group hidden>المجموعة<select name="groupStart"><option value="">— اختر —</option></select></label>' +
+        '<label class="field">نوع المجلس الجديد<select name="mode" class="date-sel"><option value="keep">كما هو (تعديل في مكانه من أول الشهر)</option><option value="single">مجلس فردي</option><option value="newgroup">مجموعة جديدة</option><option value="join">الانضمام إلى مجموعة قائمة</option></select></label>' +
+        '<label class="field">المعلم<select name="newTeacher" class="date-sel"><option value="' + esc(t.teacher) + '">' + esc(t.teacher) + ' (الحالي)</option></select></label>' +
+        '<label class="field" data-lc-group hidden>المجموعة<select name="groupStart" class="date-sel"><option value="">— اختر —</option></select></label>' +
+        '<label class="field" data-lc-start hidden>يسري التحويل<select name="start" class="date-sel"><option value="today">من اليوم</option>' +
+        '<option value="month">من أول هذا الشهر</option><option value="next">من أول الشهر القادم</option></select></label>' +
+        '<p class="wide note" data-lc-startnote hidden></p>' +
         '<label class="field" data-lc-f="cat">الفئة (أدب · نحو · قرآن · تأسيس…)<input name="newCategory" maxlength="80" value="' + esc(t.cat) + '"></label>' +
         '<label class="field" data-lc-f="days">الأيام والموعد<input name="newDays" maxlength="200" value="' + esc(t.days) + '"></label>' +
         '<div class="field cal-wrap wide" data-lc-f="cal"><label>موعد ثابت في الكالندر (اختياري)</label><div class="cal-days" data-lc-caldays>' + PF_CAL_DAYS.map(function (n, i) {
@@ -6366,17 +6369,66 @@
         '<div class="note">إن اخترت أيامًا وساعة يُنهى موعد الكالندر القديم لهذا الدرس ويُكتب الجديد، وتُكتب «الأيام والموعد» تلقائيًا إن تركتها كما هي. للمجموعات يُضبط الكالندر مباشرة.</div></div>' +
         '<label class="field" data-lc-f="rate">أجر المعلم للساعة<input name="newRate" inputmode="decimal" maxlength="12" value="' + esc(t.rate === undefined ? "" : t.rate) + '"></label>' +
         '<label class="field" data-lc-f="price">سعر المجلس على الأسرة (يظهر بعد المعاينة)<input name="newPrice" type="number" min="0" max="10000" step=".01" disabled></label>' +
+        '<label class="field" data-lc-after hidden>مجالس هذا الشهر بالسعر الجديد<input name="priceAfter" type="number" min="0" step="1" inputmode="numeric"></label>' +
+        '<p class="wide note" data-lc-pricenote hidden></p>' +
         '<label class="field wide">السبب (اختياري)<input name="reason" maxlength="500"></label>' +
         '<button type="button" class="ghost small" data-lc-preview>معاينة الأثر</button><div class="wide" data-lc-review hidden></div>';
       body.hidden = false;
       pfLcTeachers(form);
       return;
     }
-    if (event.target.name === "mode" || event.target.name === "newTeacher") {
+    if (event.target.name === "mode" || event.target.name === "newTeacher" || event.target.name === "start") {
       form.lcPreview = null;
       form.querySelector("[data-lc-review]").hidden = true;
-      pfLcGroups(form);
+      pfLcStart(form);
+      if (event.target.name !== "start") pfLcGroups(form);
     }
+  });
+  // موعد بدء التحويل: يظهر لغير «كما هو»، و«من أول هذا الشهر» للمعلم نفسه فقط
+  function pfLcStart(form) {
+    var f = form.elements, t = JSON.parse(f.lesson.value), keep = f.mode.value === "keep";
+    var same = f.newTeacher.value === t.teacher, month = f.start.querySelector('option[value="month"]');
+    form.querySelector("[data-lc-start]").hidden = keep;
+    month.disabled = !same;
+    month.textContent = same ? "من أول هذا الشهر" : "من أول هذا الشهر (للمعلم نفسه فقط)";
+    if (!same && f.start.value === "month") f.start.value = "today";
+    var sn = form.querySelector("[data-lc-startnote]");
+    sn.hidden = keep;
+    sn.textContent = { today: "مجالس الطالب قبل اليوم تبقى على النوع القديم وأجره، والجديد يبدأ من اليوم.",
+      month: "تُنقل مجالس الطالب المسجلة هذا الشهر إلى الدرس الجديد بألوانها، فيُحسب الشهر كله للمعلم بالنوع الجديد وأجره.",
+      next: "جدول هذا الشهر كما هو، والتحويل يبدأ من أول الشهر القادم." }[f.start.value] || "";
+    f.newPrice.disabled = true; f.newPrice.value = "";
+    form.querySelector("[data-lc-after]").hidden = true;
+    form.querySelector("[data-lc-pricenote]").hidden = true;
+  }
+  // سعر الأسرة بحسب موعد البدء؛ في «من اليوم» يُحسب سعر هذا الشهر مرجّحًا بالسعرين
+  function pfLcPriceNote(form) {
+    var pv = form.lcPreview, note = form.querySelector("[data-lc-pricenote]"), f = form.elements;
+    if (!pv || !pv.p.family || f.newPrice.disabled) { note.hidden = true; return; }
+    var fam = pv.p.family, start = pv.p.kind === "edit" ? "" : pv.p.start, nw = Number(f.newPrice.value), old = Number(fam.price);
+    var changed = f.newPrice.value !== "" && nw !== old;
+    var txt = "";
+    if (!changed) txt = "سعر المجلس الحالي على الأسرة: " + old + ". غيّره أعلاه إن لزم.";
+    else if (!start) txt = "يصير السعر " + nw + " لهذا الشهر فقط، ويعود عند قفل الشهر.";
+    else if (start === "month") txt = "يصير السعر " + nw + " من أول هذا الشهر ولما بعده.";
+    else if (start === "next") txt = "يبقى سعر هذا الشهر " + old + "، ويصير " + nw + " من أول الشهر القادم.";
+    else {
+      var pkg = Number(fam.pkg) || 0, n = Number(f.priceAfter.value);
+      if (!pkg) txt = "يصير السعر " + nw + " (لا باقة لهذا الشهر).";
+      else if (f.priceAfter.value === "" || !(n >= 0 && n <= pkg) || n !== Math.floor(n)) txt = "⚠ اكتب عدد المجالس بالسعر الجديد (من 0 إلى " + pkg + ").";
+      else {
+        var eff = Math.round((old * (pkg - n) + nw * n) / pkg * 100) / 100;
+        var exact = Math.round((old * (pkg - n) + nw * n) * 100) / 100, billed = Math.round(eff * pkg * 100) / 100;
+        txt = "سعر هذا الشهر مرجّح بالسعرين: (" + (pkg - n) + " × " + old + " + " + n + " × " + nw + ") ÷ " + pkg + " = " + eff +
+          "، أي قيمة الباقة " + billed + (billed !== exact ? " (والدقيق " + exact + "، والفرق تقريب)" : "") + ". والسعر " + nw + " من الشهر القادم.";
+      }
+    }
+    form.querySelector("[data-lc-after]").hidden = !(changed && start === "today" && Number(fam.pkg) > 0);
+    note.textContent = txt; note.hidden = false;
+  }
+  document.addEventListener("input", function (event) {
+    var form = event.target.form;
+    if (form && form.id === "pfLessonChange" && (event.target.name === "newPrice" || event.target.name === "priceAfter")) pfLcPriceNote(form);
   });
   function pfLcTeachers(form) {
     var select = form.elements.newTeacher, current = select.value;
@@ -6411,6 +6463,7 @@
     var t = JSON.parse(form.elements.lesson.value), f = form.elements, join = f.mode.value === "join";
     var input = { code: t.code, teacher: t.teacher, column: t.column, month: t.month, groupKey: t.groupKey,
       newTeacher: f.newTeacher.value, mode: f.mode.value };
+    if (f.mode.value !== "keep") input.start = f.start.value;
     if (join) input.groupStart = f.groupStart.value;
     else {
       input.newCategory = f.newCategory.value; input.newDays = f.newDays.value; if (f.newRate.value.trim() !== "") input.newRate = f.newRate.value;
@@ -6422,7 +6475,10 @@
         if (f.newDays.value.trim() === String(t.days || "").trim()) input.newDays = cs.text;
       }
     }
-    if (!f.newPrice.disabled && f.newPrice.value !== "" && f.newPrice.value !== f.newPrice.defaultValue) input.newPrice = f.newPrice.value;
+    if (!f.newPrice.disabled && f.newPrice.value !== "" && f.newPrice.value !== f.newPrice.defaultValue) {
+      input.newPrice = f.newPrice.value;
+      if (!form.querySelector("[data-lc-after]").hidden) input.priceAfter = f.priceAfter.value;
+    }
     return input;
   }
   document.addEventListener("click", function (event) {
@@ -6439,13 +6495,22 @@
       form.lcPreview = { p: p, token: Date.now().toString(36) + Math.random().toString(36).slice(2), lesson: form.elements.lesson.value };
       var h = '<p><b>' + (kind ? "تعديل في مكانه " : "نقل ") + esc(p.effective) + '</b>' + (p.nextMonth ? " · يشمل جدول «" + esc(p.nextMonth) + "»" : "") + '</p>';
       if (kind) h += p.changes.length ? "<ul>" + p.changes.map(function (c) { return "<li>" + esc(c[0]) + ": " + esc(c[1]) + " ← <b>" + esc(c[2]) + "</b></li>"; }).join("") + "</ul>" : "<p>لا تغيير في الفئة أو الأيام أو الأجر.</p>";
-      else h += '<p>القديم: ' + esc(p.old.category) + " لدى " + esc(p.old.teacher) + " (مجالسه السابقة تبقى له، ويتوقف من اليوم؛ المتبقي " + esc(p.remaining) + ')</p>' +
+      else h += '<p>القديم: ' + esc(p.old.category) + " لدى " + esc(p.old.teacher) + " (" + (p.start === "month" ? "تُنقل مجالسه المسجلة هذا الشهر (" + esc(p.moved || 0) + ") إلى الدرس الجديد بألوانها، ويُظلَّل عموده كله" :
+          p.start === "next" ? "يبقى كما هو حتى آخر الشهر، ويُحذف من «" + esc(p.nextLabel) + "»" :
+          "مجالسه السابقة تبقى له، ويتوقف من اليوم؛ المتبقي " + esc(p.remaining)) + ')</p>' +
         '<p>الجديد: <b>' + esc(p.newLesson.category) + "</b> لدى <b>" + esc(p.newLesson.teacher) + "</b> · " + esc(p.newLesson.days || "بلا أيام") + " · أجر " + esc(p.newLesson.rate) + (p.newLesson.group ? "<br>" + esc(p.newLesson.group) : "") + "</p>";
       (p.warnings || []).forEach(function (w) { h += '<p class="note">⚠ ' + esc(w) + "</p>"; });
       if (p.needsGroupConfirm) h += '<p><label><input name="confirmGroup" type="checkbox" required> تطبيق التعديل على جميع طلاب المجموعة</label></p>';
-      if (p.family && p.canPrice) { form.elements.newPrice.disabled = false; form.elements.newPrice.value = form.elements.newPrice.defaultValue = p.family.price; h += '<p class="note">سعر المجلس الحالي على الأسرة: ' + esc(p.family.price) + " (يُعدَّل أعلاه إن لزم، ويسري على هذا الشهر).</p>"; }
+      if (p.family && p.canPrice) {
+        form.elements.newPrice.disabled = false; form.elements.newPrice.value = form.elements.newPrice.defaultValue = p.family.price;
+        // المجالس بالسعر الجديد افتراضًا: المتبقي من مواعيد الدرس، ولا يزيد على ما بقي من الباقة
+        var left = Math.max(0, (Number(p.family.pkg) || 0) - (Number(p.family.done) || 0));
+        form.elements.priceAfter.max = Number(p.family.pkg) || 0;
+        form.elements.priceAfter.value = p.remaining !== undefined && p.remaining !== "" ? Math.min(Number(p.remaining) || 0, left) : left;
+      }
       h += '<button type="submit" class="primary small">تأكيد تغيير الدرس</button>';
       review.innerHTML = h; review.hidden = false; status.textContent = "";
+      pfLcPriceNote(form);
     }).catch(function (error) { stopWait(); status.textContent = "⚠ " + error.message + " — اضغط «معاينة الأثر» مرة أخرى."; }).finally(function () { button.disabled = false; });
   });
   document.addEventListener("submit", function (event) {
