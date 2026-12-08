@@ -7923,7 +7923,9 @@
       return wall - off;
     } catch (e) { return wall - 2 * 36e5; }
   }
-  function recDeadline(u, dk) {
+  // قفل الشهر: لا يُسجَّل أي مجلس بعد الساعة 2 صباح أول يوم في الشهر التالي، إلا بفتح من الإدارة
+  function recDeadline(u, dk) { return Math.min(recDeadlineRaw(u, dk), mkMonthCap(dk)); }
+  function recDeadlineRaw(u, dk) {
     var best = "";
     (dayEvents(dk) || []).forEach(function (e) { if (e.unitKey !== u.key) return; var m = String(e.to || "").match(/^(\d{1,2}):(\d{2})/); if (m) { var hm = ("0" + m[1]).slice(-2) + ":" + m[2]; if (hm > best) best = hm; } });
     if (best) return cairoMs(dk, best) + ((D && D.recLimitH) || 12) * 36e5;
@@ -7980,7 +7982,7 @@
     $("empty").hidden = true; $("form").hidden = true; $("evalForm").hidden = true;
     var dl = new Date(recDeadline(u, dateKey));
     $("recLock").innerHTML = '<div class="empty-icon">🔒</div><p><b>' + esc(u.title) + "</b> — " + esc(weekdayOf(dateKey) + " " + fmtDate(dateKey)) + "</p>" +
-      "<p>انتهت مهلة تسجيل هذا المجلس (" + ((D && D.recLimitH) || 12) + " ساعة من موعده، وانتهت " + esc(cairoTime(dl.toISOString())) + " " + esc(fmtDate(cairoKey(dl))) + "). يسجّله المدير، أو يفتحه لك 24 ساعة.</p>" +
+      "<p>انتهت مهلة تسجيل هذا المجلس (" + (recDeadline(u, dateKey) < recDeadlineRaw(u, dateKey) ? "تُقفل مجالس الشهر الساعة 2 صباح أول يوم في الشهر التالي" : ((D && D.recLimitH) || 12) + " ساعة من موعده") + "، وانتهت " + esc(cairoTime(dl.toISOString())) + " " + esc(fmtDate(cairoKey(dl))) + "). يسجّله المدير، أو يفتحه لك 24 ساعة.</p>" +
       '<div class="field" style="max-width:420px;margin:8px auto"><label for="recNote" style="display:block;text-align:start">سبب فوات تسجيل المجلس <span class="req">*</span></label><input id="recNote" placeholder="مثلًا: انقطع الإنترنت بعد المجلس" maxlength="300" required></div>' +
       '<button type="button" class="primary small" style="width:auto" data-recask="' + esc(dateKey) + '" data-u="' + esc(u.key) + '">اطلب من الإدارة فتحه</button>' +
       ' <button type="button" class="ghost small" id="recBack">رجوع</button>';
