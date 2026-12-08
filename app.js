@@ -7933,7 +7933,8 @@
   function recLocked(u, dk) {
     if (!D || !D.recLimitH || !u || !dk || dk > D.today) return false;
     if (((D.recOpen || {})[dk + "|" + u.key] || 0) > Date.now()) return false;
-    var mx = mkFor(u, dk); if (mx && Date.now() <= mkDeadline(mx)) return false;   // تعويض مجدول: حتى نهاية يوم 27 أو 12 ساعة بعد موعده
+    var mx = mkFor(u, dk); if (mx && Date.now() <= mkDeadline(mx)) return false;
+    if (mx && Date.now() > mkMonthCap(dk)) return true;   // بعد الساعة 2 صباح أول الشهر الجديد: بموافقة الإدارة   // تعويض مجدول: حتى نهاية يوم 27 أو 12 ساعة بعد موعده
     return Date.now() > recDeadline(u, dk);
   }
   function recTag(u) {
@@ -8164,7 +8165,7 @@
   /* ---------- مواعيد التعويض: بعد تسجيل «تأجيل» يحدّد المعلم موعد تعويضه ----------
    * الخادم (Makeup.gs) يحفظه في «مواعيد التعويض» ويضعه في كالندر المعلم، ويظهر هنا في يومه بحالة «تعويض».
    * يُحدَّد حتى يوم 27 من الشهر ويكون قبل منتصف ليل آخر يوم فيه؛ تحديده بعد يوم 27 أو في الشهر التالي يحتاج موافقة الإدارة.
-   * تسجيله مفتوح حتى نهاية يوم 27 أو 12 ساعة بعد موعده إن كان أبعد. */
+   * تسجيله مفتوح حتى نهاية يوم 27 أو 12 ساعة بعد موعده إن كان أبعد، ولا يتجاوز الساعة 2 صباح أول الشهر الجديد. */
   var MK_ON = "مجدول", MK_WAIT = "بانتظار موافقة الإدارة", MK_NO = "رفضته الإدارة";
   function mkList() { return (D && D.makeups) || []; }
   function mkOn(key) { return mkList().filter(function (x) { return x.state === MK_ON && x.date === key; }); }
@@ -8173,7 +8174,12 @@
   function mkLastDay() { return (D && D.mkLastDay) || 27; }
   function mkDeadline(x) {
     var a = cairoMs(x.date.slice(0, 8) + mkLastDay(), "23:59"), b = cairoMs(x.date, x.time) + ((Number(x.mins) || 60) + 720) * 6e4;
-    return Math.max(a, b);
+    return Math.min(Math.max(a, b), mkMonthCap(x.date));
+  }
+  // قفل نهائي لتعويضات الشهر: الساعة 2 صباح أول يوم في الشهر الجديد، وبعدها بموافقة الإدارة وحدها
+  function mkMonthCap(dateKey) {
+    var p = dateKey.split("-").map(Number), n = new Date(Date.UTC(p[0], p[1], 1));
+    return cairoMs(n.toISOString().slice(0, 10), "02:00");
   }
   function mkCode(m) { return m.code || ("#" + m.name); }
   function mkWeekday(key) { var p = key.split("-"); return ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"][new Date(+p[0], +p[1] - 1, +p[2]).getDay()]; }
