@@ -6493,16 +6493,16 @@
     if (!button) return;
     var form = button.form, select = form.elements.lesson, message = form.querySelector("[role=status]");
     if (!select.reportValidity()) return;
-    var target = JSON.parse(select.value), review = form.querySelector("[data-stop-review]");
+    var choice = select.value, target = JSON.parse(choice), review = form.querySelector("[data-stop-review]");
     button.disabled = true;
     review.hidden = true;
     form.stopPreview = null;
     var stopWait = pfWait(message, "جارٍ حساب الأثر المالي");
-    api("pfImmediateStopPreview", target).then(function (data) {
+    api("pfImmediateStopPreview", Object.assign({}, target)).then(function (data) {
       stopWait();
-      if (!form.isConnected || select.value !== JSON.stringify(target)) return;
+      if (!form.isConnected || select.value !== choice) return;
       var p = data.preview;
-      form.stopPreview = { data: p, target: target, choice: select.value,
+      form.stopPreview = { data: p, target: target, choice: choice,
         token: Date.now().toString(36) + Math.random().toString(36).slice(2) };
       review.innerHTML = '<p>المجالس المتبقية التي ستتوقف: <b>' + esc(p.remaining) + '</b> · المستهلكة في باقة الطالب: <b>' + esc(p.done) + '</b></p>' +
         '<p>الباقة الحالية: ' + esc(p.pkg) + ' · سعر المجلس الحالي: ' + esc(p.price) + ' · فاتورة الطالب المسجّلة: ' + esc(p.invoice) + '</p>' +
