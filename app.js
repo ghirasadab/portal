@@ -883,6 +883,7 @@
     } else {
       $("existing").hidden = true;
     }
+    mkHere(u, dateKey);
 
     if (!keepInputs) {
       ["rStudied", "rPerf", "rNotes", "rHome", "rInd", "rOther", "rVerses"].forEach(function (k) { $(k).value = ""; });
@@ -7922,7 +7923,9 @@
       return wall - off;
     } catch (e) { return wall - 2 * 36e5; }
   }
-  function recDeadline(u, dk) {
+  // قفل الشهر: لا يُسجَّل أي مجلس بعد الساعة 2 صباح أول يوم في الشهر التالي، إلا بفتح من الإدارة
+  function recDeadline(u, dk) { return Math.min(recDeadlineRaw(u, dk), mkMonthCap(dk)); }
+  function recDeadlineRaw(u, dk) {
     var best = "";
     (dayEvents(dk) || []).forEach(function (e) { if (e.unitKey !== u.key) return; var m = String(e.to || "").match(/^(\d{1,2}):(\d{2})/); if (m) { var hm = ("0" + m[1]).slice(-2) + ":" + m[2]; if (hm > best) best = hm; } });
     if (best) return cairoMs(dk, best) + ((D && D.recLimitH) || 12) * 36e5;
@@ -7932,7 +7935,8 @@
   function recLocked(u, dk) {
     if (!D || !D.recLimitH || !u || !dk || dk > D.today) return false;
     if (((D.recOpen || {})[dk + "|" + u.key] || 0) > Date.now()) return false;
-    var mx = mkFor(u, dk); if (mx && Date.now() <= mkDeadline(mx)) return false;   // تعويض مجدول: حتى يوم 25
+    var mx = mkFor(u, dk); if (mx && Date.now() <= mkDeadline(mx)) return false;
+    if (mx && Date.now() > mkMonthCap(dk)) return true;   // بعد الساعة 2 صباح أول الشهر الجديد: بموافقة الإدارة   // تعويض مجدول: حتى نهاية يوم 27 أو 12 ساعة بعد موعده
     return Date.now() > recDeadline(u, dk);
   }
   function recTag(u) {
@@ -7948,7 +7952,14 @@
       if (ask) {
         var u = D && D.units.filter(function (x) { return x.key === ask.getAttribute("data-u"); })[0], dk = ask.getAttribute("data-recask");
         if (!u) return;
-        var note = $("recNote") && ask.closest("#recLock") ? $("recNote").value.trim() : "";
+        // سبب فوات التسجيل إلزامي: من تنبيه الرئيسية نفتح شاشة المجلس المقفول وفيها خانة السبب
+        if (!($("recNote") && ask.closest("#recLock"))) {
+          mkOpenUnitOn(u, dk);
+          if ($("recNote")) { $("recNote").focus(); showMsg("اكتب سبب فوات تسجيل المجلس، ثم اضغط «اطلب من الإدارة فتحه».", true); }
+          return;
+        }
+        var note = $("recNote").value.trim();
+        if (note.length < 5) { $("recNote").focus(); return gaAlert("اكتب سبب فوات تسجيل المجلس، فلا يُرسل الطلب بدونه."); }
         ask.disabled = true; ask.textContent = "جارٍ الإرسال…";
         api("recAsk", { date: dk, unitKey: u.key, title: u.title, note: note }).then(function () {
           ask.textContent = "✓ أُرسل الطلب"; showMsg("✓ وصل طلب فتح المجلس إلى الإدارة. ستصلك الموافقة على بريدك وفي «طلباتي».", true);
@@ -7971,10 +7982,12 @@
     $("empty").hidden = true; $("form").hidden = true; $("evalForm").hidden = true;
     var dl = new Date(recDeadline(u, dateKey));
     $("recLock").innerHTML = '<div class="empty-icon">🔒</div><p><b>' + esc(u.title) + "</b> — " + esc(weekdayOf(dateKey) + " " + fmtDate(dateKey)) + "</p>" +
-      "<p>انتهت مهلة تسجيل هذا المجلس (" + ((D && D.recLimitH) || 12) + " ساعة من موعده، وانتهت " + esc(cairoTime(dl.toISOString())) + " " + esc(fmtDate(cairoKey(dl))) + "). يسجّله المدير، أو يفتحه لك 24 ساعة.</p>" +
-      '<div class="field" style="max-width:420px;margin:8px auto"><input id="recNote" placeholder="ملاحظة للإدارة (اختياري): لماذا تأخر التسجيل؟" maxlength="300"></div>' +
+      "<p>انتهت مهلة تسجيل هذا المجلس (" + (recDeadline(u, dateKey) < recDeadlineRaw(u, dateKey) ? "تُقفل مجالس الشهر الساعة 2 صباح أول يوم في الشهر التالي" : ((D && D.recLimitH) || 12) + " ساعة من موعده") + "، وانتهت " + esc(cairoTime(dl.toISOString())) + " " + esc(fmtDate(cairoKey(dl))) + "). يسجّله المدير، أو يفتحه لك 24 ساعة.</p>" +
+      '<div class="field" style="max-width:420px;margin:8px auto"><label for="recNote" style="display:block;text-align:start">سبب فوات تسجيل المجلس <span class="req">*</span></label><input id="recNote" placeholder="مثلًا: انقطع الإنترنت بعد المجلس" maxlength="300" required></div>' +
       '<button type="button" class="primary small" style="width:auto" data-recask="' + esc(dateKey) + '" data-u="' + esc(u.key) + '">اطلب من الإدارة فتحه</button>' +
       ' <button type="button" class="ghost small" id="recBack">رجوع</button>';
+    var mkh = mkHereHtml(u, dateKey);   // تأجيل هذا اليوم: تحديد تعويضه لا يحتاج فتح المجلس
+    if (mkh) $("recLock").insertAdjacentHTML("beforeend", '<div class="note mk-here mk-here-lock">' + mkh + "</div>");
     $("recLock").hidden = false;
     $("recBack").onclick = function () { $("recLock").hidden = true; closeUnit(); };
     document.querySelectorAll("#unitsToday li, #unitsOther li").forEach(function (li) { li.classList.toggle("sel", li.getAttribute("data-key") === u.key); });
@@ -8153,16 +8166,22 @@
 
   /* ---------- مواعيد التعويض: بعد تسجيل «تأجيل» يحدّد المعلم موعد تعويضه ----------
    * الخادم (Makeup.gs) يحفظه في «مواعيد التعويض» ويضعه في كالندر المعلم، ويظهر هنا في يومه بحالة «تعويض».
-   * تسجيله مفتوح حتى نهاية يوم 25 من شهره؛ وبعد يوم 25 أو في الشهر التالي يحتاج موافقة الإدارة. */
+   * يُحدَّد حتى يوم 27 من الشهر ويكون قبل منتصف ليل آخر يوم فيه؛ تحديده بعد يوم 27 أو في الشهر التالي يحتاج موافقة الإدارة.
+   * تسجيله مفتوح حتى نهاية يوم 27 أو 12 ساعة بعد موعده إن كان أبعد، ولا يتجاوز الساعة 2 صباح أول الشهر الجديد. */
   var MK_ON = "مجدول", MK_WAIT = "بانتظار موافقة الإدارة", MK_NO = "رفضته الإدارة";
   function mkList() { return (D && D.makeups) || []; }
   function mkOn(key) { return mkList().filter(function (x) { return x.state === MK_ON && x.date === key; }); }
   function mkFor(u, key) { return u ? mkOn(key).filter(function (x) { return x.unitKey === u.key; })[0] || null : null; }
   function mkEnd(x) { var p = String(x.time).split(":"), m = +p[0] * 60 + +p[1] + (Number(x.mins) || 60); return ("0" + (Math.floor(m / 60) % 24)).slice(-2) + ":" + ("0" + (m % 60)).slice(-2); }
-  function mkLastDay() { return (D && D.mkLastDay) || 25; }
+  function mkLastDay() { return (D && D.mkLastDay) || 27; }
   function mkDeadline(x) {
     var a = cairoMs(x.date.slice(0, 8) + mkLastDay(), "23:59"), b = cairoMs(x.date, x.time) + ((Number(x.mins) || 60) + 720) * 6e4;
-    return Math.max(a, b);
+    return Math.min(Math.max(a, b), mkMonthCap(x.date));
+  }
+  // قفل نهائي لتعويضات الشهر: الساعة 2 صباح أول يوم في الشهر الجديد، وبعدها بموافقة الإدارة وحدها
+  function mkMonthCap(dateKey) {
+    var p = dateKey.split("-").map(Number), n = new Date(Date.UTC(p[0], p[1], 1));
+    return cairoMs(n.toISOString().slice(0, 10), "02:00");
   }
   function mkCode(m) { return m.code || ("#" + m.name); }
   function mkWeekday(key) { var p = key.split("-"); return ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"][new Date(+p[0], +p[1] - 1, +p[2]).getDay()]; }
@@ -8173,7 +8192,41 @@
     if (D.schedule) return (D.schedule[date] || []).some(function (e) { return e.unitKey === u.key && e.kind !== "makeup"; });
     var wd = weekdayOf(date); return !!(wd && u.days) && variants(wd).some(function (v) { return norm(u.days).indexOf(v) !== -1; });
   }
-  function mkLate(postDate, date) { return date.slice(0, 7) !== postDate.slice(0, 7) || Number(date.slice(8)) > mkLastDay(); }
+  // يوم مضى: للمعلم ما دامت مهلة تسجيله باقية، ولا فوق تسجيل قائم للطالب في ذلك اليوم (إلا «تعويض» مسجَّل)
+  function mkPastIssue(u, d, ov) {
+    if (!d) return "";
+    var j = dateIdx(d), codes = u.type === "group" ? [].map.call(ov.querySelectorAll(".chks input:checked"), function (c) { return c.value; }) : null;
+    var hit = j === -1 ? null : u.members.filter(function (m) {
+      if (codes && codes.indexOf(mkCode(m)) === -1) return false;
+      var s = (m.cells[j] || [])[1]; return s && s !== "outsideAssignment" && s !== "makeup";
+    })[0];
+    if (hit && !mkBusy(u, d)) return "لـ" + hit.name + " تسجيل في يوم " + mkDayLabel(d) + " من قبل، وفي الجدول خانة واحدة لكل يوم. اختر يومًا آخر للتعويض.";
+    if (d >= D.today || D.admin) return "";
+    var t = ov.querySelector("#mkTime").value || "00:00", mins = digits(ov.querySelector("#mkMins").value) || 60;
+    return Date.now() > mkDeadline({ date: d, time: t, mins: mins }) ? "مضت مهلة تسجيل التعويض في يوم " + mkDayLabel(d) + ". لتسجيله تواصل مع الإدارة." : "";
+  }
+  // في صفحة المجلس (للمعلم والمدير): تأجيل هذا اليوم بلا تعويض، أو موعد تعويضه القائم
+  function mkHere(u, key) {
+    var box = $("mkHere");
+    if (!box) { $("existing").insertAdjacentHTML("afterend", '<div id="mkHere" class="note mk-here" hidden></div>'); box = $("mkHere"); }
+    var html = mkHereHtml(u, key);
+    box.innerHTML = html; box.hidden = !html;
+  }
+  function mkHereHtml(u, key) {
+    var pp = mkPostponed(u, key), xs = mkList().filter(function (x) { return x.unitKey === u.key && x.postDate === key && (x.state === MK_ON || x.state === MK_WAIT); });
+    var row = function (txt, btn) { return '<div class="mk-here-row"><span>' + txt + "</span>" + btn + "</div>"; };
+    var html = xs.map(function (x) {
+      return row("تعويض " + esc(x.names) + ": " + esc(mkDayLabel(x.date) + " الساعة " + fmtTime(x.time)) + (x.state === MK_WAIT ? " — بانتظار موافقة الإدارة" : ""),
+        '<button type="button" class="link-btn" data-mkedit="' + esc(x.id) + '">تعديل موعد التعويض</button>');
+    }).join("") + (pp.length ? row("تأجيل " + esc(pp.map(function (m) { return m.name; }).join("، ")) + " في هذا اليوم لم يُحدَّد موعد تعويضه.",
+      '<button type="button" class="link-btn" data-mkset="' + esc(key) + '" data-u="' + esc(u.key) + '">حدّد موعد التعويض</button>') : "");
+    return html;
+  }
+  // يحتاج موافقة الإدارة: تحديده بعد يوم 27 من الشهر، أو تعويض في الشهر التالي
+  function mkLate(postDate, date) { return date.slice(0, 7) !== postDate.slice(0, 7) || (D.today.slice(0, 7) === postDate.slice(0, 7) && Number(D.today.slice(8)) > mkLastDay()); }
+  // ينتهي التعويض قبل منتصف ليل يومه (فلا يمتد إلى اليوم التالي ولا إلى الشهر الجديد)
+  function mkPastMidnight(time, mins) { var p = String(time || "").split(":"); return p.length === 2 && +p[0] * 60 + +p[1] + (Number(mins) || 60) > 1440; }
+  function mkDeadlineLabel(x) { var dl = new Date(mkDeadline(x)); return fmtDate(cairoKey(dl)) + " الساعة " + cairoTime(dl.toISOString()); }
   // من أُجّل مجلسه في هذا اليوم ولم يُحدَّد له تعويض (مجدول أو بانتظار الموافقة)
   function mkPostponed(u, key) {
     var i = dateIdx(key); if (i === -1) return [];
@@ -8225,7 +8278,7 @@
         var on = x ? (x.codes || []).indexOf(mkCode(m)) !== -1 : true;
         return '<label><input type="checkbox" value="' + esc(mkCode(m)) + '"' + (on ? " checked" : "") + "> " + esc(m.name) + "</label>";
       }).join("") + "</div></div>" : "") +
-      '<div class="field"><label for="mkDate">يوم التعويض</label><input id="mkDate" type="date" min="' + esc(D.admin ? postDate : (D.today > postDate ? D.today : postDate)) + '" max="' + esc(maxD) + '" value="' + esc(x ? x.date : "") + '"></div>' +
+      '<div class="field"><label for="mkDate">يوم التعويض</label><input id="mkDate" type="date" min="' + esc(postDate) + '" max="' + esc(maxD) + '" value="' + esc(x ? x.date : "") + '"></div>' +
       '<div class="mk-row"><div class="field"><label for="mkTime">الساعة</label><input id="mkTime" type="time" value="' + esc(x ? x.time : (ev ? ("0" + ev.from).slice(-5) : "")) + '"></div>' +
       '<div class="field"><label for="mkMins">المدة (دقيقة)</label><input id="mkMins" type="text" inputmode="numeric" value="' + esc(mins) + '"></div></div>' +
       '<div class="note" id="mkHint" style="margin-top:8px"></div>' +
@@ -8234,11 +8287,15 @@
     document.body.appendChild(ov);
     var hint = function () {
       var d = ov.querySelector("#mkDate").value;
-      ov.querySelector("#mkHint").textContent = d && mkBusy(u, d) ? "⚠ لهذا المجلس موعد عادي يوم " + mkDayLabel(d) + "، وفي الجدول خانة واحدة لكل يوم. اختر يومًا آخر للتعويض." : !d ? "يُضاف الموعد إلى كالندرك، ويظهر في جدولك يومه بحالة «تعويض»، ويبقى تسجيله مفتوحًا حتى يوم " + mkLastDay() + " من الشهر." :
-        mkLate(postDate, d) && !D.admin ? "⚠ هذا اليوم بعد يوم " + mkLastDay() + " أو في الشهر التالي، فيُرسل طلبًا إلى الإدارة ولا يُعتمد إلا بموافقتها." :
+      var bad = d && mkPastIssue(u, d, ov), tm = ov.querySelector("#mkTime").value, mn = digits(ov.querySelector("#mkMins").value);
+      if (!bad && tm && mkPastMidnight(tm, mn)) bad = "ينتهي التعويض بعد منتصف الليل. اختر ساعة ينتهي فيها المجلس قبل الساعة 12 ليلًا.";
+      ov.querySelector("#mkHint").textContent = bad ? "⚠ " + bad : d && mkBusy(u, d) ? "⚠ لهذا المجلس موعد عادي يوم " + mkDayLabel(d) + "، وفي الجدول خانة واحدة لكل يوم. اختر يومًا آخر للتعويض." : !d ? "يُضاف الموعد إلى كالندرك، ويظهر في جدولك يومه بحالة «تعويض». يُحدَّد الموعد حتى يوم " + mkLastDay() + " من الشهر، ويكون التعويض قبل نهاية الشهر. وإن كنت عوّضت المجلس قبل اليوم فاختر يومه الذي مضى." :
+        mkLate(postDate, d) && !D.admin ? "⚠ " + (d.slice(0, 7) !== postDate.slice(0, 7) ? "هذا اليوم في الشهر التالي" : "مضى يوم " + mkLastDay() + "، آخر يوم لتحديد مواعيد التعويض") + "، فيُرسل طلبًا إلى الإدارة ولا يُعتمد إلا بموافقتها." :
+        d < D.today ? "يوم مضى: يُحفظ التعويض في يوم " + mkDayLabel(d) + "، وتُفتح لك صفحته لتسجّل تقريره" + (D.admin ? "." : "، ويبقى تسجيله مفتوحًا حتى " + mkDeadlineLabel({ date: d, time: tm || "00:00", mins: mn || 60 }) + ".") :
         "يُضاف الموعد إلى كالندرك، ويظهر في جدولك يوم " + mkDayLabel(d) + " بحالة «تعويض».";
     };
-    ov.querySelector("#mkDate").addEventListener("input", hint); hint();
+    ov.querySelector("#mkDate").addEventListener("input", hint); ov.querySelector("#mkTime").addEventListener("input", hint);
+    [].forEach.call(ov.querySelectorAll(".chks input"), function (c) { c.addEventListener("change", hint); }); hint();
     var close = function () { document.removeEventListener("keydown", onKey, true); ov.remove(); };
     var onKey = function (e) { if (e.key === "Escape") { e.preventDefault(); close(); } };
     document.addEventListener("keydown", onKey, true);
@@ -8259,13 +8316,19 @@
       var p = { id: x ? x.id : "", unitKey: u.key, postDate: postDate, codes: codes, date: ov.querySelector("#mkDate").value, time: ov.querySelector("#mkTime").value, mins: digits(ov.querySelector("#mkMins").value) };
       if (!codes.length) return gaAlert("اختر الطالب الذي يُعوَّض.");
       if (!p.date || !p.time) return gaAlert("اختر يوم التعويض وساعته.");
+      if (p.date < postDate) return gaAlert("يوم التعويض قبل يوم التأجيل.");
+      if (mkPastMidnight(p.time, p.mins)) return gaAlert("ينتهي التعويض بعد منتصف الليل. اختر ساعة ينتهي فيها المجلس قبل الساعة 12 ليلًا.");
+      var bad = mkPastIssue(u, p.date, ov); if (bad) return gaAlert(bad);
       if (mkBusy(u, p.date)) return gaAlert("لهذا المجلس موعد عادي يوم " + mkDayLabel(p.date) + ". اختر يومًا آخر للتعويض.");
       b.disabled = true; b.textContent = "جارٍ الحفظ…";
       api("mkSet", p).then(function (r) {
         D.makeups = mkList().filter(function (y) { return y.id !== r.makeup.id; }).concat([r.makeup]);
         close(); mkAfterChange();
-        if (r.needsApproval) gaAlert("أُرسل موعد التعويض إلى الإدارة لأنه بعد يوم " + mkLastDay() + " أو في الشهر التالي. يظهر في جدولك بعد الموافقة، وستصلك على بريدك وفي «طلباتي».");
-        else gaCopyBox("رسالة تأكيد الموعد لولي الأمر", mkParentText(r.makeup));
+        if (r.needsApproval) gaAlert("أُرسل موعد التعويض إلى الإدارة لأنه " + (r.makeup.date.slice(0, 7) !== r.makeup.postDate.slice(0, 7) ? "في الشهر التالي" : "حُدِّد بعد يوم " + mkLastDay()) + ". يظهر في جدولك بعد الموافقة، وستصلك على بريدك وفي «طلباتي».");
+        else if (r.makeup.date < D.today) {
+          mkOpenUnitOn(u, r.makeup.date);
+          showMsg("✓ حُفظ التعويض في يوم " + mkDayLabel(r.makeup.date) + ". سجّل حالته وتقريره الآن.", true);
+        } else gaCopyBox("رسالة تأكيد الموعد لولي الأمر", mkParentText(r.makeup));
       }).catch(function (err) { b.disabled = false; b.textContent = "حفظ الموعد"; gaAlert("⚠ " + err.message); });
     });
   }
@@ -8304,7 +8367,7 @@
           out.push(row("✕", "رفضت الإدارة موعد تعويض " + esc(x.names), when, '<button type="button" class="link-btn" data-mkset="' + esc(x.postDate) + '" data-u="' + esc(x.unitKey) + '">حدّد موعدًا آخر</button>'));
       } else if (x.state === MK_ON && !rec) {
         if (x.date >= D.today) out.push(row("📅", "تعويض " + esc(x.names), when + (x.date === D.today ? " — اليوم" : ""), '<button type="button" class="link-btn" data-mkedit="' + esc(x.id) + '">تعديل</button>'));
-        else if (Date.now() <= mkDeadline(x)) out.push(row("✎", "تعويض لم يُسجَّل بعد: " + esc(x.names), when + " — يبقى تسجيله مفتوحًا حتى يوم " + mkLastDay(), '<button type="button" class="link-btn" data-mkgo="' + esc(x.id) + '">سجّله الآن</button>'));
+        else if (Date.now() <= mkDeadline(x)) out.push(row("✎", "تعويض لم يُسجَّل بعد: " + esc(x.names), when + " — يبقى تسجيله مفتوحًا حتى " + mkDeadlineLabel(x), '<button type="button" class="link-btn" data-mkgo="' + esc(x.id) + '">سجّله الآن</button>'));
       }
     });
     return out;

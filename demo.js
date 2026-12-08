@@ -595,7 +595,7 @@
             { from: "20:00", to: "20:45", mins: 45, title: "مجلس محمد الزواوي", kind: "session", unitKey: DEMO_LINK || undefined }];
           var d2 = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2); sch[key(d2)] = [{ from: "16:00", to: "17:00", mins: 60, title: DATA.units[2] ? DATA.units[2].title : DATA.units[0].title, kind: "session", unitKey: (DATA.units[2] || DATA.units[0]).key }];
           var nf = {}, nm = new Date(today.getFullYear(), today.getMonth() + 1, 6); nf[DATA.units[1].key] = key(nm);
-          return ok(JSON.parse(JSON.stringify(Object.assign({ ok: true, admin: ADMIN_DEMO, schedule: sch, nextFirst: nf, recLimitH: 12, recOpen: DEMO_RECOPEN, makeups: DEMO_MK, mkLastDay: 25, tcourses: DEMO_TC.mine() }, DATA, demoSessionTeacher() ? { role: "teacher" } : {}, ADMIN_DEMO ? { teacher: p.as } : {}))));
+          return ok(JSON.parse(JSON.stringify(Object.assign({ ok: true, admin: ADMIN_DEMO, schedule: sch, nextFirst: nf, recLimitH: 12, recOpen: DEMO_RECOPEN, makeups: DEMO_MK, mkLastDay: 27, tcourses: DEMO_TC.mine() }, DATA, demoSessionTeacher() ? { role: "teacher" } : {}, ADMIN_DEMO ? { teacher: p.as } : {}))));
         }
         if (p.action === "stats") return ok({ ok: true, stats: { ok: true, name: p.as || "أ. معلم تجريبي", month: DATA.month, sessions: 46, hours: 34, evaluations: 2, absentExcluded: { sessions: 2, hours: 3.5 }, salary: 2380, bonus: 0, bonusLimit: 60,
           counts: { done: 40, makeup: 4, absent: 2, pTeacher: 1, pStudent: 3 },
@@ -622,9 +622,10 @@
           var rq = { id: String(DEMO_REQ.length + 1), time: key(today) + " 06:00", teacher: "أ. معلم تجريبي", type: p.type, about: p.about || "", scope: p.scope || "", date: p.type === "إجازة" ? p.from + (p.to && p.to !== p.from ? " إلى " + p.to : "") : (p.scope === "مرة واحدة" ? p.date : ""), newTime: p.newTime || "", details: p.details || "", state: "بانتظار الرد", reply: "", replyTime: "", replyBy: "" };
           DEMO_REQ.push(rq); return ok({ ok: true, saved: true, req: rq });
         }
+        if (p.action === "recAsk" && String(p.note || "").trim().length < 5) return ok(Promise.reject(new Error("اكتب سبب فوات تسجيل المجلس.")));
         if (p.action === "recAsk") { DEMO_REQ = DEMO_REQ || []; var ra = { id: String(DEMO_REQ.length + 1), time: key(today) + " 06:00", teacher: "أ. معلم تجريبي", type: "فتح تسجيل مجلس", about: p.title || "", scope: "مرة واحدة", date: p.date, newTime: p.unitKey, details: "انتهت مهلة تسجيل المجلس (12 ساعة من موعده)." + (p.note ? "\n" + p.note : ""), state: "بانتظار الرد", reply: "", replyTime: "", replyBy: "" }; DEMO_REQ.push(ra); return ok({ ok: true, saved: true, req: ra }); }
         if (p.action === "mkSet") {
-          var late = p.date.slice(0, 7) !== p.postDate.slice(0, 7) || Number(p.date.slice(8)) > 25;
+          var late = p.date.slice(0, 7) !== p.postDate.slice(0, 7) || (key(today).slice(0, 7) === p.postDate.slice(0, 7) && today.getDate() > 27);
           var mu = DATA.units.filter(function (u) { return u.key === p.unitKey; })[0];
           var mx = { id: p.id || "m" + Date.now(), unitKey: p.unitKey, title: mu.title, names: mu.members.filter(function (m) { return p.codes.indexOf(m.code) !== -1; }).map(function (m) { return m.name; }).join("، "),
             codes: p.codes, postDate: p.postDate, kind: "تأجيل من المعلم", date: p.date, time: p.time, mins: Number(p.mins) || 60, state: late && !ADMIN_DEMO ? "بانتظار موافقة الإدارة" : "مجدول" };

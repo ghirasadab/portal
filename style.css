@@ -437,3 +437,8 @@ html.ga-dark .inv-card-foot { background: var(--mint); }
 .admin-note, .mr-info.admin-note { background: #FFF6DA; border: 1px solid #E6C45A; color: #5B4300; border-radius: 10px; padding: 8px 12px; }
 html.ga-dark .admin-tag { background: #4a3d10; color: #F3DD9B; border-color: #8a7125; }
 html.ga-dark .admin-note, html.ga-dark .mr-info.admin-note { background: #3b3210; color: #F3DD9B; border-color: #8a7125; }
+/* صفحة المجلس: تأجيل بلا تعويض أو موعد تعويضه */
+.mk-here { margin-top: 10px; font-size: 13.5px; }
+.mk-here-lock { max-width: 520px; margin: 14px auto 0; text-align: start; border-top: 1px dashed var(--line); padding-top: 8px; }
+.mk-here .mk-here-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 0; }
+.mk-here .mk-here-row span { flex: 1 1 200px; min-width: 0; }
