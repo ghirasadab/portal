@@ -693,7 +693,7 @@
       if (shown && unit && !d.adminHome) {   // مجلس مفتوح: لا نمسح ما يكتبه المعلم
         D = d; accAfterLoad(d);
         var u2 = D.units.filter(function (x) { return x.key === unit.key; })[0]; if (u2) unit = u2;
-        renderUnits(); setDataOk(true); PERF.mark("sched-server", { open: 1 }); return;
+        renderUnits(); thRefresh(); setDataOk(true); PERF.mark("sched-server", { open: 1 }); return;
       }
       applyInit(d, keepUnitKey, shown); setDataOk(true); PERF.mark("sched-server", { again: shown ? 1 : 0 });
     }).catch(function (e) {
@@ -712,6 +712,19 @@
         showMsg("⚠ " + m, false);
       }
     });
+  }
+  // تنبيهات رئيسية المعلم («لم يُسجَّل وانتهت مهلته» و«لم يُحدَّد موعد تعويضه») تُحسب من D،
+  // فتُعاد كلما تغيّر D: عند وصول بيانات الخادم بعد النسخة المحفوظة، وبعد كل حفظ.
+  function thRefresh() { if (THM && $("tHome") && !$("tHome").hidden) { try { renderTHome(false); } catch (e) {} } }
+  // بعد الحفظ تُحدَّث النسخة المحفوظة على الجهاز، حتى لا يفتح المعلم البورتال لاحقًا على جدول قبل التسجيل
+  function initCacheTouch() {
+    if (!D || D.admin || D.adminHome || asTeacher || previewTeacher) return;
+    try {
+      var ent = { at: Date.now(), d: D };
+      viewCacheSet(initCacheKey(D.month), ent);
+      var cur = viewCacheGet(initCacheKey(""));
+      if (cur && cur.d && cur.d.month === D.month) viewCacheSet(initCacheKey(""), ent);
+    } catch (e) {}
   }
   function applyInit(d, keepUnitKey, again) {
       if (d.adminHome) { showAdminHome(d); accAfterLoad(d); return; }
@@ -736,6 +749,7 @@
       renderUnits();
       if (!d.admin && !previewTeacher) navRestore(false);
       if ($("tHome") && !again) loadTHome();
+      else if (again) thRefresh();   // وصلت بيانات الخادم بعد النسخة المحفوظة: تُعاد تنبيهات الرئيسية منها لا من النسخة القديمة
       if (keepUnitKey) {
         var u = D.units.filter(function (x) { return x.key === keepUnitKey; })[0];
         if (u) openUnit(u, true); else closeUnit();
@@ -1217,6 +1231,7 @@
       D.lastReports = D.lastReports || {};
       D.lastReports[u.key] = { date: key, studied: data.report.studied, performance: data.report.performance, notes: data.report.notes, homework: data.report.homework, individual: data.report.individual, other: data.report.other, verses: data.report.verses, difficulty: data.report.difficulty, level: data.report.level };
     }
+    initCacheTouch(); thRefresh();
     lastSaved = { unit: u, date: key, report: data.report, members: data.members, status: status, monthEnd: $("mEndWrap") && !$("mEndWrap").hidden && $("mEnd").checked ? monthEndText(u) : "" };
     if (data.report && data.report.images) { repImgs = []; renderImgs(); delete data.report.images; }
     renderUnits();
