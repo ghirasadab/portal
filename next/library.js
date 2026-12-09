@@ -71,6 +71,21 @@ window.openTeacherLibrary = function (box, token, demo) {
     } catch (err) { ui.status.textContent = err.message; }
     finally { button.disabled = false; }
   }
+  // الضغطة الأولى تطلب التأكيد، والثانية (خلال ٦ ثوانٍ) تحذف
+  async function remove(item, button) {
+    if (button.dataset.sure !== "1") {
+      button.dataset.sure = "1"; button.textContent = "تأكيد الحذف";
+      setTimeout(() => { if (button.isConnected) { button.dataset.sure = ""; button.textContent = "حذف"; } }, 6000);
+      return;
+    }
+    button.disabled = true;
+    try {
+      if (demo) { const i = demoItems.findIndex(y => y.id === item.id); if (i !== -1) demoItems.splice(i, 1); demoFiles.delete(item.id); }
+      else { const data = new FormData(); data.set("id", item.id); await call("delete", data); }
+      ui.status.textContent = "حُذفت المادة.";
+      await refresh();
+    } catch (err) { ui.status.textContent = err.message; button.disabled = false; }
+  }
   function draw() {
     const words = normalized(ui.search.value).trim().split(/\s+/);
     const matches = items.filter(x => (!ui.levels.value || x.level === ui.levels.value) &&
@@ -85,6 +100,10 @@ window.openTeacherLibrary = function (box, token, demo) {
         const a = node("a", "فتح الفيديو"); a.href = x.url; a.target = "_blank"; a.rel = "noopener noreferrer"; row.append(a);
       } else {
         const b = node("button", "تنزيل الملف"); b.type = "button"; b.className = "ghost"; b.onclick = () => download(x, b); row.append(b);
+      }
+      if (x.canDelete) {
+        const d = node("button", "حذف"); d.type = "button"; d.className = "ghost"; d.style.marginInlineStart = "8px";
+        d.onclick = () => remove(x, d); row.append(d);
       }
       ui.results.append(row);
     });
@@ -114,7 +133,7 @@ window.openTeacherLibrary = function (box, token, demo) {
     controls.forEach(el => { el.disabled = true; }); ui.saveStatus.textContent = "جارٍ حفظ المادة…";
     try {
       if (demo) {
-        const item = Object.fromEntries(data); item.id = requestKey; item.teacher = "معلّم تجريبي";
+        const item = Object.fromEntries(data); item.id = requestKey; item.teacher = "معلّم تجريبي"; item.canDelete = true;
         if (!video) { item.filename = file.name; demoFiles.set(item.id, file); }
         demoItems.unshift(item);
       } else { await call("save", data); }
