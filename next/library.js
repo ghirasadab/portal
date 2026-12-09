@@ -5,7 +5,7 @@ window.openTeacherLibrary = function (box, token, demo) {
   const kinds = ["صورة", "كتاب", "عرض تقديمي", "رابط فيديو"];
   const accepts = { "صورة": ".jpg,.jpeg,.png,.webp", "كتاب": ".pdf", "عرض تقديمي": ".ppt,.pptx,.pdf" };
   const demoItems = [], demoFiles = new Map();
-  let items = [], maxBytes = 32 * 1024 * 1024, sequence = 0, requestKey = "";
+  let items = [], maxBytes = 100 * 1024 * 1024, sequence = 0, requestKey = "";
   box.innerHTML = '<div class="card"><h2>مكتبة المعلّمين</h2><div class="t-grid">' +
     '<label class="field">بحث في المكتبة<input data-el="search" type="search" placeholder="عنوان، استخدام، عمر، معلّم أو عدد الأبيات"></label>' +
     '<label class="field">القسم<select data-el="sections"></select></label><label class="field">المستوى<select data-el="levels"></select></label><label class="field">نوع المادة<select data-el="kinds"></select></label>' +
