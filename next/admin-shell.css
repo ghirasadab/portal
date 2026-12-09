@@ -168,3 +168,36 @@ html.ga-dark body #mrFams span.mr-kid.ok {
 }
 body.has-portal-nav:not(.nav-open) .portal-drawer > #chooseTeacherPreview { font-size: 0; gap: 0; padding: 8px 0; border-color: transparent; background: transparent; }
 body.has-portal-nav:not(.nav-open) .portal-drawer > #chooseTeacherPreview:hover { background: rgba(245,240,225,.14); }
+
+/* موبايل المعلم: التنقل شريط ثابت أسفل الشاشة بأيقونة واسم، بدل الشريط الجانبي الذي يأخذ من عرض الصفحة */
+.portal-drawer > :is([data-tv="app"], [data-legacy-tab="app"]) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-7 9 7'/%3E%3Cpath d='M5 10v10h14V10'/%3E%3Cpath d='M10 20v-6h4v6'/%3E%3C/svg%3E"); }
+.portal-drawer > :is([data-tv="tEval"]) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='4' width='14' height='17' rx='2'/%3E%3Cpath d='M9 4h6v3H9z'/%3E%3Cpath d='M9 13l2 2 4-4'/%3E%3C/svg%3E"); }
+.portal-drawer > :is([data-tv="tCalendar"]) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E"); }
+.portal-drawer > :is([data-tv="tStu"]) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5'/%3E%3Cpath d='M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3 2.4 3.5 5.2'/%3E%3C/svg%3E"); }
+.portal-drawer > :is([data-tv="tMr"]) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h9l4 4v14H6z'/%3E%3Cpath d='M15 3v4h4'/%3E%3Cpath d='M9 12h7M9 16h7'/%3E%3C/svg%3E"); }
+.portal-drawer > :is([data-tv="tAcc"]) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c1-4.4 4.2-6.5 8-6.5s7 2.1 8 6.5'/%3E%3C/svg%3E"); }
+.portal-drawer > :is([data-tv="tReq"]) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11H9l-5 4z'/%3E%3Cpath d='M8 9h8M8 12h5'/%3E%3C/svg%3E"); }
+.portal-drawer > :is([data-legacy-tab="myStats"]) { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 21h18M7 17V10M12 17V5M17 17v-4'/%3E%3C/svg%3E"); }
+@media (max-width: 600px) {
+  body.has-portal-nav.has-teacher-nav:not(.is-admin) main.wrap { display: block; padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  body.has-portal-nav.has-teacher-nav:not(.is-admin) main.wrap > .portal-drawer {
+    position: fixed; inset: auto 0 0 0; z-index: 40;
+    flex-flow: row nowrap; justify-content: space-around; align-items: stretch; gap: 2px;
+    max-height: none; margin: 0; overflow-x: auto; overflow-y: hidden;
+    padding: 5px 4px calc(5px + env(safe-area-inset-bottom, 0px));
+    border-radius: 16px 16px 0 0; box-shadow: 0 -3px 12px rgba(0,0,0,.22);
+  }
+  body.has-portal-nav.has-teacher-nav:not(.is-admin) main.wrap > .portal-drawer > #navBtn { display: none; }
+  body.has-portal-nav.has-teacher-nav:not(.is-admin) main.wrap > .portal-drawer > :is([data-tv], [data-legacy-tab]),
+  body.has-portal-nav.has-teacher-nav:not(.is-admin):not(.nav-open) main.wrap > .portal-drawer > :is([data-tv], [data-legacy-tab]) {
+    position: relative; flex: 1 1 0; min-width: 46px; min-height: 50px; display: flex; flex-direction: column;
+    justify-content: center; align-items: center; gap: 3px; padding: 5px 2px;
+    font-size: 10.5px; font-weight: 600; line-height: 1.2; text-align: center; white-space: normal; border-radius: 10px;
+  }
+  body.has-portal-nav.has-teacher-nav:not(.is-admin) main.wrap > .portal-drawer > :is([data-tv], [data-legacy-tab])::before { width: 20px; height: 20px; }
+  body.has-portal-nav.has-teacher-nav:not(.is-admin) main.wrap > .portal-drawer > button .badge { position: absolute; top: 2px; inset-inline-end: 4px; margin: 0; font-size: 9px; padding-inline: 4px; }
+}
+
+/* تنبيه المدير: ملفات الخادم أقدم من الواجهة */
+.srv-old { margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; border: 1px solid #E8B98F; background: #FDEBDD; color: #6E2E00; font-size: 14px; line-height: 1.7; }
+html.ga-dark .srv-old { border-color: #8A5A2E; background: #3A2614; color: #F6DCC3; }
