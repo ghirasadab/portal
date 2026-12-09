@@ -1,19 +1,20 @@
 /* مكتبة المعلّمين — ينقل المتصفح الملفات مباشرة بين البورتال وووردبريس. */
 window.openTeacherLibrary = function (box, token, demo) {
   if (box.library && box.library.token === token) { box.library.refresh(); return; }
-  const levels = ["مبتدئ", "متوسط", "صعب"];
+  const levels = ["مبتدئ", "متوسط", "صعب"], sections = ["أدب", "تأسيس"];
   const kinds = ["صورة", "كتاب", "عرض تقديمي", "رابط فيديو"];
   const accepts = { "صورة": ".jpg,.jpeg,.png,.webp", "كتاب": ".pdf", "عرض تقديمي": ".ppt,.pptx,.pdf" };
   const demoItems = [], demoFiles = new Map();
   let items = [], maxBytes = 32 * 1024 * 1024, sequence = 0, requestKey = "";
   box.innerHTML = '<div class="card"><h2>مكتبة المعلّمين</h2><div class="t-grid">' +
     '<label class="field">بحث في المكتبة<input data-el="search" type="search" placeholder="عنوان، استخدام، عمر، معلّم أو عدد الأبيات"></label>' +
-    '<label class="field">المستوى<select data-el="levels"></select></label><label class="field">نوع المادة<select data-el="kinds"></select></label>' +
+    '<label class="field">القسم<select data-el="sections"></select></label><label class="field">المستوى<select data-el="levels"></select></label><label class="field">نوع المادة<select data-el="kinds"></select></label>' +
     '<label class="field">المرحلة العمرية<select data-el="ages"></select></label><label class="field">الوسم<select data-el="tagsel"></select></label></div>' +
     '<p data-el="status" role="status"></p><div data-el="results"></div></div>' +
     '<details class="card"><summary>إضافة مادة</summary><form><div class="t-grid">' +
     '<label class="field">عنوان المادة<input name="title" required maxlength="180"></label>' +
     '<label class="field">نوع المادة<select name="kind"></select></label>' +
+    '<label class="field">القسم<select name="section"></select></label>' +
     '<label class="field">المستوى<select name="level"></select></label>' +
     '<label class="field">المرحلة العمرية<input name="age" required maxlength="90" placeholder="مثل ٧–١٠ سنوات" list="library-age-options"><datalist id="library-age-options"></datalist></label></div>' +
     '<label class="field">الوسوم (وسم واحد على الأقل)<input name="tags" required maxlength="200" placeholder="مثل #تأسيس-أول #أدب_بيتين" autocomplete="off"><small>افصل بين الوسوم بمسافة. حروف وأرقام وشرطة فقط.</small><span data-el="tagHints" style="display:flex;flex-wrap:wrap;gap:6px"></span></label>' +
@@ -32,8 +33,8 @@ window.openTeacherLibrary = function (box, token, demo) {
     values.forEach(v => select.add(new Option(v, v)));
     if (values.includes(value)) select.value = value;
   }
-  options(f.level, levels); options(f.kind, kinds);
-  options(ui.levels, levels, "كل المستويات"); options(ui.kinds, kinds, "كل الأنواع"); options(ui.tagsel, [], "كل الوسوم");
+  options(f.level, levels); options(f.kind, kinds); options(f.section, sections);
+  options(ui.levels, levels, "كل المستويات"); options(ui.kinds, kinds, "كل الأنواع"); options(ui.tagsel, [], "كل الوسوم"); options(ui.sections, sections, "كل الأقسام");
   function visible(input, on, required) {
     input.closest("label").hidden = !on;
     input.disabled = !on; input.required = on && required;
@@ -97,6 +98,9 @@ window.openTeacherLibrary = function (box, token, demo) {
   function editTags(item, row) {
     if (row.querySelector(".tag-edit")) return;
     const wrap = document.createElement("div"); wrap.className = "tag-edit"; wrap.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px";
+    const sel = document.createElement("select"); sel.setAttribute("aria-label", "القسم");
+    if (!item.section) sel.add(new Option("— بلا قسم —", ""));
+    sections.forEach(v => sel.add(new Option(v, v))); sel.value = item.section || "";
     const input = document.createElement("input"); input.value = (item.tags || []).map(t => "#" + t).join(" "); input.maxLength = 200;
     input.setAttribute("aria-label", "الوسوم"); input.style.cssText = "flex:1 1 220px;min-width:0";
     const ok = node("button", "حفظ الوسوم"); ok.type = "button"; ok.className = "primary";
@@ -106,24 +110,24 @@ window.openTeacherLibrary = function (box, token, demo) {
       if (!tags.length) { ui.status.textContent = "أضف وسمًا واحدًا على الأقل."; input.focus(); return; }
       ok.disabled = true;
       try {
-        if (demo) item.tags = tags;
-        else { const data = new FormData(); data.set("id", item.id); data.set("tags", tags.join(" ")); await call("retag", data); }
-        ui.status.textContent = "حُدّثت الوسوم.";
+        if (demo) { item.tags = tags; item.section = sel.value || item.section; }
+        else { const data = new FormData(); data.set("id", item.id); data.set("tags", tags.join(" ")); data.set("section", sel.value); await call("retag", data); }
+        ui.status.textContent = "حُدّث القسم والوسوم.";
         await refresh();
       } catch (err) { ui.status.textContent = err.message; ok.disabled = false; }
     };
-    wrap.append(input, ok, no); row.append(wrap); input.focus();
+    wrap.append(sel, input, ok, no); row.append(wrap); input.focus();
   }
   function draw() {
     const words = normalized(ui.search.value).trim().split(/\s+/);
-    const matches = items.filter(x => (!ui.levels.value || x.level === ui.levels.value) &&
+    const matches = items.filter(x => (!ui.sections.value || x.section === ui.sections.value) && (!ui.levels.value || x.level === ui.levels.value) &&
       (!ui.kinds.value || x.kind === ui.kinds.value) && (!ui.ages.value || x.age === ui.ages.value) && (!ui.tagsel.value || (x.tags || []).includes(ui.tagsel.value)) &&
-      words.every(w => normalized([x.title,x.usage,x.age,x.teacher,x.kind,x.level,x.verses].concat((x.tags || []).map(t => "#" + t + " " + t)).join(" ")).includes(w)));
+      words.every(w => normalized([x.title,x.usage,x.age,x.teacher,x.kind,x.level,x.section,x.verses].concat((x.tags || []).map(t => "#" + t + " " + t)).join(" ")).includes(w)));
     ui.status.textContent = matches.length ? "عدد المواد المعروضة: " + matches.length : items.length ? "لا توجد مواد تطابق البحث." : "المكتبة فارغة. يمكنك إضافة أول مادة.";
     ui.results.replaceChildren();
     matches.forEach(x => {
       const row = node("article", ""); row.className = "req-item";
-      row.append(node("h3", x.title), node("p", x.usage), node("p", [x.kind,x.level,x.age,x.teacher,x.verses && "عدد الأبيات: " + x.verses].filter(Boolean).join(" · ")));
+      row.append(node("h3", x.title), node("p", x.usage), node("p", [x.section,x.kind,x.level,x.age,x.teacher,x.verses && "عدد الأبيات: " + x.verses].filter(Boolean).join(" · ")));
       if ((x.tags || []).length) {
         const wrap = document.createElement("div"); wrap.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-block:6px";
         x.tags.forEach(t => {
@@ -141,7 +145,7 @@ window.openTeacherLibrary = function (box, token, demo) {
       if (x.canDelete) {
         const d = node("button", "حذف"); d.type = "button"; d.className = "ghost"; d.style.marginInlineStart = "8px";
         d.onclick = () => remove(x, d); row.append(d);
-        const e = node("button", "تعديل الوسوم"); e.type = "button"; e.className = "ghost"; e.style.marginInlineStart = "8px";
+        const e = node("button", "تعديل القسم والوسوم"); e.type = "button"; e.className = "ghost"; e.style.marginInlineStart = "8px";
         e.onclick = () => editTags(x, row); row.append(e);
       }
       ui.results.append(row);
@@ -169,7 +173,7 @@ window.openTeacherLibrary = function (box, token, demo) {
       draw();
     } catch (err) { if (seq === sequence) ui.status.textContent = err.message; }
   }
-  ui.search.oninput = draw; [ui.kinds,ui.levels,ui.ages,ui.tagsel].forEach(el => { el.onchange = draw; });
+  ui.search.oninput = draw; [ui.sections,ui.kinds,ui.levels,ui.ages,ui.tagsel].forEach(el => { el.onchange = draw; });
   form.oninput = () => { requestKey = ""; };
   form.onsubmit = async event => {
     event.preventDefault();
