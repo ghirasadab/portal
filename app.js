@@ -7991,11 +7991,17 @@
   // قفل الشهر: لا يُسجَّل أي مجلس بعد الساعة 2 صباح أول يوم في الشهر التالي، إلا بفتح من الإدارة
   function recDeadline(u, dk) { return Math.min(recDeadlineRaw(u, dk), mkMonthCap(dk)); }
   function recDeadlineRaw(u, dk) {
-    var best = "";
-    (dayEvents(dk) || []).forEach(function (e) { if (e.unitKey !== u.key) return; var m = String(e.to || "").match(/^(\d{1,2}):(\d{2})/); if (m) { var hm = ("0" + m[1]).slice(-2) + ":" + m[2]; if (hm > best) best = hm; } });
-    if (best) return cairoMs(dk, best) + ((D && D.recLimitH) || 12) * 36e5;
-    var p = dk.split("-").map(Number), nd = new Date(Date.UTC(p[0], p[1] - 1, p[2] + 1));
-    return cairoMs(nd.toISOString().slice(0, 10), "12:00");
+    var p = dk.split("-").map(Number), nk = new Date(Date.UTC(p[0], p[1] - 1, p[2] + 1)).toISOString().slice(0, 10), best = 0;
+    var hhmm = function (t) { var m = String(t || "").match(/^(\d{1,2}):(\d{2})/); return m ? ("0" + m[1]).slice(-2) + ":" + m[2] : ""; };
+    (dayEvents(dk) || []).forEach(function (e) {
+      if (e.unitKey !== u.key) return;
+      var to = hhmm(e.to), from = hhmm(e.from); if (!to) return;
+      // موعد ينتهي عند منتصف الليل أو بعده (مثل 11 م ← 12 ص): نهايته في اليوم التالي
+      var end = cairoMs(from && to <= from ? nk : dk, to);
+      if (end > best) best = end;
+    });
+    if (best) return best + ((D && D.recLimitH) || 12) * 36e5;
+    return cairoMs(nk, "12:00");
   }
   function recLocked(u, dk) {
     if (!D || !D.recLimitH || !u || !dk || dk > D.today) return false;
