@@ -4327,7 +4327,7 @@
   }
   // تبويب ← مجموعة الصلاحيات
   var TAB_GROUP = { stats: "overview", pay: "salaries", money: "money", invoices: "money", payments: "money", evals: "evals", arch: "archive",
-    holidays: "holidays", students: "students", status: "students", waitlist: "waitlist", requests: "requests", mreports: "mreports", messages: "messages", accounts: "_admin", courses: "_admin" };
+    holidays: "holidays", students: "students", status: "students", waitlist: "waitlist", requests: "requests", mreports: "mreports", messages: "messages", accounts: "_admin", courses: "_admin", library: "_admin" };
   function canTab(t) {
     var g = TAB_GROUP[t];
     if (ROLE === "admin" || !ROLE) return true;
@@ -4346,6 +4346,13 @@
     if (onHidden && first) first.click();
   }
 
+  // تبويب «المكتبة» للمدير: النشر والبحث كما عند المعلم (library.js)
+  (function buildLibTab() {
+    var tabs = document.querySelector(".admin-tabs"), after = tabs && (tabs.querySelector('[data-atab="courses"]') || tabs.querySelector('[data-atab="messages"]') || tabs.querySelector('[data-atab="mreports"]'));
+    if (!tabs || !after || !$("adminView")) return;
+    after.insertAdjacentHTML("afterend", '<button type="button" class="tab" data-atab="library">المكتبة</button>');
+    $("adminView").insertAdjacentHTML("beforeend", '<div id="aLib" hidden></div>');
+  })();
   // تبويب «الحسابات» للمدير
   var ACC = null, PERMD = null, accEdit = null;
   (function buildAccTab() {
@@ -4492,6 +4499,8 @@
     $("app").insertAdjacentHTML("beforebegin",
       '<nav id="tNav" class="t-nav" hidden><button type="button" data-tv="app" class="on">الرئيسية</button><button type="button" data-tv="tCalendar">جدولي</button><button type="button" data-tv="tStu">طلابي</button><button type="button" data-tv="tAcc">حسابي</button><button type="button" data-tv="tReq">طلباتي</button></nav>' +
       '<section id="tStu" hidden></section><section id="tAcc" hidden></section><section id="tReq" hidden></section>');
+    $("tNav").insertAdjacentHTML("beforeend", '<button type="button" data-tv="tLibrary">المكتبة</button>');
+    $("tStu").insertAdjacentHTML("beforebegin", '<section id="tLibrary" hidden></section>');
     $("tNav").addEventListener("click", function (e) { var b = e.target.closest("[data-tv]"); if (b) tShow(b.getAttribute("data-tv")); });
     $("tStu").insertAdjacentHTML("beforebegin", '<section id="tCalendar" hidden></section>');
     // الضغط على شعار غراس يعيد المعلم إلى الرئيسية
@@ -4514,7 +4523,7 @@
     $("who").innerHTML = (name ? '<b class="who-n">' + esc(name) + "</b>" : "") + (role ? '<span class="who-r">' + esc(role) + "</span>" : "");
   }
   function tShow(v) {
-    ["app", "myStats", "tCalendar", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
+    ["app", "myStats", "tCalendar", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq", "tLibrary"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
     var ev = v === "tEval" || v === "tEvg";
     document.querySelectorAll("#tNav [data-tv]").forEach(function (b) { var k = b.getAttribute("data-tv"); b.classList.toggle("on", k === v || (ev && k === "tEval")); });
     if ($("tEvSeg")) { $("tEvSeg").hidden = !ev; [].forEach.call($("tEvSeg").querySelectorAll("[data-tv]"), function (b) { b.classList.toggle("on", b.getAttribute("data-tv") === v); }); }
@@ -4522,6 +4531,7 @@
     if (v === "tCalendar") loadMyCalendar();
     if (v === "tAcc") loadTAcc();
     if (v === "tReq") loadTReq();
+    if (v === "tLibrary") window.openTeacherLibrary($("tLibrary"), getToken(), !!window.PORTAL_DEMO);
     if (v === "tEval") loadTEval();
     if (v === "tEvg") loadTEvg();
     if (v === "tMr") loadTMr();
@@ -7419,7 +7429,7 @@
       if (NAV_DONE) navSave({ tab: t });
       if ($("pfWrap") && !NAV_APPLY) pfCloseAll();
       document.querySelectorAll("[data-atab]").forEach(function (x) { x.classList.toggle("on", x === b); });
-      var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts" || t === "requests" || t === "mreports" || t === "messages" || t === "courses";
+      var own = t === "arch" || t === "evals" || t === "invoices" || t === "holidays" || t === "payments" || t === "students" || t === "status" || t === "waitlist" || t === "accounts" || t === "requests" || t === "mreports" || t === "messages" || t === "courses" || t === "library";
       $("aSum").hidden = own; $("aArch").hidden = t !== "arch"; $("aEvals").hidden = t !== "evals"; $("aInvoices").hidden = t !== "invoices"; $("aHol").hidden = t !== "holidays";
       if ($("aPay")) $("aPay").hidden = t !== "payments";
       if (t === "holidays") loadHolidays();
@@ -7438,6 +7448,8 @@
       if (t === "mreports") loadMrAdmin(AMR && AMR.month);
       if ($("aMsg")) $("aMsg").hidden = t !== "messages";
       if (t === "messages") loadMsgAdmin();
+      if ($("aLib")) $("aLib").hidden = t !== "library";
+      if (t === "library" && typeof window.openTeacherLibrary === "function") window.openTeacherLibrary($("aLib"), getToken(), !!window.PORTAL_DEMO);
       if ($("aTc")) $("aTc").hidden = t !== "courses";
       if (t === "courses") loadTc();
       $("aMonth").hidden = own; $("aFresh").hidden = own;
