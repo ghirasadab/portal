@@ -1533,7 +1533,24 @@
     } else if (OV) { renderOverview(); finLoad(finTab()); } else loadOverview(false);
     if (canG("money")) loadReady();
     loadAHome();
+    srvCheck();
     navRestore(true);
+  }
+
+  // تنبيه للمدير إذا كانت ملفات الخادم المنشورة أقدم مما تحتاجه هذه الواجهة (فتفشل أزرار جديدة دون سبب ظاهر).
+  // عند أي تغيير يحتاج ملفات خادم جديدة: اجعل API_BUILD_ في Api.gs وSERVER_NEED هنا بالتاريخ نفسه.
+  var SERVER_NEED = "2026-12-08";
+  function srvCheck() {
+    if (srvCheck.done || window.PORTAL_DEMO || !(ROLE === "admin" || (AD && AD.admin)) || !window.PORTAL_API) return;
+    srvCheck.done = true;
+    fetch(window.PORTAL_API, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+      var m = /(\d{4}-\d{2}-\d{2})/.exec(String(j && j.build || ""));
+      var box = $("aHome") || $("aSum");   // خارج الرئيسية لأن محتواها يُعاد بناؤه، فيبقى التنبيه ظاهرًا في كل التبويبات
+      if (!m || m[1] >= SERVER_NEED || $("srvOld") || !box) return;
+      box.insertAdjacentHTML("beforebegin", '<div id="srvOld" class="srv-old" role="status"><b>ملفات الخادم أقدم من الواجهة.</b> ' +
+        "النسخة المنشورة " + esc(j.build) + "، والواجهة تحتاج نسخة " + SERVER_NEED + " أو أحدث. " +
+        "الصق ملفات الخادم الجديدة في Apps Script وانشر New version، وإلا قد تفشل بعض الأزرار.</div>");
+    }).catch(function () {});
   }
 
   function loadOverview(fresh) {
