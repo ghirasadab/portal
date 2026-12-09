@@ -28,6 +28,15 @@
 <link rel="stylesheet" href="/style.css?v=20261208-mkp">
 <link rel="stylesheet" href="admin-shell.css?v=20261209-bn">
 <link rel="stylesheet" href="nx-theme.css?v=20261207-ct">
+<style>
+[data-tv="tLibrary"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 4q5-2 10 1 5-3 10-1v15q-5-2-10 1-5-3-10-1zM12 5v15'/%3E%3C/svg%3E"); }
+#tLibrary .field { display:grid; gap:5px; margin-block:10px; }
+#tLibrary [hidden] { display:none !important; }
+#tLibrary input:not([type=checkbox]), #tLibrary select, #tLibrary textarea { width:100%; min-width:0; box-sizing:border-box; font:inherit; }
+#tLibrary summary { cursor:pointer; font-weight:bold; }
+#tLibrary article { overflow-wrap:anywhere; }
+#tLibrary article p { white-space:pre-line; }
+</style>
 </head>
 <body>
 <header class="top">
@@ -333,7 +342,8 @@
 <script>window.PORTAL_LOGIN = true;</script>
 <script src="/config.js?v=202611291630"></script>
 <script src="/demo.js?v=20261208-tc"></script>
-<script src="/app.js?v=20261209-home1"></script>
+<script src="library.js?v=20261210"></script>
+<script src="/app.js?v=20261210-library"></script>
 <script src="shell.js?v=20261208-tc"></script>
 <script src="keys.js?v=202611300150"></script>
 </body>

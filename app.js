@@ -4492,6 +4492,8 @@
     $("app").insertAdjacentHTML("beforebegin",
       '<nav id="tNav" class="t-nav" hidden><button type="button" data-tv="app" class="on">الرئيسية</button><button type="button" data-tv="tCalendar">جدولي</button><button type="button" data-tv="tStu">طلابي</button><button type="button" data-tv="tAcc">حسابي</button><button type="button" data-tv="tReq">طلباتي</button></nav>' +
       '<section id="tStu" hidden></section><section id="tAcc" hidden></section><section id="tReq" hidden></section>');
+    $("tNav").insertAdjacentHTML("beforeend", '<button type="button" data-tv="tLibrary">المكتبة</button>');
+    $("tStu").insertAdjacentHTML("beforebegin", '<section id="tLibrary" hidden></section>');
     $("tNav").addEventListener("click", function (e) { var b = e.target.closest("[data-tv]"); if (b) tShow(b.getAttribute("data-tv")); });
     $("tStu").insertAdjacentHTML("beforebegin", '<section id="tCalendar" hidden></section>');
     // الضغط على شعار غراس يعيد المعلم إلى الرئيسية
@@ -4514,7 +4516,7 @@
     $("who").innerHTML = (name ? '<b class="who-n">' + esc(name) + "</b>" : "") + (role ? '<span class="who-r">' + esc(role) + "</span>" : "");
   }
   function tShow(v) {
-    ["app", "myStats", "tCalendar", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
+    ["app", "myStats", "tCalendar", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq", "tLibrary"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
     var ev = v === "tEval" || v === "tEvg";
     document.querySelectorAll("#tNav [data-tv]").forEach(function (b) { var k = b.getAttribute("data-tv"); b.classList.toggle("on", k === v || (ev && k === "tEval")); });
     if ($("tEvSeg")) { $("tEvSeg").hidden = !ev; [].forEach.call($("tEvSeg").querySelectorAll("[data-tv]"), function (b) { b.classList.toggle("on", b.getAttribute("data-tv") === v); }); }
@@ -4522,6 +4524,7 @@
     if (v === "tCalendar") loadMyCalendar();
     if (v === "tAcc") loadTAcc();
     if (v === "tReq") loadTReq();
+    if (v === "tLibrary") window.openTeacherLibrary($("tLibrary"), getToken(), !!window.PORTAL_DEMO);
     if (v === "tEval") loadTEval();
     if (v === "tEvg") loadTEvg();
     if (v === "tMr") loadTMr();
