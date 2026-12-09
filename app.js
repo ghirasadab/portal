@@ -8285,6 +8285,8 @@
         '<button type="button" class="link-btn" data-mkedit="' + esc(x.id) + '">تعديل موعد التعويض</button>');
     }).join("") + (pp.length ? row("تأجيل " + esc(pp.map(function (m) { return m.name; }).join("، ")) + " في هذا اليوم لم يُحدَّد موعد تعويضه.",
       '<button type="button" class="link-btn" data-mkset="' + esc(key) + '" data-u="' + esc(u.key) + '">حدّد موعد التعويض</button>') : "");
+    var part = mkPartialBig(u, key);
+    if (part.length) html += row("لا يُعوَّض مجلس " + esc(part.map(function (m) { return m.name; }).join("، ")) + ": في المجموعة أكثر من طالبين، فيُعوَّض المجلس للمجموعة كلها فقط إذا أُجِّل للجميع.", "");
     return html;
   }
   // يحتاج موافقة الإدارة: تحديده بعد يوم 27 من الشهر، أو تعويض في الشهر التالي
@@ -8297,7 +8299,17 @@
     var i = dateIdx(key); if (i === -1) return [];
     var taken = {};
     mkList().forEach(function (x) { if (x.unitKey === u.key && x.postDate === key && (x.state === MK_ON || x.state === MK_WAIT)) (x.codes || []).forEach(function (c) { taken[c] = 1; }); });
-    return u.members.filter(function (m) { var s = (m.cells[i] || [])[1]; return (s === "pTeacher" || s === "pStudent") && !taken[mkCode(m)]; });
+    var pp = u.members.filter(function (m) { var s = (m.cells[i] || [])[1]; return s === "pTeacher" || s === "pStudent"; });
+    // مجموعة من أكثر من طالبين: يُعوَّض المجلس للمجموعة كلها فقط، ولا يُعوَّض لطالب غاب وحده
+    if (mkBigGroup(u, key) && pp.length < mkAssigned(u, key).length) return [];
+    return pp.filter(function (m) { return !taken[mkCode(m)]; });
+  }
+  function mkAssigned(u, key) { var i = dateIdx(key); return u.members.filter(function (m) { return assignedOn(m, i); }); }
+  function mkBigGroup(u, key) { return u.type === "group" && mkAssigned(u, key).length > 2; }
+  function mkPartialBig(u, key) {   // في المجموعة الكبيرة تأجيل لبعض الطلاب لا كلهم: لا تعويض
+    var i = dateIdx(key); if (i === -1 || !mkBigGroup(u, key)) return [];
+    var pp = u.members.filter(function (m) { var s = (m.cells[i] || [])[1]; return s === "pTeacher" || s === "pStudent"; });
+    return pp.length && pp.length < mkAssigned(u, key).length ? pp : [];
   }
   function mkPostponedAll() {
     if (!D || dateIdx(D.today) === -1) return [];
@@ -8337,12 +8349,13 @@
       document.head.appendChild(st);
     }
     var ov = document.createElement("div"); ov.id = "mkDlg"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+    var big = group && mkBigGroup(u, postDate);
     ov.innerHTML = '<div class="ga-box"><h3>' + (x ? "تعديل موعد التعويض" : "تحديد موعد التعويض") + "</h3>" +
       '<p class="note" style="margin:0">' + esc(u.title) + " — تأجيل يوم " + esc(mkDayLabel(postDate)) + "</p>" +
       (group ? '<div class="field"><label>الطلاب الذين يُعوَّض لهم</label><div class="chks">' + cand.map(function (m) {
         var on = x ? (x.codes || []).indexOf(mkCode(m)) !== -1 : true;
-        return '<label><input type="checkbox" value="' + esc(mkCode(m)) + '"' + (on ? " checked" : "") + "> " + esc(m.name) + "</label>";
-      }).join("") + "</div></div>" : "") +
+        return '<label><input type="checkbox" value="' + esc(mkCode(m)) + '"' + (on || big ? " checked" : "") + (big ? " disabled" : "") + "> " + esc(m.name) + "</label>";
+      }).join("") + "</div>" + (big ? '<div class="note">في المجموعة أكثر من طالبين، فيُعوَّض المجلس للمجموعة كلها.</div>' : "") + "</div>" : "") +
       '<div class="field"><label for="mkDate">يوم التعويض</label><input id="mkDate" type="date" min="' + esc(postDate) + '" max="' + esc(maxD) + '" value="' + esc(x ? x.date : "") + '"></div>' +
       '<div class="mk-row"><div class="field"><label for="mkTime">الساعة</label><input id="mkTime" type="time" value="' + esc(x ? x.time : (ev ? ("0" + ev.from).slice(-5) : "")) + '"></div>' +
       '<div class="field"><label for="mkMins">المدة (دقيقة)</label><input id="mkMins" type="text" inputmode="numeric" value="' + esc(mins) + '"></div></div>' +
