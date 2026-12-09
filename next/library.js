@@ -191,7 +191,29 @@ window.openTeacherLibrary = function (box, token, demo) {
         const item = Object.fromEntries(data); item.id = requestKey; item.teacher = "معلّم تجريبي"; item.canDelete = true; item.tags = parseTags(item.tags);
         if (!video) { item.filename = file.name; demoFiles.set(item.id, file); }
         demoItems.unshift(item);
-      } else { await call("save", data); }
+      } else {
+        if (!video) {
+          data.delete("file");
+          const size = 1048576, total = Math.ceil(file.size / size);
+          for (let i = 0; i < total; i++) {
+            ui.saveStatus.textContent = "جارٍ رفع الملف… " + Math.round(i / total * 100) + "٪";
+            for (let tries = 1; ; tries++) {
+              try {
+                const part = new FormData();
+                part.set("request", requestKey); part.set("index", i); part.set("total", total);
+                part.set("chunk", file.slice(i * size, (i + 1) * size), "part");
+                await call("chunk", part); break;
+              } catch (err) {
+                if (tries >= 3) throw err;
+                await new Promise(ok => setTimeout(ok, 1500 * tries));
+              }
+            }
+          }
+          data.set("chunks", total); data.set("filename", file.name);
+          ui.saveStatus.textContent = "جارٍ حفظ المادة…";
+        }
+        await call("save", data);
+      }
       form.reset(); requestKey = ""; ui.saveStatus.textContent = demo ? "حُفظت المادة في هذه المعاينة المؤقتة." : "حُفظت المادة في المكتبة.";
       await refresh();
     } catch (err) { ui.saveStatus.textContent = err.message; }
