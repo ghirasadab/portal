@@ -1539,7 +1539,7 @@
 
   // تنبيه للمدير إذا كانت ملفات الخادم المنشورة أقدم مما تحتاجه هذه الواجهة (فتفشل أزرار جديدة دون سبب ظاهر).
   // عند أي تغيير يحتاج ملفات خادم جديدة: اجعل API_BUILD_ في Api.gs وSERVER_NEED هنا بالتاريخ نفسه.
-  var SERVER_NEED = "2026-12-08";
+  var SERVER_NEED = "2026-12-09";
   function srvCheck() {
     if (srvCheck.done || window.PORTAL_DEMO || !(ROLE === "admin" || (AD && AD.admin)) || !window.PORTAL_API) return;
     srvCheck.done = true;
