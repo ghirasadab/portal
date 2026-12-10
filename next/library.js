@@ -1,7 +1,7 @@
 /* مكتبة المعلّمين — ينقل المتصفح الملفات مباشرة بين البورتال وووردبريس. */
 window.openTeacherLibrary = function (box, token, demo) {
   if (box.library && box.library.token === token) { box.library.refresh(); return; }
-  const levels = ["مبتدئ", "متوسط", "صعب"], sections = ["أدب", "تأسيس"];
+  const levels = ["مبتدئ", "متوسط", "صعب"], allLevels = "كل المستويات", sections = ["أدب", "تأسيس"];
   const kinds = ["صورة", "كتاب", "عرض تقديمي", "رابط فيديو"];
   const accepts = { "صورة": ".jpg,.jpeg,.png,.webp", "كتاب": ".pdf", "عرض تقديمي": ".ppt,.pptx,.pdf" };
   const demoItems = [], demoFiles = new Map();
@@ -33,7 +33,7 @@ window.openTeacherLibrary = function (box, token, demo) {
     values.forEach(v => select.add(new Option(v, v)));
     if (values.includes(value)) select.value = value;
   }
-  options(f.level, levels); options(f.kind, kinds); options(f.section, sections);
+  options(f.level, levels.concat(allLevels)); options(f.kind, kinds); options(f.section, sections);
   options(ui.levels, levels, "كل المستويات"); options(ui.kinds, kinds, "كل الأنواع"); options(ui.tagsel, [], "كل الوسوم"); options(ui.sections, sections, "كل الأقسام");
   function visible(input, on, required) {
     input.closest("label").hidden = !on;
@@ -120,7 +120,7 @@ window.openTeacherLibrary = function (box, token, demo) {
   }
   function draw() {
     const words = normalized(ui.search.value).trim().split(/\s+/);
-    const matches = items.filter(x => (!ui.sections.value || x.section === ui.sections.value) && (!ui.levels.value || x.level === ui.levels.value) &&
+    const matches = items.filter(x => (!ui.sections.value || x.section === ui.sections.value) && (!ui.levels.value || x.level === ui.levels.value || x.level === allLevels) &&
       (!ui.kinds.value || x.kind === ui.kinds.value) && (!ui.ages.value || x.age === ui.ages.value) && (!ui.tagsel.value || (x.tags || []).includes(ui.tagsel.value)) &&
       words.every(w => normalized([x.title,x.usage,x.age,x.teacher,x.kind,x.level,x.section,x.verses].concat((x.tags || []).map(t => "#" + t + " " + t)).join(" ")).includes(w)));
     ui.status.textContent = matches.length ? "عدد المواد المعروضة: " + matches.length : items.length ? "لا توجد مواد تطابق البحث." : "المكتبة فارغة. يمكنك إضافة أول مادة.";
