@@ -2,10 +2,46 @@
   "use strict";
 
   var endpoint = "https://ghiras-adab.com/wp-admin/admin-post.php";
+  var source = "https://ghiras-adab.com";
   var dialog, frame, feedback, openButton, sessionStarted = false, launchSequence = 0;
+  var frameTimeout, accessPending = false, lastAccessCheck = 0;
+
+  function connect(launch, mode) {
+    return launch().then(function (result) {
+      if (!result || typeof result.ticket !== "string" || !result.ticket) {
+        throw new Error("تعذّر بدء جلسة المراجعة.");
+      }
+      return fetch(endpoint + "?action=ghta_portal_connect", {
+        method: "POST",
+        credentials: "include",
+        body: new URLSearchParams({ ticket: result.ticket, format: "json", mode: mode })
+      });
+    }).then(function (response) {
+      return response.json().then(function (reply) {
+        if (!response.ok || !reply.success) {
+          throw new Error(reply.data && reply.data.message || "تعذّر الاتصال بمراجعة الطلبات.");
+        }
+        return reply.data;
+      });
+    });
+  }
+
+  function refreshAccess(launch) {
+    if (accessPending || Date.now() - lastAccessCheck < 10000) return;
+    lastAccessCheck = Date.now();
+    accessPending = true;
+    connect(launch, "probe").then(function (result) {
+      openButton.hidden = !result || result.allowed !== true;
+    }).catch(function () {
+      openButton.hidden = true;
+    }).finally(function () {
+      accessPending = false;
+    });
+  }
 
   function closeReview() {
     launchSequence++;
+    clearTimeout(frameTimeout);
     if (frame) frame.src = "about:blank";
   }
 
@@ -14,28 +50,13 @@
     feedback.textContent = "جارٍ فتح طلبات تقديم المعلمين…";
     feedback.hidden = false;
     dialog.showModal();
-    launch().then(function (result) {
+    connect(launch, "session").then(function () {
       if (!dialog.open || sequence !== launchSequence) return;
-      if (!result || typeof result.ticket !== "string" || !result.ticket) {
-        throw new Error("تعذّر بدء جلسة المراجعة.");
-      }
-
-      var form = document.createElement("form");
-      form.hidden = true;
-      form.action = endpoint + "?action=ghta_portal_connect";
-      form.method = "post";
-      form.target = frame.name;
-
-      var input = document.createElement("input");
-      input.type = "hidden";
-      input.name = "ticket";
-      input.value = result.ticket;
-      form.appendChild(input);
-      dialog.appendChild(form);
-      form.submit();
-      form.remove();
       sessionStarted = true;
-      feedback.hidden = true;
+      frame.src = endpoint + "?action=ghta_portal_review";
+      frameTimeout = setTimeout(function () {
+        feedback.textContent = "تعذّر عرض الطلبات. أغلق النافذة وافتحها مرة أخرى.";
+      }, 12000);
     }).catch(function (error) {
       if (dialog.open && sequence === launchSequence) {
         feedback.textContent = error.message || "تعذّر فتح طلبات تقديم المعلمين.";
@@ -44,7 +65,11 @@
   }
 
   window.ghirasMountTeacherApplications = function (tools, launch) {
-    if (!tools || openButton) return;
+    if (!tools) return;
+    if (openButton) {
+      refreshAccess(launch);
+      return;
+    }
 
     var style = document.createElement("style");
     style.textContent =
@@ -65,6 +90,11 @@
       '<p role="status"></p><iframe class="ghta-portal-frame" name="ghta-portal-review" title="مراجعة طلبات تقديم المعلمين" referrerpolicy="no-referrer"></iframe>';
     frame = dialog.querySelector("iframe");
     feedback = dialog.querySelector('[role="status"]');
+    window.addEventListener("message", function (event) {
+      if (event.origin !== source || event.source !== frame.contentWindow || event.data !== "ghta-portal-ready") return;
+      clearTimeout(frameTimeout);
+      feedback.hidden = true;
+    });
     dialog.addEventListener("close", closeReview);
     document.body.appendChild(dialog);
 
@@ -72,8 +102,13 @@
     openButton.type = "button";
     openButton.className = "link-btn ghta-portal-open";
     openButton.textContent = "طلبات تقديم المعلمين";
+    openButton.hidden = true;
     openButton.addEventListener("click", function () { showReview(launch); });
     tools.appendChild(openButton);
+    refreshAccess(launch);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) refreshAccess(launch);
+    });
   };
 
   window.ghirasLogoutTeacherApplications = function () {
