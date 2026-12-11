@@ -4185,6 +4185,7 @@
   function isSession() { return getToken().indexOf("S1.") === 0; }
   function setToken(t) { try { localStorage.setItem(TOKEN_KEY, t); } catch (e) { window.__tok = t; } }
   function logout() {
+    if (window.ghirasLogoutTeacherApplications) window.ghirasLogoutTeacherApplications();
     if ($("pfWrap")) {
       ++PF_SEQ;
       PF_STACK.length = 0;
@@ -4321,6 +4322,9 @@
     var tools = document.querySelector(".top-tools");
     if (isSession() && tools && !$("logoutBtn")) tools.insertAdjacentHTML("beforeend", NX ? '<button type="button" class="out-btn" id="logoutBtn" title="تسجيل الخروج"><span class="out-ic" aria-hidden="true"></span><span>تسجيل الخروج</span></button>' : '<button type="button" class="icon-btn" id="logoutBtn" title="خروج" aria-label="خروج">⎋</button>');
     if ($("logoutBtn")) $("logoutBtn").onclick = logout;
+    if (isSession() && !window.PORTAL_DEMO && !previewTeacher && window.ghirasMountTeacherApplications) {
+      window.ghirasMountTeacherApplications(tools, function () { return api("teacherApplicationsLaunch", {}); });
+    }
     if (d.user && isSession() && d.adminHome) { if (NX) whoSet(d.user === ROLE_AR[ROLE] ? "" : d.user, ROLE_AR[ROLE]); else $("who").textContent = d.user === ROLE_AR[ROLE] ? d.user : d.user + " · " + ROLE_AR[ROLE]; }
     if (d.adminHome) { applyRoleTabs(); if ($("reqBadge") && canTab("requests")) loadReqAdmin(); if ($("mrBadge") && canTab("mreports")) loadMrAdmin(); }
     teacherNav(d);
