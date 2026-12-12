@@ -455,9 +455,19 @@
   }
   // رسائل الإدارة إلى المعلمين
   var DEMO_MSGS = [{ id: "ر.0001", time: key(today) + " 09:15", by: "المدير", role: "المدير", subject: "تذكير: تسجيل المجالس وكتابة تقاريرها", body: "السلام عليكم ورحمة الله {الاسم}،\n\nنرجو تسجيل المجالس الماضية وكتابة تقاريرها في البورتال أولًا بأول.\n\nجزاكم الله خيرًا.", names: ["أ. معلم تجريبي", "أ. معلمة تجريبية"], sent: 2, failed: [], board: true, until: key(new Date(Date.now() + 6 * 864e5)), hidden: [] }];
+  // إشعارات المعلم (نسخة من بريده)
+  var DEMO_NT = [
+    { id: "ن.1", time: key(today) + " 08:40", kind: "stu", imp: true, subject: "طالب جديد عندك: يوسف أحمد", text: "السلام عليكم أ. معلم تجريبي،\nأُضيف إلى جدولك طالب جديد:\nالطالب: يوسف أحمد (ط.0412)\nالموعد: الأحد والأربعاء 17:00\nنوع المجلس: مجلس فردي أدب\nيبدأ من: الأحد القادم", read: "" },
+    { id: "ن.2", time: key(today) + " 09:15", kind: "msg", imp: true, subject: "تذكير: تسجيل المجالس وكتابة تقاريرها", text: "السلام عليكم ورحمة الله أ. معلم تجريبي،\nنرجو تسجيل المجالس الماضية وكتابة تقاريرها في البورتال أولًا بأول.\nجزاكم الله خيرًا.", read: "" },
+    { id: "ن.3", time: key(new Date(Date.now() - 864e5)) + " 20:05", kind: "mr", imp: false, subject: "تذكير: تقرير نوفمبر", text: "بقي ثلاثة أيام على موعد التقارير الشهرية.", read: "" },
+    { id: "ن.4", time: key(new Date(Date.now() - 3 * 864e5)) + " 14:30", kind: "eval", imp: true, subject: "تقييم جديد عندك: مريم علي — السبت 18:00", text: "حُجز عندك مجلس تقييم:\nالطالب: مريم علي\nالعمر: 9\nالموعد: السبت 18:00", read: key(new Date(Date.now() - 3 * 864e5)) + " 15:00" },
+    { id: "ن.5", time: key(new Date(Date.now() - 5 * 864e5)) + " 11:10", kind: "req", imp: true, subject: "تمت الموافقة على طلبك: إجازة", text: "تمت الموافقة على طلب الإجازة يوم الخميس.", read: key(new Date(Date.now() - 5 * 864e5)) + " 12:00" }
+  ];
+  function demoNt() { var l = DEMO_NT.map(function (x) { return Object.assign({}, x, { read: !!x.read }); }); return { list: l, unread: l.filter(function (x) { return !x.read; }).length }; }
   function DEMO_MSG(p) {
     var teachers = [{ name: "أ. معلم تجريبي", email: "t1@example.com" }, { name: "أ. معلمة تجريبية", email: "t2@example.com", onLeave: true }, { name: "أ. معلم ثالث", email: "t3@example.com" }];
-    if (p.action === "msgInit") { if (!ADMIN_DEMO) throw new Error("هذه الصفحة للإدارة."); return { teachers: teachers, log: DEMO_MSGS.slice().reverse(), quota: 96 }; }
+    if (p.action === "msgInit") { if (!ADMIN_DEMO) throw new Error("هذه الصفحة للإدارة."); return { teachers: teachers, log: DEMO_MSGS.slice().reverse(), quota: 96,
+      nt: DEMO_NT.map(function (x) { return { time: x.time, name: "أ. معلم تجريبي", kind: x.kind, imp: x.imp, subject: x.subject, text: x.text, read: x.read }; }).concat([{ time: key(today) + " 07:50", name: "أ. معلم ثالث", kind: "stu", imp: true, subject: "إيقاف مجالس الطالب: سلمى خالد", text: "أُوقفت مجالس الطالبة سلمى خالد من أول الشهر القادم.", read: "" }]) }; }
     if (p.action === "msgSend") {
       if (!ADMIN_DEMO) throw new Error("هذه الصفحة للإدارة.");
       var to = teachers.filter(function (t) { return (p.to || []).indexOf(t.email) !== -1; });
@@ -466,7 +476,8 @@
       DEMO_MSGS.push({ id: "ر.000" + (DEMO_MSGS.length + 1), time: key(today) + " 10:00", by: "المدير", role: "المدير", subject: p.subject, body: p.body, names: to.map(function (t) { return t.name; }), sent: to.length, failed: [], board: !!p.board, until: until, hidden: [] });
       return { saved: true, sent: to.length, failed: [], until: until };
     }
-    if (p.action === "msgMine") return { list: DEMO_MSGS.filter(function (m) { return m.board && m.names.indexOf("أ. معلم تجريبي") !== -1 && m.hidden.indexOf("me") === -1; }).reverse().map(function (m) { return { id: m.id, time: m.time, by: m.by, subject: m.subject.replace(/\{\s*الاسم\s*\}/g, "أ. معلم تجريبي"), body: m.body.replace(/\{\s*الاسم\s*\}/g, "أ. معلم تجريبي") }; }) };
+    if (p.action === "msgMine") return { list: DEMO_MSGS.filter(function (m) { return m.board && m.names.indexOf("أ. معلم تجريبي") !== -1 && m.hidden.indexOf("me") === -1; }).reverse().map(function (m) { return { id: m.id, time: m.time, by: m.by, subject: m.subject.replace(/\{\s*الاسم\s*\}/g, "أ. معلم تجريبي"), body: m.body.replace(/\{\s*الاسم\s*\}/g, "أ. معلم تجريبي") }; }), nt: demoNt() };
+    if (p.action === "msgNtRead") { DEMO_NT.forEach(function (x) { if (!x.read && (p.all || (p.ids || []).indexOf(x.id) !== -1)) x.read = key(today) + " 10:00"; }); return { saved: true }; }
     if (p.action === "msgHide") { DEMO_MSGS.forEach(function (m) { if (m.id === p.id) m.hidden.push("me"); }); return { saved: true }; }
     throw new Error("غير متاح في التجربة.");
   }
