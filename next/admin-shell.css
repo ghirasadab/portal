@@ -1,4 +1,39 @@
-/* القائمة الجانبية والبحث في نسختي البوابة. */
+/* الشريط العلوي والقائمة الجانبية في نسختي البوابة. */
+.top-in {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content) auto;
+  grid-template-areas: "brand search who tools";
+  gap: 8px 12px;
+}
+.top-in .brand { grid-area: brand; white-space: nowrap; }
+.top-in .top-account { display: contents; }
+.top-in .who { grid-area: who; justify-self: end; max-width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.top-in .gsearch { grid-area: search; }
+.top-in .top-tools { grid-area: tools; min-width: 0; flex-wrap: wrap; justify-content: center; }
+.top-in .top-tools > :is(.icon-btn, .out-btn) { flex: none; }
+@media (min-width: 861px) {
+  .top-in .who { max-width: min(100%, 230px); }
+  body.is-admin .top-in:has(.gsearch:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) clamp(140px, calc(100% - 680px), 420px) minmax(0, 1fr);
+    grid-template-areas: "brand search account";
+  }
+  body.is-admin .top-in:has(.gsearch:not([hidden])) .top-account {
+    grid-area: account;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "who tools";
+    align-items: center;
+    column-gap: 12px;
+  }
+  body.is-admin .top-in:has(.gsearch:not([hidden])) .who { justify-self: center; }
+}
+@media (max-width: 860px) {
+  .top-in {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "brand who" "tools tools";
+  }
+  body.is-admin .top-in:has(.gsearch:not([hidden])) { grid-template-areas: "brand who" "tools tools" "search search"; }
+}
 .gsearch { display: none; }
 .gsearch { flex: 1 1 220px; max-width: 420px; min-width: 0; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13.5px; }
 .gsearch::placeholder { color: rgba(255,255,255,.75); }
@@ -77,7 +112,7 @@ body.has-portal-nav.has-teacher-nav main.wrap > .portal-drawer {
 }
 body.has-portal-nav.nav-open .portal-drawer { padding-inline: 9px; }
 body.has-portal-nav:not(.nav-open) .portal-drawer > :is(.nav-grp, .date-sel, .spacer, .ghost, .refresh) { display: none; }
-body.has-portal-nav:not(.nav-open) .portal-drawer > :is([data-atab], [data-tv], [data-legacy-tab]) {
+body.has-portal-nav:not(.nav-open) .portal-drawer > :is([data-atab], [data-tv], [data-legacy-tab], .ghta-portal-open) {
   position: relative;
   display: flex;
   justify-content: center;
@@ -87,7 +122,7 @@ body.has-portal-nav:not(.nav-open) .portal-drawer > :is([data-atab], [data-tv], 
   padding: 8px 0;
   font-size: 0;
 }
-body.has-portal-nav .portal-drawer > :is([data-atab], [data-tv], [data-legacy-tab])::before {
+body.has-portal-nav .portal-drawer > :is([data-atab], [data-tv], [data-legacy-tab], .ghta-portal-open)::before {
   content: "";
   flex: none;
   width: 18px;
@@ -95,7 +130,7 @@ body.has-portal-nav .portal-drawer > :is([data-atab], [data-tv], [data-legacy-ta
   background: currentColor;
   mask: var(--ic, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='4' y='4' width='16' height='16' rx='4'/%3E%3Cpath d='M8 9h8M8 15h5'/%3E%3C/svg%3E")) center / contain no-repeat;
 }
-body.has-portal-nav.nav-open .portal-drawer > :is([data-tv], [data-legacy-tab]) { display: flex; align-items: center; gap: 10px; }
+body.has-portal-nav.nav-open .portal-drawer > :is([data-tv], [data-legacy-tab], .ghta-portal-open) { display: flex; align-items: center; gap: 10px; }
 body.has-portal-nav:not(.nav-open) .portal-drawer > button .badge {
   position: absolute;
   inset-inline-end: 2px;
@@ -108,7 +143,7 @@ body.has-portal-nav:not(.nav-open) .portal-drawer > button .badge {
   body.has-portal-nav { --portal-nav-width: 43px; --portal-nav-gap: 7px; }
   body.has-portal-nav.nav-open { --portal-nav-width: min(170px, 40vw); }
 }
-.portal-drawer > button[data-tv], .portal-drawer > button[data-legacy-tab] {
+.portal-drawer > :is(button[data-tv], button[data-legacy-tab], .ghta-portal-open) {
   border: 0;
   text-align: start;
   border-radius: 10px;
@@ -118,7 +153,8 @@ body.has-portal-nav:not(.nav-open) .portal-drawer > button .badge {
   background: transparent;
   cursor: pointer;
 }
-.portal-drawer > button[data-tv]:hover, .portal-drawer > button[data-legacy-tab]:hover { background: var(--side-on, var(--mint)); }
+.portal-drawer > :is(button[data-tv], button[data-legacy-tab], .ghta-portal-open):hover { background: var(--side-on, var(--mint)); }
+.portal-drawer > .ghta-portal-open { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h14v16H5zM8 4V2m8 2V2m-8 9 2 2 5-5m-7 8h8'/%3E%3C/svg%3E"); }
 .portal-drawer > button[data-tv].on, .portal-drawer > button[aria-current="page"] {
   background: var(--side-on, var(--green));
   color: #fff;
@@ -142,7 +178,7 @@ html:not(.ga-dark) body.portal-navigation .portal-drawer > .tab:hover:not(.on) {
 
 /* Keep labels legible on the green menu and approved names on dark cards. */
 html:not(.ga-dark) body.is-admin #adminView > .admin-tabs > :is(.tab, .nav-grp, .ghost),
-html:not(.ga-dark) body .portal-drawer > :is(button[data-tv], button[data-legacy-tab], #navBtn) {
+html:not(.ga-dark) body .portal-drawer > :is(button[data-tv], button[data-legacy-tab], .ghta-portal-open, #navBtn) {
   color: #F5F0E1 !important;
 }
 html:not(.ga-dark) body.is-admin #adminView > .admin-tabs > .nav-grp { opacity: 1; }
@@ -188,13 +224,13 @@ body.has-portal-nav:not(.nav-open) .portal-drawer > #chooseTeacherPreview:hover 
     border-radius: 16px 16px 0 0; box-shadow: 0 -3px 12px rgba(0,0,0,.22);
   }
   body.has-portal-nav.has-teacher-nav:not(.is-admin) main.wrap > .portal-drawer > #navBtn { display: none; }
-  body.has-portal-nav.has-teacher-nav:not(.is-admin) main.wrap > .portal-drawer > :is([data-tv], [data-legacy-tab]),
-  body.has-portal-nav.has-teacher-nav:not(.is-admin):not(.nav-open) main.wrap > .portal-drawer > :is([data-tv], [data-legacy-tab]) {
+  body.has-portal-nav.has-teacher-nav:not(.is-admin) main.wrap > .portal-drawer > :is([data-tv], [data-legacy-tab], .ghta-portal-open),
+  body.has-portal-nav.has-teacher-nav:not(.is-admin):not(.nav-open) main.wrap > .portal-drawer > :is([data-tv], [data-legacy-tab], .ghta-portal-open) {
     position: relative; flex: 1 1 0; min-width: 46px; min-height: 50px; display: flex; flex-direction: column;
     justify-content: center; align-items: center; gap: 3px; padding: 5px 2px;
     font-size: 10.5px; font-weight: 600; line-height: 1.2; text-align: center; white-space: normal; border-radius: 10px;
   }
-  body.has-portal-nav.has-teacher-nav:not(.is-admin) main.wrap > .portal-drawer > :is([data-tv], [data-legacy-tab])::before { width: 20px; height: 20px; }
+  body.has-portal-nav.has-teacher-nav:not(.is-admin) main.wrap > .portal-drawer > :is([data-tv], [data-legacy-tab], .ghta-portal-open)::before { width: 20px; height: 20px; }
   body.has-portal-nav.has-teacher-nav:not(.is-admin) main.wrap > .portal-drawer > button .badge { position: absolute; top: 2px; inset-inline-end: 4px; margin: 0; font-size: 9px; padding-inline: 4px; }
 }
 

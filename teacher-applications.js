@@ -64,9 +64,17 @@
     });
   }
 
-  window.ghirasMountTeacherApplications = function (tools, launch) {
-    if (!tools) return;
+  function placeButton(menu) {
+    if (openButton.parentElement === menu) return;
+    var neighbor = menu.querySelector('[data-atab="courses"], [data-tv="tCourses"], [data-legacy-tab="app"]');
+    if (neighbor) neighbor.after(openButton);
+    else menu.appendChild(openButton);
+  }
+
+  window.ghirasMountTeacherApplications = function (menu, launch) {
+    if (!menu) return;
     if (openButton) {
+      placeButton(menu);
       refreshAccess(launch);
       return;
     }
@@ -76,8 +84,7 @@
       ".ghta-portal-dialog{box-sizing:border-box;width:min(72rem,calc(100% - 1rem));max-width:100%;max-height:calc(100% - 1rem);padding:.75rem;border:1px solid var(--green);border-radius:12px;background:var(--card,Canvas);color:var(--ink,CanvasText)}" +
       ".ghta-portal-dialog::backdrop{background:rgb(0 0 0 / .35)}" +
       ".ghta-portal-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.5rem}" +
-      ".ghta-portal-bar h2{margin:0;font-size:1.15rem}.ghta-portal-frame{display:block;width:100%;height:76vh;border:0}" +
-      ".ghta-portal-open{max-width:100%;min-height:38px}";
+      ".ghta-portal-bar h2{margin:0;font-size:1.15rem}.ghta-portal-frame{display:block;width:100%;height:76vh;border:0}";
     document.head.appendChild(style);
 
     dialog = document.createElement("dialog");
@@ -100,11 +107,14 @@
 
     openButton = document.createElement("button");
     openButton.type = "button";
-    openButton.className = "link-btn ghta-portal-open";
-    openButton.textContent = "طلبات تقديم المعلمين";
+    openButton.className = "ghta-portal-open";
+    openButton.textContent = "طلبات التقديم";
+    openButton.title = "طلبات تقديم المعلمين";
+    openButton.setAttribute("aria-label", openButton.title);
+    openButton.setAttribute("aria-haspopup", "dialog");
     openButton.hidden = true;
     openButton.addEventListener("click", function () { showReview(launch); });
-    tools.appendChild(openButton);
+    placeButton(menu);
     refreshAccess(launch);
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) refreshAccess(launch);
