@@ -24,7 +24,7 @@
 <link rel="icon" type="image/png" href="icon-192.png?v=202610281800" sizes="192x192">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=202610281800">
 <link rel="stylesheet" href="style.css?v=20261208-mkp">
-<link rel="stylesheet" href="next/admin-shell.css?v=20261209-bn">
+<link rel="stylesheet" href="next/admin-shell.css?v=20261212-header-search">
 </head>
 <body>
 <header class="top">
@@ -34,12 +34,14 @@
       <div class="brand-sub">بوابة المعلمين</div>
     </div>
     <input id="gSearch" class="gsearch" type="search" placeholder="ابحث في الأرشيف: طالب أو أسرة أو رمز أو معلم" aria-label="بحث شامل" autocomplete="off">
-    <div class="top-tools">
+    <div class="top-account">
       <span class="who" id="who"></span>
-      <select id="month" class="month-sel" aria-label="الشهر" hidden></select>
-      <button type="button" class="icon-btn" id="myStatsBtn" title="إحصاءاتي" aria-label="إحصاءاتي" hidden>📊</button>
-      <button type="button" class="icon-btn" id="refresh" title="تحديث" aria-label="تحديث">⟳</button>
-      <button type="button" class="icon-btn" id="theme" title="الوضع الداكن" aria-label="تبديل الوضع الداكن">◐</button>
+      <div class="top-tools">
+        <select id="month" class="month-sel" aria-label="الشهر" hidden></select>
+        <button type="button" class="icon-btn" id="myStatsBtn" title="إحصاءاتي" aria-label="إحصاءاتي" hidden>📊</button>
+        <button type="button" class="icon-btn" id="refresh" title="تحديث" aria-label="تحديث">⟳</button>
+        <button type="button" class="icon-btn" id="theme" title="الوضع الداكن" aria-label="تبديل الوضع الداكن">◐</button>
+      </div>
     </div>
   </div>
 </header>
@@ -323,7 +325,8 @@
 
 <script src="config.js?v=202611291630"></script>
 <script src="demo.js?v=20261210-fee"></script>
-<script src="app.js?v=20261210-fee2"></script>
+<script src="teacher-applications.js?v=20261212-header-nav"></script>
+<script src="app.js?v=20261212-fee"></script>
 <script src="next/shell.js?v=20261208-tc"></script>
 </body>
 </html>

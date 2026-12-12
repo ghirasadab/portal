@@ -736,7 +736,7 @@
       $("asPreview").hidden = !!previewTeacher || ROLE !== "admin" || !NX || !isSession();
       $("asCalendar").hidden = !!previewTeacher;
       $("asPreviewNote").hidden = !previewTeacher;
-      $("loading").hidden = true; $("gate").hidden = true; $("app").hidden = false; $("myStats").hidden = true; $("myStatsBtn").hidden = !!($("tNav") && !$("tNav").hidden);
+      $("loading").hidden = true; $("gate").hidden = true; $("app").hidden = !!($("tCourses") && !$("tCourses").hidden); $("myStats").hidden = true; $("myStatsBtn").hidden = !!($("tNav") && !$("tNav").hidden);
       if (NX && isSession() && !d.admin) whoSet(d.teacher, "معلم"); else $("who").textContent = d.teacher;
       $("leaveNote").hidden = !d.onLeave;
       var ms = $("month");
@@ -1538,10 +1538,13 @@
     AD = d; asTeacher = ""; D = null; unit = null;
     $("loading").hidden = true; $("gate").hidden = true; $("app").hidden = true; $("asBar").hidden = true;
     $("adminView").hidden = false; $("myStats").hidden = true; $("myStatsBtn").hidden = true;
-    $("who").textContent = "المدير";
     $("month").hidden = true;
     $("aMonth").innerHTML = d.months.map(function (m) { return "<option>" + esc(m) + "</option>"; }).join("");
     ROLE = d.role || ROLE || (d.admin ? "admin" : ""); PERMS = d.perms || PERMS;
+    var roleLabel = ROLE_AR[ROLE] || "المدير";
+    var userName = isSession() && d.user && d.user !== roleLabel ? d.user : "";
+    if (NX) whoSet(userName, roleLabel);
+    else $("who").textContent = userName ? userName + " · " + roleLabel : roleLabel;
     if (!canG("overview")) {   // منصب بلا إحصاءات: الرئيسية تعرض ما تسمح به صلاحياته فقط
       $("aLoading").hidden = true; $("aBody").hidden = false; $("aUpdated").textContent = "";
       if ($("aTodayCard")) $("aTodayCard").remove();
@@ -4185,6 +4188,7 @@
   function isSession() { return getToken().indexOf("S1.") === 0; }
   function setToken(t) { try { localStorage.setItem(TOKEN_KEY, t); } catch (e) { window.__tok = t; } }
   function logout() {
+    if (window.ghirasLogoutTeacherApplications) window.ghirasLogoutTeacherApplications();
     if ($("pfWrap")) {
       ++PF_SEQ;
       PF_STACK.length = 0;
@@ -4223,6 +4227,7 @@
   // شاشة الدخول
   function showLogin(note) {
     $("loading").hidden = true; $("app").hidden = true; $("adminView").hidden = true;
+    if ($("tCourses")) { tcPlace(false); $("tNav").hidden = true; }
     var g = $("gate"); g.hidden = false; g.classList.add("login");
     var p = new URLSearchParams(location.search), setE = p.get("set"), setC = p.get("code");
     if (setE && setC) return showSetPw(setE, setC);
@@ -4321,7 +4326,10 @@
     var tools = document.querySelector(".top-tools");
     if (isSession() && tools && !$("logoutBtn")) tools.insertAdjacentHTML("beforeend", NX ? '<button type="button" class="out-btn" id="logoutBtn" title="تسجيل الخروج"><span class="out-ic" aria-hidden="true"></span><span>تسجيل الخروج</span></button>' : '<button type="button" class="icon-btn" id="logoutBtn" title="خروج" aria-label="خروج">⎋</button>');
     if ($("logoutBtn")) $("logoutBtn").onclick = logout;
-    if (d.user && isSession() && d.adminHome) { if (NX) whoSet(d.user === ROLE_AR[ROLE] ? "" : d.user, ROLE_AR[ROLE]); else $("who").textContent = d.user === ROLE_AR[ROLE] ? d.user : d.user + " · " + ROLE_AR[ROLE]; }
+    if (isSession() && !window.PORTAL_DEMO && !asTeacher && !previewTeacher && window.ghirasMountTeacherApplications) {
+      var menu = d.adminHome ? document.querySelector(".admin-tabs") : $("tNav") || $("legacyNav");
+      window.ghirasMountTeacherApplications(menu, function () { return api("teacherApplicationsLaunch", {}); });
+    }
     if (d.adminHome) { applyRoleTabs(); if ($("reqBadge") && canTab("requests")) loadReqAdmin(); if ($("mrBadge") && canTab("mreports")) loadMrAdmin(); }
     teacherNav(d);
   }
@@ -4511,6 +4519,7 @@
     var on = isSession() && ROLE === "teacher" && !d.adminHome;
     $("tNav").hidden = !on;
     document.body.classList.toggle("is-teacher", on);
+    tcPlace(on);
     if (!on) return;
     var tn = d.teacher || (typeof D !== "undefined" && D && D.teacher); if (tn) whoSet(tn, "معلم");
     $("myStatsBtn").hidden = true;
@@ -4523,7 +4532,7 @@
     $("who").innerHTML = (name ? '<b class="who-n">' + esc(name) + "</b>" : "") + (role ? '<span class="who-r">' + esc(role) + "</span>" : "");
   }
   function tShow(v) {
-    ["app", "myStats", "tCalendar", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq", "tLibrary"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
+    ["app", "myStats", "tCalendar", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq", "tLibrary", "tCourses"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
     var ev = v === "tEval" || v === "tEvg";
     document.querySelectorAll("#tNav [data-tv]").forEach(function (b) { var k = b.getAttribute("data-tv"); b.classList.toggle("on", k === v || (ev && k === "tEval")); });
     if ($("tEvSeg")) { $("tEvSeg").hidden = !ev; [].forEach.call($("tEvSeg").querySelectorAll("[data-tv]"), function (b) { b.classList.toggle("on", b.getAttribute("data-tv") === v); }); }
@@ -8188,34 +8197,76 @@
     if (!$("unitsToday") || !$("panel")) return;
     $("unitsToday").insertAdjacentHTML("afterend", '<h2 id="tcHead" hidden>الدورات</h2><ul id="unitsCourses" class="units"></ul>');
     $("panel").insertAdjacentHTML("beforeend", '<div id="tcPanel" hidden></div>');
+    if ($("tNav")) {
+      $("tNav").querySelector('[data-tv="tCalendar"]').insertAdjacentHTML("afterend",
+        '<button type="button" data-tv="tCourses">الدورات</button>');
+      $("tCalendar").insertAdjacentHTML("afterend",
+        '<section id="tCourses" hidden><div id="tcListCard" class="card"><h2>الدورات</h2></div></section>');
+    }
     $("unitsCourses").addEventListener("click", function (e) { var li = e.target.closest("li[data-tc]"); if (li) tcOpen(li.getAttribute("data-tc")); });
-    $("unitsToday").addEventListener("click", function (e) { var li = e.target.closest("li[data-tc-ev]"); if (li) { e.stopPropagation(); tcOpen(li.getAttribute("data-tc-ev")); } });
+    ["click", "keydown"].forEach(function (type) {
+      $("unitsToday").addEventListener(type, function (e) {
+        var li = e.target.closest("li[data-tc-ev]");
+        if (!li || (type === "keydown" && e.key !== "Enter")) return;
+        e.stopPropagation();
+        if (tcInTab()) tShow("tCourses");
+        tcOpen(li.getAttribute("data-tc-ev"));
+      });
+    });
     $("unitsCourses").addEventListener("keydown", function (e) { if (e.key === "Enter") { var li = e.target.closest("li[data-tc]"); if (li) tcOpen(li.getAttribute("data-tc")); } });
     // أي اختيار آخر في القائمة يغلق لوحة الدورة
     document.addEventListener("click", function (e) {
       if (!$("tcPanel") || $("tcPanel").hidden) return;
       if (e.target.closest("#unitsToday li[data-key], #unitsOther li, #unitsRecent li, #evalOpen, .cal-ev[data-eval]")) tcHide();
     }, true);
-    $("panel").addEventListener("click", tcPanelClick);
-    $("panel").addEventListener("change", tcPanelChange);
+    $("tcPanel").addEventListener("click", tcPanelClick);
+    $("tcPanel").addEventListener("change", tcPanelChange);
   })();
+  function tcInTab() { return $("tcPanel").parentElement === $("tCourses"); }
+  function tcPlace(inTab) {
+    var tab = $("tCourses"), panel = $("tcPanel");
+    if (!tab || !panel || inTab === tcInTab()) return;
+    tcHide();
+    if (inTab) {
+      $("tcHead").hidden = true;
+      $("tcListCard").appendChild($("unitsCourses"));
+      tab.appendChild(panel);
+    } else {
+      tab.hidden = true;
+      $("tcHead").insertAdjacentElement("afterend", $("unitsCourses"));
+      $("panel").appendChild(panel);
+    }
+    panel.classList.toggle("card", inTab);
+  }
   function tcRender() {
     var box = $("unitsCourses"); if (!box || !D) return;
     var l = tcList();
-    $("tcHead").hidden = !l.length;
+    var inTab = tcInTab();
+    $("tcHead").hidden = inTab || !l.length;
+    if (tcCur && !tcFind(tcCur)) tcHide();
     box.innerHTML = l.map(function (c) {
       var rec = (c.recs || []).some(function (r) { return r.date === dateKey; });
       return '<li tabindex="0" data-tc="' + esc(c.id) + '"' + (tcCur === c.id && !$("tcPanel").hidden ? ' class="sel"' : "") + '><div><div class="nm">' + esc(c.title) + '</div><div class="mt"><b class="tm">' + numf(c.done) + " من " + numf(c.total) + "</b> — " +
         esc(c.students.join("، ")) + (c.state === "انتهت" ? " — ✓ اكتملت" : "") + (c.days ? " — " + esc(c.days) : "") + '</div></div><span class="dot' + (rec ? " done" : "") + '" title="' + (rec ? "مسجَّل في هذا اليوم" : "غير مسجَّل في هذا اليوم") + '"></span></li>';
-    }).join("");
+    }).join("") || (inTab ? '<li class="empty">لا توجد دورات مسندة إليك.</li>' : "");
   }
-  function tcHide() { if ($("tcPanel")) $("tcPanel").hidden = true; tcCur = ""; document.querySelectorAll("#unitsCourses li").forEach(function (li) { li.classList.remove("sel"); }); }
+  function tcHide() {
+    if ($("tcPanel")) $("tcPanel").hidden = true;
+    if ($("tcListCard")) $("tcListCard").hidden = false;
+    tcCur = "";
+    document.querySelectorAll("#unitsCourses li").forEach(function (li) { li.classList.remove("sel"); });
+  }
   function tcOpen(id, date) {
     var c = tcFind(id); if (!c) return;
-    tcCur = id; unit = null; clearMsg();
-    $("app").classList.add("picked");
-    $("empty").hidden = true; $("form").hidden = true; $("evalForm").hidden = true; if ($("recLock")) $("recLock").hidden = true;
-    document.querySelectorAll("#unitsToday li, #unitsOther li").forEach(function (li) { li.classList.remove("sel"); });
+    tcCur = id; clearMsg();
+    if (tcInTab()) {
+      $("tcListCard").hidden = true;
+    } else {
+      unit = null;
+      $("app").classList.add("picked");
+      $("empty").hidden = true; $("form").hidden = true; $("evalForm").hidden = true; if ($("recLock")) $("recLock").hidden = true;
+      document.querySelectorAll("#unitsToday li, #unitsOther li").forEach(function (li) { li.classList.remove("sel"); });
+    }
     document.querySelectorAll("#unitsCourses li").forEach(function (li) { li.classList.toggle("sel", li.getAttribute("data-tc") === id); });
     var today = D.today || cairoKey(), d = date || (dateKey && dateKey <= today ? dateKey : today);
     var minD = (function () { var p = today.split("-").map(Number), x = new Date(Date.UTC(p[0], p[1] - 1, p[2] - 14)); return x.toISOString().slice(0, 10); })();
@@ -8234,11 +8285,11 @@
       }).join("") + "</div>" +
       '<div class="field"><label for="tcNote">ملاحظة أو ما دُرس (اختياري)</label><textarea id="tcNote" rows="2" maxlength="500" placeholder="مثال: غزوة بدر"></textarea></div>' +
       '<div class="tc-hint" id="tcHint" aria-live="polite"></div>' +
-      '<div class="actions"><button type="submit" class="primary" id="tcSave">حفظ الحضور</button></div>' +
+      '<div class="actions"><button type="submit" class="primary" id="tcSave"' + (previewTeacher ? " disabled" : "") + '>حفظ الحضور</button></div>' +
       '<div class="note">الحضور للمتابعة فقط ولا دقائق فيه. يُحسب المجلس إن حضر طالب واحد أو غاب دون تنبيه، ولا يُحسب إن أجّلته أو اعتذر الطلاب كلهم.</div></form>' +
       '<h3 style="margin:16px 0 4px;font-size:15.5px">آخر التسجيلات</h3><div id="tcRecs">' + ((c.recs || []).length ? c.recs.map(function (r) {
         return '<div class="tc-rec" data-tcd="' + esc(r.date) + '"><div><b>' + esc(tcWd(r.date) + " " + fmtDate(r.date)) + '</b><span class="tc-tag ' + (r.counted ? "yes" : "no") + '">' + (r.counted ? "يُحسب" : "لا يُحسب") + "</span><br><small>" + esc(tcRecText(r)) + (r.note ? " · " + esc(r.note) : "") + "</small></div>" +
-          '<button type="button" class="ghost small btn-danger" data-tcdel="' + esc(r.id) + '">حذف</button></div>';
+          '<button type="button" class="ghost small btn-danger" data-tcdel="' + esc(r.id) + '"' + (previewTeacher ? " disabled" : "") + '>حذف</button></div>';
       }).join("") : '<div class="note">لا تسجيلات بعد.</div>') + "</div>";
     p.hidden = false;
     tcFill(c, d);
@@ -8278,14 +8329,19 @@
   function tcAfter(r, msg) {
     var c = r.course;
     D.tcourses = tcList().filter(function (x) { return x.id !== c.id; }).concat([c]);
-    tcRender(); tcOpen(c.id, $("tcDate") ? $("tcDate").value : "");
+    tcRender();
+    if (tcCur === c.id) tcOpen(c.id, $("tcDate").value);
     showMsg(msg, true);
     if (r.finished) gaAlert("✓ اكتملت مجالس «" + c.title + "» (" + c.total + " مجلسًا)، ويُضاف مستحقها " + money(c.amount) + " إلى راتب " + (c.endMonth || "هذا الشهر") + ".");
   }
   function tcPanelClick(e) {
     if ($("tcPanel").hidden) return;
     var t = e.target;
-    if (t.closest("[data-tcx]")) { tcHide(); $("app").classList.remove("picked"); $("empty").hidden = false; return; }
+    if (t.closest("[data-tcx]")) {
+      tcHide();
+      if (!tcInTab()) { $("app").classList.remove("picked"); $("empty").hidden = false; }
+      return;
+    }
     var sb = t.closest("[data-tcs] button");
     if (sb) { sb.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === sb); }); tcHint(); return; }
     var del = t.closest("[data-tcdel]");
