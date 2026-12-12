@@ -26,8 +26,8 @@
 <link rel="icon" type="image/png" href="/icon-192.png?v=202610281800" sizes="192x192">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=202610281800">
 <link rel="stylesheet" href="/style.css?v=20261208-mkp">
-<link rel="stylesheet" href="admin-shell.css?v=20261209-bn">
-<link rel="stylesheet" href="nx-theme.css?v=20261207-ct">
+<link rel="stylesheet" href="admin-shell.css?v=20261212-header-search">
+<link rel="stylesheet" href="nx-theme.css?v=20261212-header-role">
 <style>
 [data-tv="tLibrary"] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 4q5-2 10 1 5-3 10-1v15q-5-2-10 1-5-3-10-1zM12 5v15'/%3E%3C/svg%3E"); }
 #tLibrary .field, #aLib .field { display:grid; gap:5px; margin-block:10px; }
@@ -41,23 +41,19 @@
 <body>
 <header class="top">
   <div class="top-in nx-top">
-    <div class="top-start">
-      <span class="who" id="who"></span>
-    </div>
-    <div class="top-mid">
     <div class="brand">
       <span class="brand-logo" id="brandHome" title="الرئيسية"><img src="/logo-white.png" alt="غراس الأدب" width="81" height="40"></span>
       <div class="brand-sub">بوابة المعلمين</div>
     </div>
     <input id="gSearch" class="gsearch" type="search" placeholder="ابحث: طالب أو أسرة أو رمز أو معلم" aria-label="بحث شامل" autocomplete="off">
-    </div>
-    <div class="top-end">
-    <div class="top-tools">
-      <select id="month" class="month-sel" aria-label="الشهر" hidden></select>
-      <button type="button" class="icon-btn" id="myStatsBtn" title="إحصاءاتي" aria-label="إحصاءاتي" data-l="إحصاءاتي" hidden>📊</button>
-      <button type="button" class="icon-btn" id="refresh" title="تحديث" aria-label="تحديث" data-l="تحديث">⟳</button>
-      <button type="button" class="icon-btn" id="theme" title="الوضع الداكن" aria-label="تبديل الوضع الداكن" data-l="الوضع الداكن">◐</button>
-    </div>
+    <div class="top-account">
+      <span class="who" id="who"></span>
+      <div class="top-tools">
+        <select id="month" class="month-sel" aria-label="الشهر" hidden></select>
+        <button type="button" class="icon-btn" id="myStatsBtn" title="إحصاءاتي" aria-label="إحصاءاتي" data-l="إحصاءاتي" hidden>📊</button>
+        <button type="button" class="icon-btn" id="refresh" title="تحديث" aria-label="تحديث" data-l="تحديث">⟳</button>
+        <button type="button" class="icon-btn" id="theme" title="الوضع الداكن" aria-label="تبديل الوضع الداكن" data-l="الوضع الداكن">◐</button>
+      </div>
     </div>
   </div>
 </header>
@@ -343,8 +339,8 @@
 <script src="/config.js?v=202611291630"></script>
 <script src="/demo.js?v=20261208-tc"></script>
 <script src="library.js?v=20261210-alllevels"></script>
-<script src="/teacher-applications.js?v=20261211-access"></script>
-<script src="/app.js?v=20261211-applications"></script>
+<script src="/teacher-applications.js?v=20261212-header-nav"></script>
+<script src="/app.js?v=20261212-header-nav"></script>
 <script src="shell.js?v=20261210-library"></script>
 <script src="keys.js?v=202611300150"></script>
 </body>
