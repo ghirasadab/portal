@@ -4542,6 +4542,7 @@
     $("tNav").hidden = !on;
     document.body.classList.toggle("is-teacher", on);
     tcPlace(on);
+    ntShow(on);
     if (!on) return;
     var tn = d.teacher || (typeof D !== "undefined" && D && D.teacher); if (tn) whoSet(tn, "معلم");
     $("myStatsBtn").hidden = true;
@@ -4554,7 +4555,7 @@
     $("who").innerHTML = (name ? '<b class="who-n">' + esc(name) + "</b>" : "") + (role ? '<span class="who-r">' + esc(role) + "</span>" : "");
   }
   function tShow(v) {
-    ["app", "myStats", "tCalendar", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq", "tLibrary", "tCourses"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
+    ["app", "myStats", "tCalendar", "tEval", "tEvg", "tStu", "tMr", "tAcc", "tReq", "tLibrary", "tCourses", "tNt"].forEach(function (id) { if ($(id)) $(id).hidden = id !== v; });
     var ev = v === "tEval" || v === "tEvg";
     document.querySelectorAll("#tNav [data-tv]").forEach(function (b) { var k = b.getAttribute("data-tv"); b.classList.toggle("on", k === v || (ev && k === "tEval")); });
     if ($("tEvSeg")) { $("tEvSeg").hidden = !ev; [].forEach.call($("tEvSeg").querySelectorAll("[data-tv]"), function (b) { b.classList.toggle("on", b.getAttribute("data-tv") === v); }); }
@@ -4566,6 +4567,8 @@
     if (v === "tEval") loadTEval();
     if (v === "tEvg") loadTEvg();
     if (v === "tMr") loadTMr();
+    if (v === "tNt") renderNt();
+    if ($("ntBell")) { if (v === "tNt") $("ntBell").setAttribute("aria-current", "page"); else $("ntBell").removeAttribute("aria-current"); }
     navPush();
   }
   function curMonth() { return (D && D.month) || $("month").value || ""; }
@@ -7365,6 +7368,7 @@
     $("msgLateBtn").hidden = !(OV && OV.teachers && OV.isCurrent);
     msgCnt();
     $("msgQuota").textContent = r.quota == null ? "" : "حصة البريد المتبقية اليوم: " + r.quota + " رسالة.";
+    renderNtAdmin();
     $("msgLog").innerHTML = r.log.length ? r.log.map(function (x) {
       return '<div class="msg-log"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><b>' + esc(x.subject) + '</b><span class="note"><bdi>' + esc(x.time) + "</bdi> · " + esc(x.by || x.role) + "</span></div>" +
         '<div class="note">أُرسلت إلى ' + msgCount(x.sent) + (x.board ? " · إعلان في البورتال حتى " + esc(fmtDate(x.until)) : "") + (x.failed.length ? ' · <span style="color:var(--warn)">تعذّر: ' + esc(x.failed.join("، ")) + "</span>" : "") + "</div>" +
@@ -7406,19 +7410,142 @@
     var home = $("tHome"); if (!home || !(isSession() && ROLE === "teacher")) return;
     var box = $("tAnn");
     if (!box) { home.insertAdjacentHTML("beforebegin", '<section class="card" id="tAnn" hidden></section>'); box = $("tAnn"); box.addEventListener("click", tAnnHide); }
-    apiCalm("msgMine", {}).then(function (r) {
+    NT_AT = Date.now();
+    apiCalm("msgMine", {}).then(function (r) { annApply(r); ntApply(r.nt || { list: [] }); }).catch(function () {});
+  }
+  function annApply(r) {
+    var box = $("tAnn"); if (!box) return;
+    ANN_SUBJ = (r.list || []).map(function (x) { return x.subject; });
+    {
       var l = r.list || []; box.hidden = !l.length; if (!l.length) return;
       box.innerHTML = '<h2 style="margin:0 0 4px">إعلانات من الإدارة</h2>' + l.map(function (x) {
         return '<div class="ann"><div class="min-row" style="justify-content:space-between;gap:6px;flex-wrap:wrap"><b>' + esc(x.subject) + '</b><button type="button" class="link-btn" data-annx="' + esc(x.id) + '">إخفاء</button></div>' +
           '<div class="b">' + esc(x.body) + '</div><div class="note"><bdi>' + esc(x.time) + "</bdi></div></div>";
       }).join("");
-    }).catch(function () {});
+    }
+    if ($("tNtHome") && box.nextElementSibling !== $("tNtHome")) box.after($("tNtHome"));
   }
   function tAnnHide(e) {
     var b = e.target.closest("[data-annx]"); if (!b) return;
-    var it = b.closest(".ann"); it.remove();
+    var it = b.closest(".ann"), subj = (it.querySelector("b") || {}).textContent || ""; it.remove();
+    // إخفاء الإعلان يعلّم نسخته في الإشعارات مقروءة
+    var dup = NT ? NT.list.filter(function (x) { return x.kind === "msg" && !x.read && x.subject === subj; }).map(function (x) { return x.id; }) : [];
+    ANN_SUBJ = ANN_SUBJ.filter(function (x) { return x !== subj; });
+    if (dup.length) ntMark(dup);
     if (!$("tAnn").querySelector(".ann")) $("tAnn").hidden = true;
     api("msgHide", { id: b.getAttribute("data-annx") }).catch(function () {});
+  }
+
+  // ---------- إشعارات المعلم: نسخة من كل بريد يصله من البورتال (الجرس وصفحة الإشعارات وتنبيهات الرئيسية) ----------
+  var ANN_SUBJ = [], NT = null, NT_AT = 0, NT_F = "all", NT_TIMER = null;
+  var NT_KIND = { stu: ["الطلاب", "tStu"], eval: ["التقييمات", "tEval"], mr: ["التقارير الشهرية", "tMr"], req: ["الطلبات", "tReq"], evg: ["المجموعات", "tEvg"], msg: ["رسالة من الإدارة", ""], other: ["عام", ""] };
+  (function buildNt() {
+    if (!NX || !$("tNav")) return;
+    document.head.insertAdjacentHTML("beforeend", "<style>" +
+      "#ntBell{position:relative;--ic:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9'/%3E%3Cpath d='M10.3 21a1.94 1.94 0 0 0 3.4 0'/%3E%3C/svg%3E\")}" +
+      "#ntDot{position:absolute;top:0;inset-inline-start:calc(50% + 4px);min-width:18px;height:18px;box-sizing:border-box;padding:0 5px;border-radius:999px;background:var(--danger);color:var(--card);font:700 11px/18px Cairo,system-ui,sans-serif;text-align:center}" +
+      "#tNtHome{grid-column:1/-1}.nt-item{border:1px solid var(--line);border-inline-start:4px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 10px;background:var(--card)}" +
+      ".nt-item.unread{border-inline-start-color:var(--green)}.nt-item.unread.imp{border-inline-start-color:var(--orange-text)}" +
+      ".nt-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}.nt-h .badge{margin:0}.nt-h b{flex:1 1 220px;min-width:0;overflow-wrap:anywhere;color:var(--ink)}.nt-item:not(.unread) .nt-h b{font-weight:600}" +
+      ".nt-t{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;color:var(--ink)}.nt-t.clip{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}" +
+      ".nt-act{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}.nt-act button{min-height:38px}.nt-new{color:var(--ok);font-weight:700;font-size:12.5px}" +
+      ".nt-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}.nt-top h2{margin:0}" +
+      ".nt-adm{border-top:1px solid var(--line);padding:8px 0}.nt-adm:first-child{border-top:0}.nt-adm .r-ok{color:var(--ok);font-weight:700}.nt-adm .r-no{color:var(--muted)}#ntAdmT{width:100%;min-width:0;max-width:320px}" +
+      "</style>");
+    $("refresh").insertAdjacentHTML("beforebegin", '<button type="button" class="icon-btn" id="ntBell" title="الإشعارات" aria-label="الإشعارات" data-l="الإشعارات" hidden>🔔<span id="ntDot" hidden></span></button>');
+    $("tStu").insertAdjacentHTML("beforebegin", '<section id="tNt" hidden></section>');
+    $("ntBell").addEventListener("click", function () { tShow("tNt"); window.scrollTo(0, 0); });
+    $("tNt").addEventListener("click", ntClick);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && ntOn() && Date.now() - NT_AT > 120000) ntLoad(); });
+  })();
+  function ntOn() { return NX && !!$("ntBell") && isSession() && ROLE === "teacher" && $("tNav") && !$("tNav").hidden; }
+  // يُستدعى من teacherNav: يظهر الجرس للمعلم بحسابه، ويحدّث الإشعارات كل 5 دقائق ما دامت الصفحة ظاهرة
+  function ntShow(on) {
+    if (!$("ntBell")) return;
+    $("ntBell").hidden = !on;
+    if (NT_TIMER) { clearInterval(NT_TIMER); NT_TIMER = null; }
+    if (!on) return;
+    NT_TIMER = setInterval(function () { if (!document.hidden && ntOn()) ntLoad(); }, 300000);
+    if (!NT) { var c = viewCacheGet("nt"); if (c) ntApply(c, true); }
+  }
+  function ntLoad() { NT_AT = Date.now(); return apiCalm("msgMine", {}).then(function (r) { annApply(r); ntApply(r.nt || { list: [] }); }).catch(function () { if (!NT) ntApply({ list: [] }, true); }); }
+  function ntApply(nt, fromCache) {
+    if (!nt || !nt.list) return;
+    NT = nt; if (!fromCache) viewCacheSet("nt", nt);
+    var n = nt.list.filter(function (x) { return !x.read; }).length, dot = $("ntDot");
+    if (dot) { dot.hidden = !n; dot.textContent = n > 99 ? "99+" : String(n); }
+    if ($("ntBell")) { var l = n ? "الإشعارات (" + n + " غير مقروءة)" : "الإشعارات"; $("ntBell").title = l; $("ntBell").setAttribute("aria-label", l); }
+    if ($("tNt") && !$("tNt").hidden) renderNt();
+    ntHome();
+  }
+  function ntItem(x, home) {
+    var k = NT_KIND[x.kind] || NT_KIND.other, long = x.text.length > 180 || x.text.split("\n").length > 3;
+    return '<div class="nt-item' + (x.read ? "" : " unread") + (x.imp ? " imp" : "") + '" data-ntid="' + esc(x.id) + '"><div class="nt-h">' +
+      '<span class="badge' + (x.imp ? " warn" : "") + '">' + esc(k[0]) + "</span><b>" + esc(x.subject) + "</b>" + (x.read ? "" : '<span class="nt-new">جديد</span>') +
+      '<span class="note"><bdi>' + esc(x.time) + "</bdi></span></div>" +
+      (x.text ? '<div class="nt-t' + (long ? " clip" : "") + '">' + esc(x.text) + "</div>" : "") +
+      '<div class="nt-act">' + (long ? '<button type="button" class="link-btn" data-ntmore>عرض كاملًا</button>' : "") +
+      (k[1] && $(k[1]) ? '<button type="button" class="link-btn" data-ntgo="' + k[1] + '">فتح صفحة ' + esc(k[0]) + "</button>" : "") +
+      (x.read ? "" : '<button type="button" class="link-btn" data-ntread>تمّت القراءة</button>') + "</div></div>";
+  }
+  function renderNt() {
+    var box = $("tNt"); if (!box) return;
+    if (!NT) { box.innerHTML = '<section class="card"><h2>الإشعارات</h2><div class="loading">جارٍ التحميل…</div></section>'; ntLoad(); return; }
+    var l = NT.list.filter(function (x) { return NT_F === "unread" ? !x.read : NT_F === "imp" ? x.imp : true; }), n = NT.list.filter(function (x) { return !x.read; }).length;
+    box.innerHTML = '<section class="card"><div class="nt-top"><h2>الإشعارات</h2>' + (n ? '<button type="button" class="link-btn" data-ntreadall>تعليم الكل مقروءًا (' + n + ")</button>" : "") + "</div>" +
+      '<p class="note">نسخة من كل ما يصلك بالبريد من البورتال، حتى لا يفوتك شيء إن تأخر البريد أو لم يصل. تُحفظ ستين يومًا.</p>' +
+      '<div class="seg sm" id="ntSeg">' + [["all", "الكل"], ["unread", "غير المقروءة"], ["imp", "المهمة"]].map(function (f) { return '<button type="button" data-ntf="' + f[0] + '"' + (NT_F === f[0] ? ' class="on"' : "") + ">" + f[1] + "</button>"; }).join("") + "</div>" +
+      (l.length ? l.map(function (x) { return ntItem(x, false); }).join("") : '<div class="note">' + (NT.list.length ? "لا إشعارات هنا." : "لا إشعارات في آخر ستين يومًا.") + "</div>") + "</section>";
+  }
+  // المهم غير المقروء في رئيسية المعلم، تحت إعلانات الإدارة
+  function ntHome() {
+    var home = $("tHome"); if (!home || !ntOn()) return;
+    var box = $("tNtHome");
+    if (!box) { home.insertAdjacentHTML("beforebegin", '<section class="card" id="tNtHome" hidden></section>'); box = $("tNtHome"); box.addEventListener("click", ntClick); }
+    // رسالة الإدارة الظاهرة إعلانًا فوق لا تتكرر هنا
+    var l = NT ? NT.list.filter(function (x) { return x.imp && !x.read && !(x.kind === "msg" && ANN_SUBJ.indexOf(x.subject) !== -1); }) : [];
+    box.hidden = !l.length; if (!l.length) { box.innerHTML = ""; return; }
+    box.innerHTML = '<div class="nt-top"><h2>تنبيهات مهمة</h2><button type="button" class="link-btn" data-ntall>كل الإشعارات' + (l.length > 4 ? " (و" + (l.length - 4) + " غيرها)" : "") + "</button></div>" +
+      '<div style="margin-top:8px">' + l.slice(0, 4).map(function (x) { return ntItem(x, true); }).join("") + "</div>";
+  }
+  function ntMark(ids, all) {
+    if (!NT) return;
+    NT.list.forEach(function (x) { if (all || ids.indexOf(x.id) !== -1) x.read = true; });
+    ntApply(NT);
+    api("msgNtRead", all ? { all: true } : { ids: ids }).catch(function () {});
+  }
+  function ntClick(e) {
+    var b = e.target.closest("button"); if (!b) return;
+    var it = b.closest("[data-ntid]"), id = it && it.getAttribute("data-ntid");
+    if (b.hasAttribute("data-ntf")) { NT_F = b.getAttribute("data-ntf"); renderNt(); return; }
+    if (b.hasAttribute("data-ntreadall")) { ntMark([], true); return; }
+    if (b.hasAttribute("data-ntall")) { tShow("tNt"); window.scrollTo(0, 0); return; }
+    if (!it) return;
+    if (b.hasAttribute("data-ntmore")) { var t = it.querySelector(".nt-t"); t.classList.toggle("clip"); b.textContent = t.classList.contains("clip") ? "عرض كاملًا" : "عرض أقل"; if (it.classList.contains("unread")) ntMark([id]); return; }
+    if (b.hasAttribute("data-ntread")) { ntMark([id]); return; }
+    if (b.hasAttribute("data-ntgo")) { var v = b.getAttribute("data-ntgo"); if (it.classList.contains("unread")) ntMark([id]); tShow(v); window.scrollTo(0, 0); }
+  }
+  // للإدارة في تبويب «رسائل المعلمين»: ما وصل كل معلم في البورتال وهل قرأه
+  (function buildNtAdmin() {
+    if (!$("aMsg")) return;
+    $("aMsg").insertAdjacentHTML("beforeend", '<section class="card"><h2>إشعارات المعلمين في البورتال</h2>' +
+      '<p class="note">كل بريد يخرج من البورتال إلى معلم يُحفظ له إشعارًا في البورتال (الجرس أعلى الصفحة)، ويظهر هنا هل قرأه. يُحذف الأقدم من ستين يومًا.</p>' +
+      '<div class="field"><label for="ntAdmT">المعلم</label><select id="ntAdmT"><option value="">كل المعلمين</option></select></div><div id="ntAdm"><div class="loading">جارٍ التحميل…</div></div></section>');
+    $("ntAdmT").addEventListener("change", renderNtAdmin);
+  })();
+  function renderNtAdmin() {
+    var box = $("ntAdm"); if (!box || !MSG) return;
+    var all = MSG.nt || [], sel = $("ntAdmT"), cur = sel.value, names = [];
+    all.forEach(function (x) { if (names.indexOf(x.name) === -1) names.push(x.name); });
+    names.sort();
+    sel.innerHTML = '<option value="">كل المعلمين</option>' + names.map(function (n) { return '<option value="' + esc(n) + '"' + (n === cur ? " selected" : "") + ">" + esc(n) + "</option>"; }).join("");
+    var l = all.filter(function (x) { return !sel.value || x.name === sel.value; }).slice(0, 60);
+    box.innerHTML = l.length ? l.map(function (x) {
+      var k = NT_KIND[x.kind] || NT_KIND.other;
+      return '<div class="nt-adm"><div class="nt-h"><span class="badge' + (x.imp ? " warn" : "") + '">' + esc(k[0]) + "</span><b>" + esc(x.subject) + "</b></div>" +
+        '<div class="note"><bdi>' + esc(x.time) + "</bdi> · " + esc(x.name) + " · " + (x.read ? '<span class="r-ok">قُرئ <bdi>' + esc(x.read) + "</bdi></span>" : '<span class="r-no">لم يُقرأ بعد</span>') + "</div>" +
+        (x.text ? '<details><summary class="link-btn">النص</summary><div class="nt-t">' + esc(x.text) + "</div></details>" : "") + "</div>";
+    }).join("") : '<div class="note">لا إشعارات بعد. تظهر هنا مع أول بريد يخرج إلى معلم بعد تحديث الخادم.</div>';
   }
 
   document.querySelectorAll("[data-atab]").forEach(function (b) {
