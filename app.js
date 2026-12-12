@@ -1557,7 +1557,7 @@
 
   // تنبيه للمدير إذا كانت ملفات الخادم المنشورة أقدم مما تحتاجه هذه الواجهة (فتفشل أزرار جديدة دون سبب ظاهر).
   // عند أي تغيير يحتاج ملفات خادم جديدة: اجعل API_BUILD_ في Api.gs وSERVER_NEED هنا بالتاريخ نفسه.
-  var SERVER_NEED = "2026-12-09";
+  var SERVER_NEED = "2026-12-10";
   function srvCheck() {
     if (srvCheck.done || window.PORTAL_DEMO || !(ROLE === "admin" || (AD && AD.admin)) || !window.PORTAL_API) return;
     srvCheck.done = true;
@@ -5169,11 +5169,44 @@
     api("evBookingForm", { id: id }).then(function (r) {
       if (!dialog.open) return;
       dialog.querySelector("h2").textContent = "استمارة تسجيل " + r.name;
-      body.outerHTML = '<dl>' + r.fields.map(function (f) {
+      body.outerHTML = (r.fee ? '<div class="ev-fee" data-evfee="' + esc(id) + '"></div>' : "") + '<dl>' + r.fields.map(function (f) {
         return '<dt><b>' + esc(f[0]) + '</b></dt><dd dir="auto" style="margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere">' +
           esc(f[1] || "غير مسجّل") + '</dd>';
       }).join("") + '</dl>';
+      if (r.fee) evFeeRender(dialog.querySelector("[data-evfee]"), r);
     }).catch(function (err) { if (dialog.open) body.textContent = err.message; });
+  }
+  // قرار رسوم التقييم: مستقل عن إجابة الأسرة عن البلد وعن تسجيل الدفعات. يُحفظ في الشيت ثم في طلب الموقع.
+  function evFeeRender(box, r) {
+    var f = r.fee, o = f.options || {}, decided = f.decision && f.decision !== "none";
+    var siteTxt = !decided ? "" : f.site === "ok" ? "✓ حُدّث طلب الطالب في الموقع." : f.site === "none" ? (f.siteNote || "لا يوجد طلب مقابل في الموقع.") :
+      f.site === "pending" ? "لم يُرسل إلى الموقع بعد." : "⚠ تعذّر تحديث الموقع: " + String(f.siteNote || "").replace(/^تعذّر:\s*/, "");
+    var retry = decided && r.canDecideFee && (f.site === "fail" || f.site === "pending");
+    box.innerHTML = '<div class="row2" style="align-items:start">' +
+      '<div class="field"><label>إجابة الأسرة عن البلد</label><div class="note" style="margin:0">من اليمن أو فلسطين أو السودان؟ <b>' + esc(r.countryAnswer || "غير مسجّل") + '</b></div></div>' +
+      '<div class="field"><label for="evFeeSel">قرار رسوم التقييم</label>' +
+      (r.canDecideFee ? '<select id="evFeeSel">' + ["none", "exempt", "pay"].map(function (k) {
+        return '<option value="' + k + '"' + (k === (f.decision || "none") ? " selected" : "") + (k === "none" ? " disabled" : "") + ">" + esc(o[k] || k) + "</option>"; }).join("") + "</select>"
+        : '<div class="note" style="margin:0"><b>' + esc(f.label || o.none || "لم يُراجع بعد") + "</b></div>") + "</div></div>" +
+      (decided ? '<div class="note">اعتمده ' + esc(f.by || "—") + " في " + esc(f.at || "—") + ".</div>" +
+        '<ul class="note" style="margin:4px 0;padding-inline-start:18px"><li>✓ حُفظ في شيت «طلبات التسجيل».</li><li>' + esc(siteTxt) + "</li></ul>" : "") +
+      (r.canDecideFee ? '<div class="ev-acts"><button type="button" class="primary small" data-evfeego>اعتماد القرار</button>' +
+        (retry ? '<button type="button" class="ghost small" data-evfeesync>إعادة محاولة تحديث الموقع</button>' : "") + "</div>" : "") +
+      '<div role="status" class="note" data-evfeemsg></div>';
+    var msg = box.querySelector("[data-evfeemsg]"), go = box.querySelector("[data-evfeego]"), sync = box.querySelector("[data-evfeesync]");
+    function busy(on, text) { box.querySelectorAll("button, select").forEach(function (b) { b.disabled = on; }); msg.textContent = text || ""; }
+    function done(res) { r.fee = res.fee; evFeeRender(box, r); }
+    if (go) go.addEventListener("click", function () {
+      var k = box.querySelector("#evFeeSel").value;
+      if (k !== "exempt" && k !== "pay") { msg.textContent = "اختر «" + (o.exempt || "معفى") + "» أو «" + (o.pay || "مطلوب السداد") + "» أولًا."; return; }
+      if (decided && k === f.decision && f.site !== "fail" && !gaOk("هذا القرار معتمد بالفعل. هل تريد اعتماده من جديد باسمك وتاريخ اليوم؟")) return;
+      busy(true, "جارٍ الحفظ في الشيت وتحديث الموقع…");
+      api("evFeeDecide", { id: box.dataset.evfee, decision: k }).then(done).catch(function (err) { busy(false, "⚠ " + err.message); });
+    });
+    if (sync) sync.addEventListener("click", function () {
+      busy(true, "جارٍ إعادة المحاولة…");
+      api("evFeeSync", { id: box.dataset.evfee }).then(done).catch(function (err) { busy(false, "⚠ " + err.message); });
+    });
   }
   function evbHideCancelled(button) {
     var all = button.hasAttribute("data-evb-hide-all"), id = button.dataset.evbHide;
