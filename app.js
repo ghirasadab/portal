@@ -1072,6 +1072,12 @@
     if (/ادب|تاسيس/.test(text)) return "literature";
     return /^(|مجلس فردي|فردي|مجموعة|جماعي)$/.test(text.trim()) ? "literature" : "other";
   }
+  // نوع المجلس غير مذكور في الفئة (مثل «مجلس فردي» وحدها): تسأل البوابة المعلم مرة واحدة ويُكتب في خانة الفئة بجدوله
+  function councilKindAmbiguous(cat) {
+    var text = String(cat || "").replace(/[ًٌٍَُِّْـ]/g, "").replace(/[أإآ]/g, "ا");
+    return !/قران|قرءان|تجويد|تحفيظ/.test(text) && !/ادب|تاسيس/.test(text) && /^(|مجلس فردي|فردي|مجموعة|جماعي)$/.test(text.trim());
+  }
+  function unitKind(u) { return u.kindPick || councilReportKind(u.cat); }
   var quranFields = [["ayahCount","عدد الآيات"],["previous","الحفظ القديم (المراجعة)"],["newMem","الحفظ الجديد"],["memoryQuality","جودة الحفظ"],["readingQuality","جودة القراءة"]];
   var quranBox = document.createElement("div");
   quranBox.hidden = true;
@@ -1081,8 +1087,22 @@
   }).join("");
   $("rStudied").closest(".field").before(quranBox);
   quranBox.addEventListener("input", resetSave);
+  var kindBox = document.createElement("div");
+  kindBox.className = "field"; kindBox.hidden = true;
+  kindBox.innerHTML = '<label id="rKindLbl">نوع المجلس <span class="req">*</span> <small>(يُحفظ في جدولك لهذا الموعد فلا يُسأل عنه ثانيةً)</small></label><div class="seg" id="rKind"><button type="button" data-v="literature">أدب</button><button type="button" data-v="quran">قرآن</button></div>';
+  $("rVerses").closest(".rep-top").before(kindBox);
+  $("rKind").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b || !unit) return;
+    unit.kindPick = b.getAttribute("data-v");
+    renderCouncilTemplate();
+    if (!saving && $("save").disabled && lastSaved) $("sendBox").hidden = true;
+    resetSave();
+  });
   function renderCouncilTemplate() {
-    var kind = councilReportKind(unit.cat);
+    var kind = unitKind(unit);
+    var ask = councilKindAmbiguous(unit.cat);
+    kindBox.hidden = !ask;
+    if (ask) segSet("rKind", unit.kindPick || "");
     quranBox.hidden = kind !== "quran";
     $("rVerses").closest(".rep-top").hidden = kind !== "literature";
     $("rOther").closest(".field").hidden = kind !== "literature";
@@ -1100,7 +1120,8 @@
         if (badM) miss.push("مدة كل طالب");
       } else if (!(Number(digits($("minutes").value)) > 0)) miss.push("مدة المجلس");
     }
-    var kind = councilReportKind(unit.cat);
+    var kind = unitKind(unit);
+    if (councilKindAmbiguous(unit.cat) && !unit.kindPick) miss.push("نوع المجلس");
     if (kind === "quran") {
       quranFields.forEach(function (f, i) {
         var value = $("rq_" + f[0]).value.trim();
@@ -1145,9 +1166,9 @@
       homework: $("rHome").value, individual: group ? $("rInd").value : "",
       other: $("rOther").value, verses: digits($("rVerses").value), difficulty: segVal2("rDiff"), level: segVal2("rLevel")
     } : null;
-    if (report && councilReportKind(unit.cat) !== "literature") {
+    if (report && unitKind(unit) !== "literature") {
       report.verses = report.difficulty = report.other = "";
-      if (councilReportKind(unit.cat) === "quran") {
+      if (unitKind(unit) === "quran") {
         report.quran = {};
         report.studied = quranFields.map(function (f, i) {
           var value = $("rq_" + f[0]).value.trim();
@@ -1157,7 +1178,7 @@
       }
     }
     if (report && NX && repImgs.length) report.images = repImgs.slice();
-    return { members: members, report: report };
+    return { members: members, report: report, catKind: report && councilKindAmbiguous(unit.cat) ? unit.kindPick || "" : "" };
   }
 
   var waWin = null;
@@ -1197,7 +1218,7 @@
     var pi = dateIdx(key), pre = { recorded: unitRecorded(u, key), cells: JSON.stringify(u.members.map(function (m) { return pi !== -1 ? m.cells[pi] || null : null; })), held: held, hasReport: !!(held && data.report) };
     api("save", {
       month: D.month, date: key, unitKey: u.key, unitTitle: (u.type === "group" ? u.cat + ": " : "") + u.title,
-      members: data.members, report: data.report, overwrite: !!overwrite || !$("existing").hidden
+      members: data.members, report: data.report, catKind: data.catKind, overwrite: !!overwrite || !$("existing").hidden
     }).then(function (res) {
       saving = false;
       if (res.conflict) {
@@ -1226,6 +1247,7 @@
   // ما بعد نجاح الحفظ (من الرد، أو من التحقق بعد ضياع الرد)
   function onSaved(res, u, key, data) {
     var i = dateIdx(key);
+    if (res.cat) u.cat = res.cat;   // كتب الخادم نوع المجلس في خانة الفئة بجدول المعلم
     u.members.forEach(function (m) { if (res.cells[m.col] && i !== -1) m.cells[i] = res.cells[m.col]; });
     if (res.reportSaved) {
       D.lastReports = D.lastReports || {};
@@ -1314,7 +1336,7 @@
     }
     function sec(icon, title, txt) { if (String(txt || "").trim()) { lines.push(""); lines.push(icon + " *" + title + ":*"); lines.push(String(txt).trim()); } }
     if (String(r.verses || "") !== "") { lines.push(""); lines.push("📜 *عدد الأبيات:* " + r.verses); }
-    sec("📖", councilReportKind(u.cat) === "literature" ? "ما دُرس في المجلس (الأدب)" : "ما دُرس في المجلس", r.studied);
+    sec("📖", unitKind(u) === "literature" ? "ما دُرس في المجلس (الأدب)" : "ما دُرس في المجلس", r.studied);
     sec("📚", "ما دُرس في المجلس (غير الأدب)", r.other);
     sec("⭐", u.type === "group" ? "أداء الطلاب" : "أداء الطالب", [r.level, r.performance].filter(function (x) { return String(x || "").trim(); }).join("\n"));
     sec("⚠️", "ملاحظات وتنبيهات", r.notes);
