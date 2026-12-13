@@ -871,6 +871,10 @@
     var parents = u.members.map(function (m) { return m.parent; }).filter(Boolean);
     parents = parents.filter(function (p, i) { return parents.indexOf(p) === i; });
     $("uMeta").textContent = [u.days ? "أيام الدرس: " + u.days : "", parents.length ? "ولي الأمر: " + parents.join("، ") : ""].filter(Boolean).join(" — ");
+    if (!$("archRow")) $("uMeta").insertAdjacentHTML("afterend", '<div class="arch-row" id="archRow" hidden></div>');
+    var archMs = u.members.filter(function (m) { return assignedOn(m, assignmentIndex); });
+    $("archRow").hidden = !archMs.length;
+    $("archRow").innerHTML = archMs.length ? "<span>أرشيف التقارير:</span>" + archMs.map(function (m) { return archBtn(m.code, m.name, archMs.length > 1 ? m.name : "تقارير الطالب"); }).join("") : "";
     $("dateLabel").textContent = weekdayOf(dateKey) + " " + fmtDate(dateKey);
     if (!NX) $("rStudiedLbl").textContent = "ما درسناه";
     $("rPerfLbl").textContent = NX ? "تفصيل الأداء (اختياري)" : (u.type === "group" ? "أداء الطلاب في المجلس" : "أداء الطالب في المجلس");
@@ -987,6 +991,49 @@
     $("lastDate").textContent = "(" + fmtDate(r.date) + ")";
     $("lastBody").innerHTML = reportHtml(r);
   }
+  /* ---------- أرشيف تقارير الطالب: أيقونة تفتح كل تقاريره عند كل معلميه (الحاليين والسابقين) ---------- */
+  var ARCH_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5"/><path d="M10 13h4"/></svg>';
+  function archBtn(code, name, label) {
+    var t = "أرشيف تقارير " + (name || "الطالب");
+    return '<button type="button" class="arch-btn" data-arch="' + esc(code || "") + '" data-arch-name="' + esc(name || "") + '" title="' + esc(t) + '" aria-label="' + esc(t) + '">' + ARCH_ICON + (label ? "<span>" + esc(label) + "</span>" : "") + "</button>";
+  }
+  (function archStyle() {
+    var st = document.createElement("style"); st.id = "archStyle";
+    st.textContent = ".arch-btn{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;border:1.5px solid var(--green);background:var(--card);color:var(--green);border-radius:10px;padding:5px 10px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;line-height:1.2;margin-inline-start:8px}" +
+      ".arch-btn:hover,.arch-btn:focus-visible{background:var(--mint)}.arch-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}.arch-row>span{font-size:13.5px;color:var(--muted)}.arch-row .arch-btn{margin:0}" +
+      "#archDlg{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:12px}" +
+      "#archDlg .arch-box{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:640px;width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.3)}" +
+      "#archDlg .arch-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}#archDlg h3{margin:0;font-size:17px;color:var(--ink)}" +
+      "#archDlg .arch-bd{overflow:auto;padding:6px 16px 14px;-webkit-overflow-scrolling:touch}#archDlg .hist-item{padding-bottom:6px}#archDlg .arch-by{display:inline-block;font-size:12.5px;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin-inline-start:6px;color:var(--ink)}#archDlg .arch-by.me{border-color:var(--green);color:var(--green)}";
+    document.head.appendChild(st);
+  })();
+  var archSeq = 0;
+  function archOpen(code, name) {
+    var old = $("archDlg"); if (old) old.remove();
+    var seq = ++archSeq, prev = document.activeElement, ov = document.createElement("div");
+    ov.id = "archDlg"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+    ov.innerHTML = '<div class="arch-box"><div class="arch-hd"><h3>أرشيف تقارير ' + esc(name || code) + '</h3><button type="button" class="ghost small" data-archx>إغلاق</button></div><div class="arch-bd"><div class="note">جارٍ التحميل…</div></div></div>';
+    document.body.appendChild(ov);
+    function close() { document.removeEventListener("keydown", onKey, true); ov.remove(); if (prev && prev.focus) try { prev.focus(); } catch (e) {} }
+    function onKey(e) { if (e.key === "Escape") { e.stopPropagation(); close(); } }
+    document.addEventListener("keydown", onKey, true);
+    ov.addEventListener("click", function (e) { if (e.target === ov || e.target.closest("[data-archx]")) close(); });
+    ov.querySelector("[data-archx]").focus();
+    api("stuReports", { code: code || "", name: code ? "" : name }).then(function (r) {
+      if (seq !== archSeq || !ov.isConnected) return;
+      var list = r.reports || [];
+      ov.querySelector(".arch-bd").innerHTML = list.length ?
+        '<div class="note" style="margin:8px 0">' + numf(list.length) + " تقرير، الأحدث أولًا." + (list.length >= 60 ? " (آخر 60 تقريرًا)" : "") + "</div>" +
+        list.map(function (x) {
+          return '<div class="hist-item"><b>' + esc(fmtDate(x.date)) + "</b> — " + esc(x.status) + (x.teacher ? '<span class="arch-by' + (x.mine ? " me" : "") + '">' + esc(x.mine ? "تقريرك" : x.teacher) + "</span>" : "") +
+            (x.unit && x.unit !== name ? ' <span class="note">(' + esc(x.unit) + ")</span>" : "") + reportHtml(x) + "</div>";
+        }).join("") : '<div class="note">لا تقارير محفوظة لهذا الطالب بعد.</div>';
+    }).catch(function (e) { if (seq === archSeq && ov.isConnected) ov.querySelector(".arch-bd").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-arch]");
+    if (b) { e.preventDefault(); archOpen(b.getAttribute("data-arch"), b.getAttribute("data-arch-name")); }
+  });
   function reportHtml(r) {
     var rows = [["عدد الأبيات", r.verses !== "" && r.verses != null ? r.verses + (r.difficulty ? " (" + r.difficulty + ")" : "") : ""], ["ما درسناه", r.studied], ["غير الأدب", r.other], ["الأداء", [r.level, r.performance].filter(function (x) { return String(x || "").trim(); }).join(" — ")], ["ملاحظات", r.notes], ["التكليف", r.homework], ["ملاحظات فردية", r.individual]];
     var imgs = (r.images || []).filter(function (x) { return /^https:\/\//.test(x); });
@@ -4694,27 +4741,15 @@
       var t = r.stats; TSTU = (t && t.list) || [];
       if (!t.ok) { box.innerHTML = '<section class="card"><div class="note">⚠ ' + esc(t.error || "") + "</div></section>"; return; }
       var lbl = { done: "حضر", makeup: "تعويض", absent: "غياب", pTeacher: "تأجيل منك", pStudent: "تأجيل منه" };
-      box.innerHTML = '<section class="card"><h2>طلابي — ' + esc(t.month) + '</h2><p class="note">طلابك هذا الشهر، وما سُجّل لكل منهم. اضغط «التقارير السابقة» لترى تقاريره عندك.</p>' +
+      box.innerHTML = '<section class="card"><h2>طلابي — ' + esc(t.month) + '</h2><p class="note">طلابك هذا الشهر، وما سُجّل لكل منهم. اضغط «أرشيف التقارير» لترى كل تقارير الطالب عند كل معلميه.</p>' +
         (TSTU.length ? TSTU.map(function (s, i) {
           var c = ["done", "makeup", "absent", "pTeacher", "pStudent"].filter(function (k) { return s[k]; }).map(function (k) { return lbl[k] + " " + s[k]; }).join(" · ");
           return '<div class="stu-row"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b>' + pfStu(s.code, s.name) + '</b> <span class="note">' + esc(s.code || "") + "</span>" +
             '<div class="note">' + (c || "لم يُسجَّل له مجلس بعد") + (s.minutes ? " · " + numf(s.minutes) + " دقيقة" : "") + (s.last ? " · آخر حضور " + esc(fmtDate(s.last)) : "") + "</div></div>" +
-            '<button type="button" class="link-btn" data-stu="' + i + '">التقارير السابقة</button></div><div class="hist-box" hidden></div></div>';
+            archBtn(s.code, s.name, "أرشيف التقارير") + "</div></div>";
         }).join("") : '<div class="note">لا طلاب في جدولك هذا الشهر.</div>') + "</section>";
     }).catch(function (e) { box.innerHTML = '<section class="card"><div class="note">⚠ ' + esc(e.message) + "</div></section>"; });
   }
-  $("tStu") && $("tStu").addEventListener("click", function (e) {
-    var b = e.target.closest("[data-stu]"); if (!b) return;
-    var s = TSTU[+b.getAttribute("data-stu")], hb = b.closest(".stu-row").querySelector(".hist-box");
-    if (!hb.hidden) { hb.hidden = true; return; }
-    hb.hidden = false; hb.innerHTML = '<div class="loading">جارٍ التحميل…</div>';
-    api("stuReports", { code: s.code || "", name: s.code ? "" : s.name }).then(function (r) {
-      hb.innerHTML = r.reports.length ? r.reports.map(function (x) {
-        return '<div class="hist-item"><b>' + esc(fmtDate(x.date)) + "</b> — " + esc(x.status) + (x.unit && x.unit !== s.name ? ' <span class="note">(' + esc(x.unit) + ")</span>" : "") + reportHtml(x) + "</div>";
-      }).join("") : '<div class="note">لا تقارير محفوظة لهذا الطالب عندك بعد.</div>';
-    }).catch(function (e) { hb.innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
-  });
-
   // حسابي
   $("tAcc") && $("tAcc").addEventListener("click", function (e) {
     var b = e.target.closest("[data-ta]"); if (!b || !$("taA")) return;
@@ -6245,7 +6280,7 @@
     var first = r.firstSession ? pfDate(r.firstSession) : r.joined ? pfDate(r.joined) + ' <small class="note">(تاريخ الإضافة)</small>' : "—";
     // الإيقاف يُسجَّل «معلّقًا» حتى قفل الشهر، فيبقى «حالة الأسرة» 1 حتى ذلك الحين؛ نعرضه موقوفًا فورًا
     var stopPending = r.active && (r.moves || []).some(function (m) { return m.kind === "إيقاف" && m.state === "معلّق"; });
-    var h = '<section class="card"><h2 class="pf-h">' + esc(r.name) + (stopPending ?
+    var h = '<section class="card"><h2 class="pf-h">' + esc(r.name) + (teach ? archBtn(r.code, r.name, "أرشيف التقارير") : "") + (stopPending ?
       ' <span class="student-stopped">طالب موقوف</span> <small class="note">(يُغلق حسابه نهائيًا عند قفل الشهر)</small>' : r.active ?
       ' <span class="student-active">طالب نشط</span>' : ' <span class="student-stopped">طالب موقوف</span>') + "</h2>" +
       '<p class="pf-sub">' + esc(r.code) + (r.fid ? " · أسرة " + pfFam(r.fid, r.parent || r.fid) + " (" + esc(r.fid) + ")" : "") + "</p>" +
