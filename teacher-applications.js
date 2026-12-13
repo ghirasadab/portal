@@ -64,6 +64,17 @@
     });
   }
 
+  // Sends the portal's light/dark choice and palette to the review page, so it does not follow the device setting.
+  function sendTheme() {
+    if (!frame || !frame.contentWindow || !dialog || !dialog.open) return;
+    var root = document.documentElement, css = getComputedStyle(root), vars = {};
+    ["green", "btn-primary", "btn-primary-hover", "mint", "card", "ink", "muted", "line"].forEach(function (name) {
+      var value = css.getPropertyValue("--" + name).trim();
+      if (value) vars[name] = value;
+    });
+    frame.contentWindow.postMessage({ type: "ghta-theme", dark: root.classList.contains("ga-dark"), vars: vars }, source);
+  }
+
   function placeButton(menu) {
     if (openButton.parentElement === menu) return;
     var neighbor = menu.querySelector('[data-atab="courses"], [data-tv="tCourses"], [data-legacy-tab="app"]');
@@ -84,7 +95,10 @@
       ".ghta-portal-dialog{box-sizing:border-box;width:min(72rem,calc(100% - 1rem));max-width:100%;max-height:calc(100% - 1rem);padding:.75rem;border:1px solid var(--green);border-radius:12px;background:var(--card,Canvas);color:var(--ink,CanvasText)}" +
       ".ghta-portal-dialog::backdrop{background:rgb(0 0 0 / .35)}" +
       ".ghta-portal-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.5rem}" +
-      ".ghta-portal-bar h2{margin:0;font-size:1.15rem}.ghta-portal-frame{display:block;width:100%;height:76vh;border:0}";
+      ".ghta-portal-bar h2{margin:0;font-size:1.15rem}.ghta-portal-frame{display:block;width:100%;height:76vh;border:0;border-radius:8px;background:var(--card,Canvas)}" +
+      ".ghta-portal-dialog [role=status]:not([hidden]){margin:0 0 .5rem;color:var(--muted,GrayText)}" +
+      "@media (max-width:720px){.ghta-portal-dialog{width:100%;max-height:100%;height:100%;margin:0;padding:.5rem .5rem 0;border-radius:0;border:0}" +
+      ".ghta-portal-dialog[open]{display:flex;flex-direction:column}.ghta-portal-frame{flex:1;height:auto;min-height:0}}";
     document.head.appendChild(style);
 
     dialog = document.createElement("dialog");
@@ -101,7 +115,9 @@
       if (event.origin !== source || event.source !== frame.contentWindow || event.data !== "ghta-portal-ready") return;
       clearTimeout(frameTimeout);
       feedback.hidden = true;
+      sendTheme();
     });
+    new MutationObserver(sendTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     dialog.addEventListener("close", closeReview);
     document.body.appendChild(dialog);
 
