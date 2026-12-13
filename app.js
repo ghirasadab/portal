@@ -2958,6 +2958,43 @@
       document.body.removeChild(ov); cb(a, col);
     });
   }
+  /* منع تكرار كود الطالب: قبل إنشاء كود جديد يُبحث عن طالب بالاسم الأول نفسه في الأسرة نفسها (الخادم: DupGuard.gs).
+     cb(null) لا مرشح، أو cb({ link: code }) أو cb({ fresh: true })، وabort() للإلغاء. خادم قديم لا يرجع dups فيمضي التسجيل كما كان. */
+  function dupCheck(q, linkLabel, cb, abort) {
+    api("stuCheck", Object.assign({ dup: 1 }, q)).then(function (r) {
+      var list = r && r.dups ? r.dups : [];
+      if (!list.length) return cb(null);
+      dupAsk(list, q.name, linkLabel, function (a, code) {
+        if (a === "cancel") return abort();
+        cb(a === "link" ? { link: code } : { fresh: true });
+      });
+    }).catch(function () { cb(null); });   // تعذّر الفحص: يفحص الخادم نفسه قبل إنشاء الكود ويرفض إن وُجد مرشح
+  }
+  function dupAsk(list, name, linkLabel, cb) {
+    var ov = document.createElement("div");
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px";
+    ov.innerHTML = '<div class="card" role="dialog" aria-modal="true" aria-labelledby="dupAskT" style="max-width:480px;width:100%;max-height:85vh;overflow:auto">' +
+      '<h3 id="dupAskT" style="margin-top:0">يوجد طالب مسجَّل يشبه «' + esc(name) + '»</h3>' +
+      '<div class="note">وُجد في الأسرة نفسها طالب بالاسم الأول نفسه. إن كان هو نفسه فاربطه بكوده الموجود ولا تُنشئ له كودًا جديدًا.</div>' +
+      list.map(function (x, i) {
+        return '<label class="chk" style="display:block;margin:8px 0"><input type="radio" name="dupCode" value="' + esc(x.code) + '"' + (i === 0 ? " checked" : "") + "> <b><bdi>" + esc(x.code) + "</bdi></b> — " + esc(x.name) +
+          " — ولي الأمر: " + esc(x.parent) + " (<bdi>" + esc(x.fid) + "</bdi>)" + (x.teachers ? " — " + esc(x.teachers) : "") +
+          (x.active ? "" : " — <b>متوقف</b>") + ' <span class="note">(' + esc(x.why) + ")</span></label>";
+      }).join("") +
+      '<div class="actions min-row" style="flex-wrap:wrap;gap:8px;margin-top:12px"><button type="button" class="primary" data-a="link">' + esc(linkLabel) + "</button>" +
+      '<button type="button" class="ghost" data-a="new">تسجيله طالبًا جديدًا بكود جديد</button><button type="button" class="ghost" data-a="cancel">إلغاء</button></div></div>';
+    document.body.appendChild(ov);
+    var first = ov.querySelector("[data-a=link]"); if (first) first.focus();
+    function close(a) {
+      var r = ov.querySelector("input[name=dupCode]:checked"), code = r ? r.value : "";
+      document.removeEventListener("keydown", onKey, true); ov.remove(); cb(a, code);
+    }
+    function onKey(e) { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close("cancel"); } }
+    document.addEventListener("keydown", onKey, true);
+    ov.addEventListener("click", function (e) {
+      var a = e.target.getAttribute && e.target.getAttribute("data-a"); if (a) close(a);
+    });
+  }
   function fillCheck(p, go, abort) {
     if (p.fillChecked || !p.teacher || !(p.code || p.name)) return go();
     api("stuCheck", { code: p.code || "", name: p.name || "", teacher: p.teacher }).then(function (c) {
@@ -2971,6 +3008,16 @@
     });
   }
   function stSend(action, p, btn, attempt, done) {
+    if (attempt === 1 && action === "stuRegister" && !p.dupChecked) {
+      stBusy = true; $(btn).disabled = true; $(btn).textContent = "جارٍ البحث عن طالب مسجَّل بالاسم نفسه…";
+      var unlock = function () { stBusy = false; $(btn).disabled = false; };
+      return dupCheck({ name: p.name, parent: p.parent, waPhone: p.waPhone, fid: PF_STU_PANEL && PF_STU_PANEL.kind === "f" ? PF_STU_PANEL.id : "" }, "فتح صفحة الطالب المسجَّل", function (c) {
+        unlock();
+        if (c && c.link) { stDisarm(); stRegKey = ""; return pfOpen("s", c.link); }
+        p.dupChecked = 1; if (c && c.fresh) p.dupOk = 1;
+        stSend(action, p, btn, 1, done);
+      }, function () { unlock(); stDisarm(); });
+    }
     if (attempt === 1 && !p.fillChecked && /^(stuAdd|stuMove|stuRegister)$/.test(action) && p.teacher &&
         !(action === "stuMove" && p.fromTeacher === p.teacher)) {
       stBusy = true; $(btn).disabled = true; $(btn).textContent = "جارٍ فحص أعمدة المعلم…";
@@ -7791,7 +7838,12 @@
     if (!p.teacher) return showMsg("⚠ اختر المعلم.", false);
     if (p.package !== "" && p.startDate && !(p.firstDays || p.days)) return showMsg("⚠ اكتب أيام الدرس لحساب مجالس هذا الشهر، أو أفرغ تاريخ أول مجلس لتسجيل الباقة كاملة.", false);
     if ((mode === "join" && !p.groupStart) || (mode === "pair" && !p.pairCode)) return showMsg("⚠ اختر " + (mode === "join" ? "المجموعة" : "الطالب الفردي") + ".", false);
-    btn.disabled = true; btn.textContent = "جارٍ فحص أعمدة المعلم…";
+    btn.disabled = true; btn.textContent = "جارٍ البحث عن طالب مسجَّل بالاسم نفسه…";
+    var reset = function () { btn.disabled = false; btn.textContent = "تسجيل الطالب وإضافته"; };
+    dupCheck({ name: p.name, parent: p.parent, waPhone: p.waPhone, evalId: p.id }, "ربطه بالطالب المسجَّل المختار", function (c) {
+    if (c && c.link) { p.linkCode = c.link; p.code = c.link; }
+    if (c && c.fresh) p.dupOk = 1;
+    btn.textContent = "جارٍ فحص أعمدة المعلم…";
     fillCheck(p, function () {
     btn.textContent = "جارٍ التسجيل… قد يستغرق ذلك دقيقة";
     api("evalRegister", p).then(function (r) {
@@ -7800,9 +7852,10 @@
       renderEvals();
       var fmTxt = r.firstMonth && r.firstMonth.applies ? "\nمجالس هذا الشهر: " + r.firstMonth.sessions + " من " + r.firstMonth.monthly + " (فاتورته " + r.firstMonth.total + ")" +
         (r.firstMonth.sessions < r.firstMonth.monthly ? "، وتعود الباقة الشهرية كاملة بعد قفل الشهر." : "") : "";
-      showMsg("✓ " + (r.existed ? "كان مسجَّلًا من قبل بالكود " + r.code + (r.filled.length ? "، وأُكملت بياناته: " + r.filled.join("، ") : "") : "سُجّل " + p.name + " بالكود " + r.code + " في الأسرة " + r.familyId) + ".\n" + r.message + fmTxt + (r.wa ? "\n" + waNote(r.wa) : ""), true);
-    }).catch(function (e) { btn.disabled = false; btn.textContent = "تسجيل الطالب وإضافته"; showMsg("⚠ " + e.message, false); });
-    }, function () { btn.disabled = false; btn.textContent = "تسجيل الطالب وإضافته"; });
+      showMsg("✓ " + (r.linked ? "رُبط الطلب بالطالب المسجَّل " + r.code + " في الأسرة " + r.familyId + "، ولم يُنشأ كود جديد" : r.existed ? "كان مسجَّلًا من قبل بالكود " + r.code + (r.filled.length ? "، وأُكملت بياناته: " + r.filled.join("، ") : "") : "سُجّل " + p.name + " بالكود " + r.code + " في الأسرة " + r.familyId) + ".\n" + r.message + fmTxt + (r.wa ? "\n" + waNote(r.wa) : ""), true);
+    }).catch(function (e) { reset(); showMsg("⚠ " + e.message, false); });
+    }, reset);
+    }, reset);
   }
 
   /* ---------- طلاب يبحثون عن مجموعة (الإدارة: المدير وخدمة العملاء) ---------- */
