@@ -7331,7 +7331,12 @@
     function norm(x) { return String(x || "").replace(/[\u064B-\u065F\u0670]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").toLowerCase(); }
     function teachers() {
       if (names) return Promise.resolve(names);
-      return api("pfNames", {}).then(function (r) { names = r.names || {}; return names; }, function () { return {}; });
+      // الاسم الثنائي إن وُجد، وإلا اسم المعلم كما في عمود «المعلمون» الأول: فلا يغيب معلم بلا اسم ثنائي عن البحث
+      return api("pfNames", {}).catch(function () { return {}; }).then(function (r) {
+        var m = {}; Object.keys(r.names || {}).forEach(function (k) { m[k] = r.names[k]; });
+        ((AD && AD.teachers) || []).forEach(function (t) { if (t && t.name && !m[t.name]) m[t.name] = ""; });
+        names = m; return m;
+      });
     }
     function item(attr, id, label, small) { return '<button type="button" class="gs-i" role="option" ' + attr + '="' + esc(id) + '"><span>' + esc(label) + "</span>" + (small ? "<small>" + esc(small) + "</small>" : "") + "</button>"; }
     function run() {
