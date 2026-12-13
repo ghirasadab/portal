@@ -843,7 +843,7 @@
     var head = '<p><b>' + esc(u.title) + "</b> — " + esc(weekdayOf(dk) + " " + fmtDate(dk)) + "</p>";
     var rec = $("recLock");
     rec.innerHTML = head + '<div class="note">جارٍ التحميل…</div>'; rec.hidden = false;
-    var done = function (body) { rec.innerHTML = head + '<div class="hist-item" style="text-align:start">' + body + '</div><p class="note">انتهت مهلة تعديل هذا المجلس، وهذا تقريره للقراءة فقط.</p>' +
+    var done = function (body) { rec.innerHTML = head + '<div class="hist-item" style="text-align:start">' + body + '</div><p class="note">✓ سُجّل هذا المجلس وأُرسل تقريره، وانتهت مهلة تعديله، وهذا تقريره للقراءة فقط.</p>' +
       '<button type="button" class="ghost small" id="recBack2">رجوع</button>'; $("recBack2").onclick = function () { rec.hidden = true; closeUnit(); }; };
     api("history", { unitKey: u.key }).then(function (res) {
       var r = (res.reports || []).filter(function (x) { var q = String(x.date).trim(), m = q.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
@@ -858,7 +858,7 @@
     if (!u.members.some(function (m) { return assignedOn(m, assignmentIndex); })) return closeUnit();
     if ($("recLock")) $("recLock").hidden = true;
     if ($("tcPanel")) tcHide();
-    if (D && !D.admin && recLocked(u, dateKey)) return showRecLock(u);
+    if (D && !D.admin && recLocked(u, dateKey)) return unitRecorded(u, dateKey) ? showRecReport(u, dateKey) : showRecLock(u);   // مسجَّل وانتهت مهلة تعديله: يُعرض تقريره لا شاشة «اطلب فتحه»
     if ($("recAdminBar")) { var lk = D && D.admin && recLocked(u, dateKey); $("recAdminBar").hidden = !lk;
       if (lk) $("recAdminBar").innerHTML = '🔒 انتهت مهلة المعلم لتسجيل هذا المجلس، ويمكنك تسجيله أنت. <button type="button" class="link-btn" data-recopen="1">افتحه للمعلم 24 ساعة</button>'; }
     unit = u; armed = false; lastSaved = null;
