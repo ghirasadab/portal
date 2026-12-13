@@ -897,7 +897,16 @@
         if (!c[1]) return esc(m.name) + ": لا شيء";
         var st = stMeta(c[1]);
         return esc(m.name) + ": " + esc(st ? st.label : "لون غير معروف") + (c[0] !== "" ? " (" + esc(c[0]) + " د)" : "");
-      }).filter(Boolean).join("، ") + ". الحفظ سيستبدل هذا التسجيل.";
+      }).filter(Boolean).join("، ") + ". الحفظ سيستبدل هذا التسجيل." + '<div id="savedRep" style="margin-top:8px"></div>';
+      // التقرير المحفوظ لهذا اليوم يُعرض للقراءة فقط، فلا يظن من يفتح المجلس أن تقريره لم يُحفظ
+      var srU = u, srD = dateKey;
+      api("history", { unitKey: u.key }).then(function (res) {
+        var box = $("savedRep"); if (!box || unit !== srU || dateKey !== srD) return;
+        var r = (res.reports || []).filter(function (x) { var q = String(x.date).trim(), m = q.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+          return (m ? m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2) : q.slice(0, 10)) === srD; })[0];
+        var body = r ? reportHtml(r) : "";
+        box.innerHTML = body ? '<div class="hist-item" style="text-align:start"><b>التقرير المحفوظ لهذا اليوم:</b>' + body + "</div>" : "";
+      }).catch(function () {});
     } else {
       $("existing").hidden = true;
     }
