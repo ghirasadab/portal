@@ -6000,6 +6000,17 @@
     else if (a.hasAttribute("data-pfm")) pfOpen("f", a.getAttribute("data-pfm"));
     else pfOpen("t", a.getAttribute("data-pft"));
   }, true);
+  // من صفحة المعلم (للمدير): يغلق الصفحة ويفتح جدول مجالسه، كما يفعل «فتح الجدول» في الرئيسية
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-pft-sched]"); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    var name = b.getAttribute("data-pft-sched");
+    PF_STACK.length = 0;
+    var w = $("pfWrap"); if (w) w.remove();
+    document.body.style.overflow = "";
+    navSave({ pf: null });
+    openAs(name);
+  }, true);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && $("pfWrap")) pfBack(); });
   function pfOpen(kind, id, back, success) {
     if (PF_STU_PANEL) {
@@ -7161,7 +7172,9 @@
     var h = '<section class="card"><header class="pf-teacher-head"><div class="pf-teacher-avatar">' + photo +
       '<span' + (photo ? ' hidden' : '') + ' aria-hidden="true">' + esc(d.name.split(/\s+/).map(function (n) { return n[0]; }).slice(0, 2).join("")) +
       '</span></div><div><h2 class="pf-h">' + esc(d.name) + '</h2><p class="pf-sub">' +
-      (r.onLeave ? "في إجازة" : r.active ? "معلم نشط" : "معلم غير نشط") + '</p></div></header><div class="pf-kv">' +
+      (r.onLeave ? "في إجازة" : r.active ? "معلم نشط" : "معلم غير نشط") + '</p>' +
+      (ROLE === "admin" ? '<button type="button" class="ghost small" data-pft-sched="' + esc(r.teacher) + '" style="margin-top:8px">فتح جدول المعلم ←</button>' : "") +
+      '</div></header><div class="pf-kv">' +
       pfTeacherField("السن", d.age === null ? "" : esc(d.age + " سنة")) +
       pfTeacherField("المؤهل", esc(d.qualification)) + pfTeacherField("الانضمام إلى غراس", esc(pfDate(d.joined))) +
       pfTeacherField("رقم الهاتف", d.phone && '<bdi dir="ltr">' + esc(d.phone) + '</bdi>') +
