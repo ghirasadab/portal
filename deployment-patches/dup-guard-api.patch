@@ -1,0 +1,43 @@
+--- a/Api.gs
++++ b/Api.gs
+@@ -124,7 +124,8 @@
+       else if (req.action === "stuData") out = Main.getStudentManagerData();
+       else if (req.action === "stuTeacherInfo") out = Main.getTeacherInfo(req.teacher, req.code || "");
+       else if (req.action === "stuRegister") out = stuRegister_(req);
+-      else if (req.action === "stuCheck") out = Main.checkStudentColumns({ code: req.code, name: req.name, teacher: req.teacher });
++      else if (req.action === "stuCheck") out = req.dup && typeof dupCheck_ === "function" ? dupCheck_(req)   // فحص الطالب المكرر قبل التسجيل (ملف DupGuard.gs)
++        : Main.checkStudentColumns({ code: req.code, name: req.name, teacher: req.teacher });
+       else if (req.action === "stuAdd") out = { message: Main.addStudentFromManager(stuUnit_(req)) };
+       else if (req.action === "stuMove") out = { message: Main.moveStudentFromManager(stuUnit_(req)) };
+       else if (req.action === "stuLeaveInfo") out = Main.getLeaveGroupInfo(req.teacher, req.code);
+@@ -167,7 +168,7 @@
+     else if (/^tcRec(Del)?$/.test(req.action) && typeof tcTeacher_ === "function") out = tcTeacher_(t, req);   // حضور الدورات (ملف Courses.gs)
+     else throw new Error("عملية غير معروفة");
+     if (t.admin) out.admin = true;
+-    if (/^(stuRegister|stuAdd|stuMove|stuLeave|evalRegister)$/.test(req.action)) stuAfterAssign_(req, out);   // بريد للمعلم (والمعلم السابق عند النقل)، ونتيجته في الرسالة
++    if (/^(stuRegister|stuAdd|stuMove|stuLeave|evalRegister)$/.test(req.action) && !out.noMail) stuAfterAssign_(req, out);   // بريد للمعلم (والمعلم السابق عند النقل)، ونتيجته في الرسالة
+     accFilter_(t, out);
+     accLog_(t, req);
+     if (!INIT_READ_.test(req.action)) initBump_();   // أي عملية كتابة تُبطل كاش الفتح
+@@ -1132,8 +1133,13 @@
+   if (String(e.assignNote || "").indexOf("الكود ") === 0) throw new Error("سُجّل هذا الطالب وأُضيف إلى معلمه من قبل (" + e.assignNote + "). حدّث قائمة التقييمات.");
+   var cache = CacheService.getScriptCache(), busyKey = "evreg|" + e.id;
+   if (cache.get(busyKey)) throw new Error("تسجيل هذا الطالب جارٍ الآن. انتظر دقيقتين ثم حدّث قائمة التقييمات قبل إعادة المحاولة.");
++  if (!req.linkCode && typeof dupGuard_ === "function") dupGuard_(req, e);   // طالب بالاسم نفسه في الأسرة نفسها (ملف DupGuard.gs)
+   cache.put(busyKey, "1", 300);
+   try {
++  if (req.linkCode) {   // ربط الطلب بطالب مسجَّل بدل إنشاء كود جديد
++    if (typeof evalLink_ !== "function") throw new Error("ملف DupGuard.gs غير موجود في مشروع الخادم.");
++    return evalLink_(req, e);
++  }
+   var wa = req.newFamily ? waCheck_(req.waPhone) : (req.waPhone ? waCheck_(req.waPhone) : "");
+   var reg = Main.registerNewStudent({ name: req.name || e.name, age: req.age, parent: req.parent, newFamily: !!req.newFamily,
+     package: req.package, price: req.price, token: "ev-" + e.id, startDate: req.availability && req.availability.repeat === "once" ? "" : req.startDate,
+@@ -1491,6 +1497,7 @@
+ 
+ // تسجيل طالب جديد في «الأسر والطلاب»، ثم إضافته إلى معلم إن اختير معلم
+ function stuRegister_(req) {
++  if (typeof dupGuard_ === "function") dupGuard_(req);   // طالب بالاسم نفسه في الأسرة نفسها: لا يُنشأ كود جديد دون اختيار المدير (ملف DupGuard.gs)
+   var wa = req.newFamily ? waCheck_(req.waPhone) : (req.waPhone ? waCheck_(req.waPhone) : "");   // يُرفض التسجيل قبل أي كتابة إن غاب رقم الأسرة الجديدة
+   var reg = Main.registerNewStudent({ name: req.name, age: req.age, parent: req.parent, newFamily: !!req.newFamily,
+     package: req.package, price: req.price, token: req.regToken, startDate: req.startDate, days: req.firstDays, evalFee: req.evalFee });

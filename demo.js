@@ -573,6 +573,7 @@
           if (p.action === "evals") return ok({ ok: true, teachers: ["أ. معلم تجريبي", "أ. معلمة تجريبية"], evals: EVALS });
           if (p.action === "evalSetup") return ok({ ok: true, families: [{ id: "س.0001", name: "ولي أمر تجريبي" }], teachers: ["أ. معلم تجريبي", "أ. معلمة تجريبية"] });
           if (p.action === "evalTeacherInfo") return ok({ ok: true, groups: [{ start: 6, label: "مجموعة أدب: طالبة أولى، طالبة ثانية" }], singles: [{ code: "ط.9001", label: "طالب تجريبي أول (ط.9001) — مجلس فردي" }] });
+          if (p.action === "evalRegister" && p.linkCode) return ok({ ok: true, code: p.linkCode, familyId: "س.0001", existed: true, linked: true, filled: [], message: "✓ أُضيف إلى " + p.teacher });
           if (p.action === "evalRegister") return ok({ ok: true, code: "ط.9100", familyId: "س.0002", existed: false, filled: [], message: "✓ " + p.name + " أُضيف إلى " + p.teacher + "\n\"" + DATA.month + "\": أُضيف في العمود H" });
           if (p.action === "assignEval") return ok({ ok: true, saved: true });
           if (p.action === "collectReport") return ok({ ok: true, month: DATA.month, today: key(today), payments: 280,
@@ -591,6 +592,11 @@
           if (p.action === "stuData") return ok({ ok: true, month: DATA.month, teachers: demoTeachers,
             families: PAYS.fams.map(function (f) { return { id: f.id, name: f.name, price: 100 }; }),
             students: demoStudents.map(function (s) { return Object.assign({}, s, { parent: demoFamily(s.fid).name, teachers: s.courses.map(function (c) { return c.teacher; }).join("، "), used: 3 }); }) });
+          if (p.action === "stuCheck" && p.dup) {   // فحص الطالب المكرر: الاسم الأول نفسه عند طالب تجريبي
+            var w0 = String(p.name || "").trim().split(/\s+/)[0];
+            return ok({ ok: true, dups: demoStudents.filter(function (s) { return w0 && String(s.name).split(/\s+/)[0] === w0; }).slice(0, 3).map(function (s) {
+              return { code: s.code, name: s.name, parent: demoFamily(s.fid).name, fid: s.fid, teachers: s.courses.map(function (c) { return c.teacher; }).join("، "), active: true, why: "الأسرة نفسها", strong: false }; }) });
+          }
           if (p.action === "stuCheck") return ok({ ok: true, candidates: [] });
           if (p.action === "stuLeaveInfo") {
             var member = demoStudents.find(function (s) { return s.code === p.code; });

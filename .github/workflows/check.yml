@@ -13,3 +13,4 @@ jobs:
           node-version: 22
       - run: npm install --no-save playwright@1.49 && npx playwright install --with-deps chromium
       - run: node scripts/check.js
+      - run: node scripts/dup-guard.test.js
