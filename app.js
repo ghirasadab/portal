@@ -1124,7 +1124,8 @@
     var text = String(cat || "").replace(/[ًٌٍَُِّْـ]/g, "").replace(/[أإآ]/g, "ا");
     return !/قران|قرءان|تجويد|تحفيظ/.test(text) && !/ادب|تاسيس/.test(text) && /^(|مجلس فردي|فردي|مجموعة|جماعي)$/.test(text.trim());
   }
-  function unitKind(u) { return u.kindPick || councilReportKind(u.cat); }
+  // «تأسيس» يستعمل قالب الأدب (الأبيات وما دُرس)، ويُكتب «تأسيس» في الفئة
+  function unitKind(u) { return u.kindPick === "foundation" ? "literature" : (u.kindPick || councilReportKind(u.cat)); }
   var quranFields = [["ayahCount","عدد الآيات"],["previous","الحفظ القديم (المراجعة)"],["newMem","الحفظ الجديد"],["memoryQuality","جودة الحفظ"],["readingQuality","جودة القراءة"]];
   var quranBox = document.createElement("div");
   quranBox.hidden = true;
@@ -1136,7 +1137,7 @@
   quranBox.addEventListener("input", resetSave);
   var kindBox = document.createElement("div");
   kindBox.className = "field"; kindBox.hidden = true;
-  kindBox.innerHTML = '<label id="rKindLbl">نوع المجلس <span class="req">*</span> <small>(يُحفظ في جدولك لهذا الموعد فلا يُسأل عنه ثانيةً)</small></label><div class="seg" id="rKind"><button type="button" data-v="literature">أدب</button><button type="button" data-v="quran">قرآن</button></div>';
+  kindBox.innerHTML = '<label id="rKindLbl">نوع المجلس <span class="req">*</span> <small>(يُحفظ في جدولك لهذا الموعد فلا يُسأل عنه ثانيةً)</small></label><div class="seg" id="rKind"><button type="button" data-v="literature">أدب</button><button type="button" data-v="quran">قرآن</button><button type="button" data-v="foundation">تأسيس</button></div>';
   $("rVerses").closest(".rep-top").before(kindBox);
   $("rKind").addEventListener("click", function (e) {
     var b = e.target.closest("button"); if (!b || !unit) return;
