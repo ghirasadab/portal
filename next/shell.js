@@ -6,13 +6,13 @@
   if (!AV || !tabs) return;
 
   // اسم الرابط المباشر ← اسم التبويب في البوابة
-  var ROUTES = { today: "today", stats: "stats", salaries: "pay", money: "money", evals: "evals", students: "students", status: "status", waitlist: "waitlist", archive: "arch", payments: "payments", invoices: "invoices", holidays: "holidays", requests: "requests", mreports: "mreports", messages: "messages", courses: "courses", library: "library" };
+  var ROUTES = { today: "today", stats: "stats", salaries: "pay", money: "money", evals: "evals", students: "students", status: "status", waitlist: "waitlist", archive: "arch", payments: "payments", invoices: "invoices", holidays: "holidays", requests: "requests", mreports: "mreports", messages: "messages", courses: "courses", library: "library", notifications: "notifs" };
   window.GA_ROUTES = ROUTES;
   var NAME = {}; Object.keys(ROUTES).forEach(function (k) { NAME[ROUTES[k]] = k; });
 
   // خمس مجموعات بأسماء ظاهرة. أي تبويب غير مذكور هنا يُضاف إلى آخر مجموعة فلا يضيع.
   var GROUPS = [
-    ["اليوم", ["today"]],
+    ["اليوم", ["today", "notifs"]],
     ["الطلاب والأسر", ["students", "status", "waitlist", "arch"]],
     ["المال", ["money", "invoices", "payments", "pay"]],
     ["المعلمون", ["stats", "evals", "mreports", "courses", "requests", "messages", "library"]],
