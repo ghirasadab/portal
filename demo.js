@@ -477,6 +477,8 @@
       return { saved: true, sent: to.length, failed: [], until: until };
     }
     if (p.action === "msgMine") return { list: DEMO_MSGS.filter(function (m) { return m.board && m.names.indexOf("أ. معلم تجريبي") !== -1 && m.hidden.indexOf("me") === -1; }).reverse().map(function (m) { return { id: m.id, time: m.time, by: m.by, subject: m.subject.replace(/\{\s*الاسم\s*\}/g, "أ. معلم تجريبي"), body: m.body.replace(/\{\s*الاسم\s*\}/g, "أ. معلم تجريبي") }; }), nt: demoNt() };
+    if (p.action === "msgNtMine") return { nt: demoNt() };
+    if (/^msgPush/.test(p.action)) throw new Error("غير متاح في التجربة.");
     if (p.action === "msgNtRead") { DEMO_NT.forEach(function (x) { if (!x.read && (p.all || (p.ids || []).indexOf(x.id) !== -1)) x.read = key(today) + " 10:00"; }); return { saved: true }; }
     if (p.action === "msgHide") { DEMO_MSGS.forEach(function (m) { if (m.id === p.id) m.hidden.push("me"); }); return { saved: true }; }
     throw new Error("غير متاح في التجربة.");
