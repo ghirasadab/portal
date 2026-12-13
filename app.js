@@ -1497,11 +1497,15 @@
     if (cx) { box.hidden = true; return; }
     if (b) {
       if (!box.hidden) { box.hidden = true; return; }
-      box.innerHTML = '<label class="field">اختر المجلس<select>' + D.units.map(function (u) { return '<option value="' + esc(u.key) + '">' + esc(u.title) + " — " + esc(u.cat) + "</option>"; }).join("") + "</select></label>" +
-        '<div class="actions"><button type="button" class="primary small" data-calink-save="1">حفظ الربط</button><button type="button" class="ghost small" data-calink-cancel="1">إلغاء</button></div><p class="note" role="status"></p>';
+      box.innerHTML = '<label class="field">اختر المجلس<select><option value="">— اختر —</option>' + D.units.map(function (u) { return '<option value="' + esc(u.key) + '">' + esc(u.title) + " — " + esc(u.cat) + "</option>"; }).join("") + "</select></label>" +
+        '<div class="actions"><button type="button" class="primary small" data-calink-save="1" disabled>حفظ الربط</button><button type="button" class="ghost small" data-calink-cancel="1">إلغاء</button></div><p class="note" role="status"></p>';
+      var sel0 = box.querySelector("select"), sv0 = box.querySelector("[data-calink-save]");
+      sel0.addEventListener("change", function () { sv0.disabled = !sel0.value; });
       box.hidden = false; return;
     }
-    var key = box.querySelector("select").value, st = box.querySelector("[role=status]"); sv.disabled = true; st.textContent = "جارٍ الحفظ…";
+    var key = box.querySelector("select").value, st = box.querySelector("[role=status]");
+    if (!key) { st.textContent = "⚠ اختر المجلس أولًا."; return; }
+    sv.disabled = true; st.textContent = "جارٍ الحفظ…";
     api("calLink", { title: title, unitKey: key }).then(function () {
       Object.keys(D.schedule || {}).forEach(function (k) { D.schedule[k].forEach(function (x) { if (x.title === title) x.unitKey = key; }); });
       renderUnits();
