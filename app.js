@@ -563,9 +563,8 @@
   function weekdayOf(key) { var i = dateIdx(key); return i === -1 ? "" : D.dates[i].weekday; }
   // اسم الشهر السابق من نص مثل «نوفمبر 2026» (وإلا «الشهر السابق»)
   function prevMonthName(label) {
-    var M = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-    var i = M.indexOf(String(label || "").trim().split(/\s+/)[0]);
-    return i < 0 ? "الشهر السابق" : M[(i + 11) % 12];
+    var i = MONTHS_AR.indexOf(String(label || "").trim().split(/\s+/)[0]);
+    return i < 0 ? "الشهر السابق" : MONTHS_AR[(i + 11) % 12];
   }
   function sessionsWord(n) { return n === 1 ? "مجلس واحد" : n === 2 ? "مجلسان" : (n >= 3 && n <= 10 ? n + " مجالس" : n + " مجلسًا"); }
   function variants(day) {
@@ -6212,7 +6211,7 @@
     stMode("new");
   }
   function pfDate(k) { if (!k) return "—"; var p = String(k).split("-"); return p.length === 3 ? Number(p[2]) + " " + PF_MONTHS[Number(p[1]) - 1] + " " + p[0] : k; }
-  var PF_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+  var PF_MONTHS = MONTHS_AR;
   function pfAge(a) { a = String(a || "").trim(); if (!a) return "—"; var n = Number(a.replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; })); return isNaN(n) ? a : n === 1 ? "سنة واحدة" : n === 2 ? "سنتان" : n <= 10 ? n + " سنوات" : n + " سنة"; }
   function pfCourse(c) {
     var cat = c.cat || (c.missing ? "تعذّر فتح جدوله" : "—");
