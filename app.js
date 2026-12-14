@@ -3004,10 +3004,26 @@
       if (stPick === st) suPick(st.code);
     });
   }
-  // قبل الإضافة لمعلم: هل أنشأ المعلم عمودًا للطالب بلا كود؟ فيُسأل المدير: يُكمل ذلك العمود أم يُضاف عمود جديد
-  function fillAsk(c, teacher, cb) {
+  // غلاف مشترك لنافذتي «اسأل المدير» (fillAsk وdupAsk): يوضع في مضيف النوافذ، وEsc يعني «إلغاء»، والأزرار بسمة data-a.
+  // cb(الإجراء، قيمة الراديو المختار باسم radioName). يُرجع العنصر ليملأه المنادي بـinnerHTML.
+  function choiceOverlay(radioName, cb) {
     var ov = document.createElement("div");
     ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px";
+    ovHost().appendChild(ov);
+    function close(a) {
+      var r = ov.querySelector("input[name=" + radioName + "]:checked"), val = r ? r.value : "";
+      document.removeEventListener("keydown", onKey, true); ov.remove(); cb(a, val);
+    }
+    function onKey(e) { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close("cancel"); } }
+    document.addEventListener("keydown", onKey, true);
+    ov.addEventListener("click", function (e) {
+      var a = e.target.getAttribute && e.target.getAttribute("data-a"); if (a) close(a);
+    });
+    return ov;
+  }
+  // قبل الإضافة لمعلم: هل أنشأ المعلم عمودًا للطالب بلا كود؟ فيُسأل المدير: يُكمل ذلك العمود أم يُضاف عمود جديد
+  function fillAsk(c, teacher, cb) {
+    var ov = choiceOverlay("fillCol", cb);
     var many = c.candidates.length > 1;
     ov.innerHTML = '<div class="card" role="dialog" aria-modal="true" style="max-width:460px;width:100%;max-height:85vh;overflow:auto">' +
       '<h3 style="margin-top:0">' + (many ? "وُجدت أعمدة" : "وُجد عمود") + " بهذا الاسم عند " + pfTeacherLink(teacher) + " بلا كود</h3>" +
@@ -3018,12 +3034,6 @@
       }).join("") +
       '<div class="actions min-row" style="flex-wrap:wrap;margin-top:12px"><button type="button" class="primary" data-a="fill">أكمل ' + (many ? "العمود المختار" : "هذا العمود") + '</button>' +
       '<button type="button" class="ghost" data-a="new">أضف عمودًا جديدًا</button><button type="button" class="ghost" data-a="cancel">إلغاء</button></div></div>';
-    ovHost().appendChild(ov);
-    ov.addEventListener("click", function (e) {
-      var a = e.target.getAttribute && e.target.getAttribute("data-a"); if (!a) return;
-      var r = ov.querySelector("input[name=fillCol]:checked"), col = r ? r.value : "";
-      document.body.removeChild(ov); cb(a, col);
-    });
   }
   /* منع تكرار كود الطالب: قبل إنشاء كود جديد يُبحث عن طالب بالاسم الأول نفسه في الأسرة نفسها (الخادم: DupGuard.gs).
      cb(null) لا مرشح، أو cb({ link: code }) أو cb({ fresh: true })، وabort() للإلغاء. خادم قديم لا يرجع dups فيمضي التسجيل كما كان. */
@@ -3038,8 +3048,7 @@
     }).catch(function () { cb(null); });   // تعذّر الفحص: يفحص الخادم نفسه قبل إنشاء الكود ويرفض إن وُجد مرشح
   }
   function dupAsk(list, name, linkLabel, cb) {
-    var ov = document.createElement("div");
-    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px";
+    var ov = choiceOverlay("dupCode", cb);
     ov.innerHTML = '<div class="card" role="dialog" aria-modal="true" aria-labelledby="dupAskT" style="max-width:480px;width:100%;max-height:85vh;overflow:auto">' +
       '<h3 id="dupAskT" style="margin-top:0">يوجد طالب مسجَّل يشبه «' + esc(name) + '»</h3>' +
       '<div class="note">وُجد في الأسرة نفسها طالب بالاسم الأول نفسه. إن كان هو نفسه فاربطه بكوده الموجود ولا تُنشئ له كودًا جديدًا.</div>' +
@@ -3050,17 +3059,7 @@
       }).join("") +
       '<div class="actions min-row" style="flex-wrap:wrap;gap:8px;margin-top:12px"><button type="button" class="primary" data-a="link">' + esc(linkLabel) + "</button>" +
       '<button type="button" class="ghost" data-a="new">تسجيله طالبًا جديدًا بكود جديد</button><button type="button" class="ghost" data-a="cancel">إلغاء</button></div></div>';
-    ovHost().appendChild(ov);
     var first = ov.querySelector("[data-a=link]"); if (first) first.focus();
-    function close(a) {
-      var r = ov.querySelector("input[name=dupCode]:checked"), code = r ? r.value : "";
-      document.removeEventListener("keydown", onKey, true); ov.remove(); cb(a, code);
-    }
-    function onKey(e) { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close("cancel"); } }
-    document.addEventListener("keydown", onKey, true);
-    ov.addEventListener("click", function (e) {
-      var a = e.target.getAttribute && e.target.getAttribute("data-a"); if (a) close(a);
-    });
   }
   function fillCheck(p, go, abort) {
     if (p.fillChecked || !p.teacher || !(p.code || p.name)) return go();
