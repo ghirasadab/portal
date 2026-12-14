@@ -5261,6 +5261,7 @@
       return '<div class="ev-row" data-evb="' + esc(x.id) + '"><div><button type="button" class="link-btn" data-evb-registration="' +
         esc(x.id) + '" title="فتح استمارة التسجيل">' + esc(x.name) + "</button> " + (x.past ? '<span class="ev-pill warn">لم يُكتب التقرير</span>' : '<span class="ev-pill mut">قادم</span>') +
         '<div class="note">' + esc([x.age, x.gender, x.course].filter(Boolean).join(" · ")) + "</div>" +
+        '<div class="note ev-basic"><b>ولي الأمر:</b> ' + esc(x.parent || "غير مسجّل") + ' · <b>الدولة:</b> ' + esc(x.country || "غير مسجّلة") + "</div>" +
         '<div class="note">' + pfTeacherLink(x.teacher, x.teacher || "بلا معلم") + " — " + esc(x.slot || "بلا موعد") + (x.notified ? " · أُبلغ المعلم" : x.teacher ? " · لم يُبلَّغ بعد" : "") + "</div></div>" +
         '<div class="ev-acts" style="flex-direction:column;align-items:flex-end;gap:4px"><button type="button" class="link-btn" data-evbedit="' + esc(x.id) + '">تغيير المعلم أو الموعد</button>' +
         '<button type="button" class="link-btn btn-danger" data-evbcancel="' + esc(x.id) + '">إلغاء التقييم</button></div></div>';
