@@ -25,7 +25,7 @@ const S = [
   { code: "ط.0345", name: "عبد التواب\n24", parent: "أ. عمر شرف الدين", fid: "س.0107", teachers: "", status: 1 },
   { code: "ط.0100", name: "يوسف خالد", parent: "أ. منى علي", fid: "س.0050", teachers: "", status: 0 },
 ];
-const phones = { "س.0236": "100000000" };
+const phones = { "س.0236": "000000000" };
 const codes = (q) => JSON.parse(JSON.stringify(ctx.dupMatch_(S, phones, q).map((d) => d.code)));
 let n = 0;
 const t = (title, fn) => { fn(); n++; console.log("✓ " + title); };
