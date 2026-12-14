@@ -1,8 +1,9 @@
 (function () {
   "use strict";
 
-  var endpoint = "https://ghiras-adab.com/wp-admin/admin-post.php";
-  var source = "https://ghiras-adab.com";
+  var site = window.PORTAL_SITE || "https://ghiras-adab.com";
+  var endpoint = site + "/wp-admin/admin-post.php";
+  var source = site;
   var dialog, frame, feedback, openButton, sessionStarted = false, launchSequence = 0;
   var frameTimeout, accessPending = false, lastAccessCheck = 0;
 

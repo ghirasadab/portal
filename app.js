@@ -7057,7 +7057,7 @@
   function pfSitePhoto(name) {
     var key = String(name || "").trim().replace(/^(?:[أا]\s*[.٫/]\s*|الأستاذ(?:ة)?\s+)/, "").replace(/\s+/g, " ");
     return Object.prototype.hasOwnProperty.call(PF_SITE_PHOTOS, key)
-      ? "https://ghiras-adab.com/wp-content/uploads/2026/10/" + PF_SITE_PHOTOS[key] + "-300x300.webp" : "";
+      ? (window.PORTAL_SITE || "https://ghiras-adab.com") + "/wp-content/uploads/2026/10/" + PF_SITE_PHOTOS[key] + "-300x300.webp" : "";
   }
   function canSearchAvailability() {
     return isSession() && ["admin", "sub", "cs"].indexOf(ROLE) >= 0 && canG("evals");
@@ -9471,7 +9471,7 @@
       // هيدر بلوجو
       '<div class="inv-card-head">' +
         '<div class="inv-head-logo">' +
-          '<img src="https://ghiras-adab.com/wp-content/uploads/2026/10/ghiras-adab-logo-cropped.png" alt="غراس الأدب" class="inv-logo-img" style="transform:translateY(-6px);">' +
+          '<img src="' + (window.PORTAL_SITE || "https://ghiras-adab.com") + '/wp-content/uploads/2026/10/ghiras-adab-logo-cropped.png" alt="غراس الأدب" class="inv-logo-img" style="transform:translateY(-6px);">' +
         '</div>' +
         '<div class="inv-head-divider"></div>' +
         '<div class="inv-head-info" style="padding-top:14px;">' +
