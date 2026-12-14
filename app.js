@@ -5260,7 +5260,7 @@
       return '<div class="ev-row" data-evb="' + esc(x.id) + '"><div><button type="button" class="link-btn" data-evb-registration="' +
         esc(x.id) + '" title="فتح استمارة التسجيل">' + esc(x.name) + "</button> " + (x.past ? '<span class="ev-pill warn">لم يُكتب التقرير</span>' : '<span class="ev-pill mut">قادم</span>') +
         '<div class="note">' + esc([x.age, x.gender, x.course].filter(Boolean).join(" · ")) + "</div>" +
-        '<div class="note ev-basic"><b>ولي الأمر:</b> ' + esc(x.parent || "غير مسجّل") + ' · <b>الدولة:</b> ' + esc(x.country || "غير مسجّلة") + "</div>" +
+        '<div class="note ev-basic"><b>ولي الأمر:</b> ' + esc(x.parent || "غير مسجّل") + ' · <b>الدولة:</b> ' + esc(x.country || "غير مسجّلة") + (x.heard ? ' · <b>كيف عرفونا:</b> ' + esc(x.heard) : "") + "</div>" +
         '<div class="note">' + pfTeacherLink(x.teacher, x.teacher || "بلا معلم") + " — " + esc(x.slot || "بلا موعد") + (x.notified ? " · أُبلغ المعلم" : x.teacher ? " · لم يُبلَّغ بعد" : "") + "</div></div>" +
         '<div class="ev-acts" style="flex-direction:column;align-items:flex-end;gap:4px"><button type="button" class="link-btn" data-evbedit="' + esc(x.id) + '">تغيير المعلم أو الموعد</button>' +
         '<button type="button" class="link-btn btn-danger" data-evbcancel="' + esc(x.id) + '">إلغاء التقييم</button></div></div>';
@@ -7870,7 +7870,7 @@
     $("evList").innerHTML = list.length ? list.map(function (x) {
       return '<details class="ev-item" data-id="' + esc(x.id) + '"' + (expanded.has(String(x.id)) ? " open" : "") + '>' +
         '<summary class="ev-report-name">' + esc(x.name) + (x.category ? ' <span class="badge ev-sum-cat">' + esc(x.category) + "</span>" : "") + (x.teacher ? ' <span class="ev-sum-t">مع ' + esc(x.teacher) + "</span>" : "") +
-        '<span class="ev-sum-basic"><span><b>الدولة:</b> ' + esc(x.country || "غير مسجّلة") + '</span><span><b>ولي الأمر:</b> ' + esc(x.parent || "غير مسجّل") + "</span></span></summary>" + '<div class="ev-report-body"><div class="hd"><span class="badge">' + esc(x.gender) + "</span>" +
+        '<span class="ev-sum-basic"><span><b>الدولة:</b> ' + esc(x.country || "غير مسجّلة") + '</span>' + (x.heard ? '<span><b>كيف عرفونا:</b> ' + esc(x.heard) + "</span>" : "") + '<span><b>ولي الأمر:</b> ' + esc(x.parent || "غير مسجّل") + "</span></span></summary>" + '<div class="ev-report-body"><div class="hd"><span class="badge">' + esc(x.gender) + "</span>" +
         (x.age ? ' <span class="badge">' + esc(x.age) + "</span>" : "") + ' <span class="badge">' + esc(x.category) + "</span>" +
         ' <span class="badge' + (x.status === "جديد" ? " warn" : "") + '">' + esc(x.status) + (x.assigned ? ": " + esc(x.assigned) : "") + "</span></div>" +
         '<div class="note">قيّمه ' + pfTeacherLink(x.teacher) + " — " + esc(fmtDate(x.date)) + "</div>" +
