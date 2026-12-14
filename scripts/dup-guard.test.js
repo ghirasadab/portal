@@ -25,7 +25,7 @@ const S = [
   { code: "ط.0345", name: "عبد التواب\n24", parent: "أ. عمر شرف الدين", fid: "س.0107", teachers: "", status: 1 },
   { code: "ط.0100", name: "يوسف خالد", parent: "أ. منى علي", fid: "س.0050", teachers: "", status: 0 },
 ];
-const phones = { "س.0236": "111485239" };
+const phones = { "س.0236": "000000000" };
 const codes = (q) => JSON.parse(JSON.stringify(ctx.dupMatch_(S, phones, q).map((d) => d.code)));
 let n = 0;
 const t = (title, fn) => { fn(); n++; console.log("✓ " + title); };
@@ -33,7 +33,7 @@ const t = (title, fn) => { fn(); n++; console.log("✓ " + title); };
 t("حالة 12/12: «سلمى مجد» في أسرة أ. فاطمة الشحات تطابق ط.0340", () => assert.deepStrictEqual(codes({ name: "سلمى مجد", parent: "أ. فاطمة الشحات" }), ["ط.0340"]));
 t("بالكود (صفحة الأسرة)", () => assert.deepStrictEqual(codes({ name: "سلمى", parent: "", fid: "س.0236" }), ["ط.0340"]));
 t("طلب الموقع: ولي الأمر «فاطمة» فقط وأسرة جديدة", () => assert.deepStrictEqual(codes({ name: "سلمى", parent: "فاطمة" }), ["ط.0340"]));
-t("برقم واتساب الأسرة وحده (اسم ولي أمر مختلف)", () => assert.deepStrictEqual(codes({ name: "سلمي", parent: "أم سلمى", phone: "01111485239" }), ["ط.0340"]));
+t("برقم واتساب الأسرة وحده (اسم ولي أمر مختلف)", () => assert.deepStrictEqual(codes({ name: "سلمي", parent: "أم سلمى", phone: "01000000000" }), ["ط.0340"]));
 t("اسم ولي الأمر من طلب التسجيل (hints)", () => assert.deepStrictEqual(codes({ name: "سلمى", parent: "أسرة جديدة", hints: ["فاطمة الشحات"] }), ["ط.0340"]));
 t("الأخت في الأسرة نفسها باسم مختلف لا تُعدّ مكررة", () => assert.deepStrictEqual(codes({ name: "ريم مجدي", parent: "أ. فاطمة الشحات" }), []));
 t("الاسم نفسه في أسرة أخرى لا يُعدّ مكررًا", () => assert.deepStrictEqual(codes({ name: "سلمى", parent: "أ. هبة علي" }), []));
