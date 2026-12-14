@@ -474,6 +474,11 @@
   function waBad(s) { var d = waNorm(s); return !d ? "اكتب رقم واتساب ولي الأمر (بالرمز الدولي، مثل 201012345678)." : (d.length < 10 || d.length > 15 ? "رقم واتساب ولي الأمر غير صحيح، راجعه (بالرمز الدولي، 10 إلى 15 رقمًا)." : ""); }
   function waNote(w) { return !w ? "" : w.error ? "⚠ تعذّر حفظ رقم الواتساب: " + w.error : w.status === "kept" ? "⚠ للأسرة رقم محفوظ (" + w.phone + ") يختلف عمّا كتبته فلم يُغيَّر، عدّله من تبويب «أرقام واتساب الأسر» إن لزم." : "✓ حُفظ رقم الواتساب " + w.phone + " في «أرقام واتساب الأسر»."; }
   /* ======================= نوافذ غراس بدل نوافذ المتصفح (تأكيد، تنبيه، نسخ) ======================= */
+  // مضيف النوافذ الطافية: إن كانت لوحة <dialog> مفتوحة بـ showModal فهي في الطبقة العليا ولا يظهر فوقها شيء خارجها، فنضع النافذة داخل أعمق لوحة مفتوحة
+  function ovHost() {
+    var o = document.querySelectorAll("dialog[open]");
+    return o.length ? o[o.length - 1] : document.body;
+  }
   var GA_LAST = null, GA_PASS = false, GA_STYLE = false;
   ["click", "change", "submit"].forEach(function (t) {
     document.addEventListener(t, function (e) {
@@ -503,7 +508,7 @@
         (o.text != null ? '<textarea readonly></textarea>' : "") +
         '<div class="ga-act"><button type="button" class="primary" data-ga="1">' + esc(o.ok || "تأكيد") + "</button>" +
         (o.cancel === "" ? "" : '<button type="button" class="ghost" data-ga="0">' + esc(o.cancel || "إلغاء") + "</button>") + "</div></div>";
-      document.body.appendChild(ov);
+      ovHost().appendChild(ov);
       var ta = ov.querySelector("textarea"); if (ta) ta.value = o.text;
       var btns = [].slice.call(ov.querySelectorAll("button"));
       function done(v) {
@@ -1022,7 +1027,7 @@
     var seq = ++archSeq, prev = document.activeElement, ov = document.createElement("div");
     ov.id = "archDlg"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
     ov.innerHTML = '<div class="arch-box"><div class="arch-hd"><h3>أرشيف تقارير ' + esc(name || code) + '</h3><button type="button" class="ghost small" data-archx>إغلاق</button></div><div class="arch-bd"><div class="note">جارٍ التحميل…</div></div></div>';
-    document.body.appendChild(ov);
+    ovHost().appendChild(ov);
     function close() { document.removeEventListener("keydown", onKey, true); ov.remove(); if (prev && prev.focus) try { prev.focus(); } catch (e) {} }
     function onKey(e) { if (e.key === "Escape") { e.stopPropagation(); close(); } }
     document.addEventListener("keydown", onKey, true);
@@ -3012,7 +3017,7 @@
       }).join("") +
       '<div class="actions min-row" style="flex-wrap:wrap;margin-top:12px"><button type="button" class="primary" data-a="fill">أكمل ' + (many ? "العمود المختار" : "هذا العمود") + '</button>' +
       '<button type="button" class="ghost" data-a="new">أضف عمودًا جديدًا</button><button type="button" class="ghost" data-a="cancel">إلغاء</button></div></div>';
-    document.body.appendChild(ov);
+    ovHost().appendChild(ov);
     ov.addEventListener("click", function (e) {
       var a = e.target.getAttribute && e.target.getAttribute("data-a"); if (!a) return;
       var r = ov.querySelector("input[name=fillCol]:checked"), col = r ? r.value : "";
@@ -3044,7 +3049,7 @@
       }).join("") +
       '<div class="actions min-row" style="flex-wrap:wrap;gap:8px;margin-top:12px"><button type="button" class="primary" data-a="link">' + esc(linkLabel) + "</button>" +
       '<button type="button" class="ghost" data-a="new">تسجيله طالبًا جديدًا بكود جديد</button><button type="button" class="ghost" data-a="cancel">إلغاء</button></div></div>';
-    document.body.appendChild(ov);
+    ovHost().appendChild(ov);
     var first = ov.querySelector("[data-a=link]"); if (first) first.focus();
     function close(a) {
       var r = ov.querySelector("input[name=dupCode]:checked"), code = r ? r.value : "";
@@ -8852,7 +8857,7 @@
       '<div class="note" id="mkHint" style="margin-top:8px"></div>' +
       '<div class="ga-act"><button type="button" class="primary" data-mk="save">حفظ الموعد</button><button type="button" class="ghost" data-mk="close">رجوع</button>' +
       (x ? '<button type="button" class="ghost btn-danger" data-mk="cancel">إلغاء الموعد</button>' : "") + "</div></div>";
-    document.body.appendChild(ov);
+    ovHost().appendChild(ov);
     var hint = function () {
       var d = ov.querySelector("#mkDate").value;
       var bad = d && mkPastIssue(u, d, ov), tm = ov.querySelector("#mkTime").value, mn = digits(ov.querySelector("#mkMins").value);
