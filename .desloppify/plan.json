@@ -1,0 +1,462 @@
+{
+  "version": 8,
+  "created": "2026-12-14T14:27:00+00:00",
+  "updated": "2026-12-14T14:51:53+00:00",
+  "queue_order": [
+    "review::.::holistic::abstraction_fitness::perf_in_api_layer",
+    "review::.::holistic::ai_generated_debt::copy_paste_blocks_and_stale_demo_dates",
+    "review::.::holistic::ai_generated_debt::narrating_comments_and_dead_initialisations",
+    "review::.::holistic::api_surface_coherence::ad_hoc_window_exports",
+    "review::.::holistic::authorization_consistency::gas_proxy_unauthenticated",
+    "review::.::holistic::contract_coherence::backend_action_lists_handsynced",
+    "review::.::holistic::contract_coherence::cache_bust_versions_drift",
+    "review::.::holistic::contract_coherence::unguarded_vs_guarded_global_contract",
+    "review::.::holistic::convention_outlier::es_version_and_strictness_mix",
+    "review::.::holistic::convention_outlier::inline_onclick_in_generated_markup",
+    "review::.::holistic::cross_module_architecture::window_global_coupling",
+    "review::.::holistic::dependency_health::hardcoded_external_endpoints",
+    "review::.::holistic::dependency_health::vendored_libs_unversioned_undeclared_dev_dep",
+    "review::.::holistic::design_coherence::tab_switch_ladder",
+    "review::.::holistic::error_consistency::empty_catch_swallow",
+    "review::.::holistic::high_level_elegance::app_js_monolith",
+    "review::.::holistic::high_level_elegance::readme_stale",
+    "review::.::holistic::incomplete_migration::legacy_next_dual_ui",
+    "review::.::holistic::initialization_coupling::import_time_side_effects",
+    "review::.::holistic::logic_clarity::error_kind_by_message_regex",
+    "review::.::holistic::logic_clarity::gaok_replay_click_trick",
+    "review::.::holistic::logic_clarity::tab_visibility_ladder_and_own_chain",
+    "review::.::holistic::low_level_elegance::string_concat_templates",
+    "review::.::holistic::mid_level_elegance::duplicated_modal_implementations",
+    "review::.::holistic::mid_level_elegance::duplicated_small_helpers",
+    "review::.::holistic::naming_quality::cryptic_and_shadowed_names",
+    "review::.::holistic::naming_quality::inconsistent_name_style_across_files",
+    "review::.::holistic::package_organization::flat_root_layout",
+    "review::.::holistic::test_strategy::no_unit_tests_app",
+    "review::.::holistic::type_safety::implicit_backend_contract",
+    "subjective::abstraction_fitness",
+    "subjective::ai_generated_debt",
+    "subjective::api_surface_coherence",
+    "subjective::authorization_consistency",
+    "subjective::contract_coherence",
+    "subjective::convention_outlier",
+    "subjective::cross_module_architecture",
+    "subjective::dependency_health",
+    "subjective::design_coherence",
+    "subjective::error_consistency",
+    "subjective::high_level_elegance",
+    "subjective::incomplete_migration",
+    "subjective::initialization_coupling",
+    "subjective::logic_clarity",
+    "subjective::low_level_elegance",
+    "subjective::mid_level_elegance",
+    "subjective::naming_quality",
+    "subjective::package_organization",
+    "subjective::test_strategy",
+    "subjective::type_safety"
+  ],
+  "deferred": [],
+  "skipped": {},
+  "active_cluster": null,
+  "overrides": {
+    "security::app.js::security::insecure_random::app.js::2547": {
+      "issue_id": "security::app.js::security::insecure_random::app.js::2547",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/security-insecure_random",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "security::app.js::security::insecure_random::app.js::6711": {
+      "issue_id": "security::app.js::security::insecure_random::app.js::6711",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/security-insecure_random",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "security::app.js::security::insecure_random::app.js::6788": {
+      "issue_id": "security::app.js::security::insecure_random::app.js::6788",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/security-insecure_random",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "security::app.js::security::insecure_random::app.js::6866": {
+      "issue_id": "security::app.js::security::insecure_random::app.js::6866",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/security-insecure_random",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "security::app.js::security::insecure_random::app.js::6994": {
+      "issue_id": "security::app.js::security::insecure_random::app.js::6994",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/security-insecure_random",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "test_coverage::app.js::untested_critical": {
+      "issue_id": "test_coverage::app.js::untested_critical",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/test_coverage-untested_critical",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "test_coverage::next/library.js::untested_critical": {
+      "issue_id": "test_coverage::next/library.js::untested_critical",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/test_coverage-untested_critical",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "test_coverage::demo.js::untested_critical": {
+      "issue_id": "test_coverage::demo.js::untested_critical",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": null,
+      "updated_at": "2026-12-14T14:51:53+00:00"
+    },
+    "test_coverage::scripts/check.js::untested_critical": {
+      "issue_id": "test_coverage::scripts/check.js::untested_critical",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/test_coverage-untested_critical",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "test_coverage::perf.js::untested_critical": {
+      "issue_id": "test_coverage::perf.js::untested_critical",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/test_coverage-untested_critical",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "test_coverage::next/keys.js::untested_module": {
+      "issue_id": "test_coverage::next/keys.js::untested_module",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "test_coverage::teacher-applications.js::untested_module": {
+      "issue_id": "test_coverage::teacher-applications.js::untested_module",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "test_coverage::functions/push.js::untested_module": {
+      "issue_id": "test_coverage::functions/push.js::untested_module",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "test_coverage::sw.js::untested_module": {
+      "issue_id": "test_coverage::sw.js::untested_module",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "test_coverage::next/shell.js::untested_module": {
+      "issue_id": "test_coverage::next/shell.js::untested_module",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    },
+    "test_coverage::functions/gas.js::untested_module": {
+      "issue_id": "test_coverage::functions/gas.js::untested_module",
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "cluster": "auto/test_coverage-untested_module",
+      "updated_at": "2026-12-14T14:27:00+00:00"
+    }
+  },
+  "clusters": {
+    "auto/security-insecure_random": {
+      "name": "auto/security-insecure_random",
+      "description": "Fix 5 security issues",
+      "issue_ids": [
+        "security::app.js::security::insecure_random::app.js::2547",
+        "security::app.js::security::insecure_random::app.js::6711",
+        "security::app.js::security::insecure_random::app.js::6788",
+        "security::app.js::security::insecure_random::app.js::6866",
+        "security::app.js::security::insecure_random::app.js::6994"
+      ],
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "updated_at": "2026-12-14T14:27:00+00:00",
+      "auto": true,
+      "cluster_key": "detector::security::insecure_random",
+      "action": "review and fix security issues",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "manual_fix",
+      "execution_policy": "planned_only"
+    },
+    "auto/test_coverage-untested_critical": {
+      "name": "auto/test_coverage-untested_critical",
+      "description": "Fix 5 test coverage issues",
+      "issue_ids": [
+        "test_coverage::app.js::untested_critical",
+        "test_coverage::next/library.js::untested_critical",
+        "test_coverage::scripts/check.js::untested_critical",
+        "test_coverage::perf.js::untested_critical"
+      ],
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "updated_at": "2026-12-14T14:27:00+00:00",
+      "auto": true,
+      "cluster_key": "detector::test_coverage::untested_critical",
+      "action": "review test coverage gaps",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "refactor",
+      "execution_policy": "planned_only"
+    },
+    "auto/test_coverage-untested_module": {
+      "name": "auto/test_coverage-untested_module",
+      "description": "Fix 6 test coverage issues",
+      "issue_ids": [
+        "test_coverage::next/keys.js::untested_module",
+        "test_coverage::teacher-applications.js::untested_module",
+        "test_coverage::functions/push.js::untested_module",
+        "test_coverage::sw.js::untested_module",
+        "test_coverage::next/shell.js::untested_module",
+        "test_coverage::functions/gas.js::untested_module"
+      ],
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "updated_at": "2026-12-14T14:27:00+00:00",
+      "auto": true,
+      "cluster_key": "detector::test_coverage::untested_module",
+      "action": "review test coverage gaps",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "refactor",
+      "execution_policy": "planned_only"
+    },
+    "auto/initial-review": {
+      "name": "auto/initial-review",
+      "description": "Initial review of 20 unscored subjective dimensions",
+      "issue_ids": [],
+      "created_at": "2026-12-14T14:27:00+00:00",
+      "updated_at": "2026-12-14T14:27:00+00:00",
+      "auto": true,
+      "cluster_key": "subjective::unscored",
+      "action": "desloppify review --prepare --dimensions abstraction_fitness,ai_generated_debt,api_surface_coherence,authorization_consistency,contract_coherence,convention_outlier,cross_module_architecture,dependency_health,design_coherence,error_consistency,high_level_elegance,incomplete_migration,initialization_coupling,logic_clarity,low_level_elegance,mid_level_elegance,naming_quality,package_organization,test_strategy,type_safety",
+      "execution_status": "review",
+      "user_modified": false,
+      "action_type": "manual_fix",
+      "execution_policy": "planned_only"
+    }
+  },
+  "superseded": {},
+  "promoted_ids": [],
+  "plan_start_scores": {
+    "strict": 14.2,
+    "overall": 14.2,
+    "objective": 56.7,
+    "verified": 56.7
+  },
+  "refresh_state": {
+    "_subjective_migration_pruned": true,
+    "lifecycle_phase": "plan",
+    "subjective_review_completed_at_scan_count": 2
+  },
+  "execution_log": [
+    {
+      "timestamp": "2026-12-14T14:27:00+00:00",
+      "action": "sync_subjective",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "changes": true
+      }
+    },
+    {
+      "timestamp": "2026-12-14T14:27:00+00:00",
+      "action": "auto_cluster",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "changes": true
+      }
+    },
+    {
+      "timestamp": "2026-12-14T14:27:00+00:00",
+      "action": "sync_lifecycle_phase",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "phase": "review_initial"
+      }
+    },
+    {
+      "timestamp": "2026-12-14T14:27:00+00:00",
+      "action": "seed_start_scores",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {}
+    },
+    {
+      "timestamp": "2026-12-14T14:48:40+00:00",
+      "action": "sync_subjective",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "changes": true
+      }
+    },
+    {
+      "timestamp": "2026-12-14T14:48:40+00:00",
+      "action": "review_import_sync",
+      "issue_ids": [],
+      "cluster_name": null,
+      "actor": "system",
+      "note": null,
+      "detail": {
+        "trigger": "review_import",
+        "new_ids": [
+          "review::.::holistic::abstraction_fitness::perf_in_api_layer",
+          "review::.::holistic::ai_generated_debt::copy_paste_blocks_and_stale_demo_dates",
+          "review::.::holistic::ai_generated_debt::narrating_comments_and_dead_initialisations",
+          "review::.::holistic::api_surface_coherence::ad_hoc_window_exports",
+          "review::.::holistic::authorization_consistency::gas_proxy_unauthenticated",
+          "review::.::holistic::contract_coherence::backend_action_lists_handsynced",
+          "review::.::holistic::contract_coherence::cache_bust_versions_drift",
+          "review::.::holistic::contract_coherence::unguarded_vs_guarded_global_contract",
+          "review::.::holistic::convention_outlier::es_version_and_strictness_mix",
+          "review::.::holistic::convention_outlier::inline_onclick_in_generated_markup",
+          "review::.::holistic::cross_module_architecture::window_global_coupling",
+          "review::.::holistic::dependency_health::hardcoded_external_endpoints",
+          "review::.::holistic::dependency_health::vendored_libs_unversioned_undeclared_dev_dep",
+          "review::.::holistic::design_coherence::tab_switch_ladder",
+          "review::.::holistic::error_consistency::empty_catch_swallow",
+          "review::.::holistic::high_level_elegance::app_js_monolith",
+          "review::.::holistic::high_level_elegance::readme_stale",
+          "review::.::holistic::incomplete_migration::legacy_next_dual_ui",
+          "review::.::holistic::initialization_coupling::import_time_side_effects",
+          "review::.::holistic::logic_clarity::error_kind_by_message_regex",
+          "review::.::holistic::logic_clarity::gaok_replay_click_trick",
+          "review::.::holistic::logic_clarity::tab_visibility_ladder_and_own_chain",
+          "review::.::holistic::low_level_elegance::string_concat_templates",
+          "review::.::holistic::mid_level_elegance::duplicated_modal_implementations",
+          "review::.::holistic::mid_level_elegance::duplicated_small_helpers",
+          "review::.::holistic::naming_quality::cryptic_and_shadowed_names",
+          "review::.::holistic::naming_quality::inconsistent_name_style_across_files",
+          "review::.::holistic::package_organization::flat_root_layout",
+          "review::.::holistic::test_strategy::no_unit_tests_app",
+          "review::.::holistic::type_safety::implicit_backend_contract"
+        ],
+        "added_to_queue": [
+          "review::.::holistic::abstraction_fitness::perf_in_api_layer",
+          "review::.::holistic::ai_generated_debt::copy_paste_blocks_and_stale_demo_dates",
+          "review::.::holistic::ai_generated_debt::narrating_comments_and_dead_initialisations",
+          "review::.::holistic::api_surface_coherence::ad_hoc_window_exports",
+          "review::.::holistic::authorization_consistency::gas_proxy_unauthenticated",
+          "review::.::holistic::contract_coherence::backend_action_lists_handsynced",
+          "review::.::holistic::contract_coherence::cache_bust_versions_drift",
+          "review::.::holistic::contract_coherence::unguarded_vs_guarded_global_contract",
+          "review::.::holistic::convention_outlier::es_version_and_strictness_mix",
+          "review::.::holistic::convention_outlier::inline_onclick_in_generated_markup",
+          "review::.::holistic::cross_module_architecture::window_global_coupling",
+          "review::.::holistic::dependency_health::hardcoded_external_endpoints",
+          "review::.::holistic::dependency_health::vendored_libs_unversioned_undeclared_dev_dep",
+          "review::.::holistic::design_coherence::tab_switch_ladder",
+          "review::.::holistic::error_consistency::empty_catch_swallow",
+          "review::.::holistic::high_level_elegance::app_js_monolith",
+          "review::.::holistic::high_level_elegance::readme_stale",
+          "review::.::holistic::incomplete_migration::legacy_next_dual_ui",
+          "review::.::holistic::initialization_coupling::import_time_side_effects",
+          "review::.::holistic::logic_clarity::error_kind_by_message_regex",
+          "review::.::holistic::logic_clarity::gaok_replay_click_trick",
+          "review::.::holistic::logic_clarity::tab_visibility_ladder_and_own_chain",
+          "review::.::holistic::low_level_elegance::string_concat_templates",
+          "review::.::holistic::mid_level_elegance::duplicated_modal_implementations",
+          "review::.::holistic::mid_level_elegance::duplicated_small_helpers",
+          "review::.::holistic::naming_quality::cryptic_and_shadowed_names",
+          "review::.::holistic::naming_quality::inconsistent_name_style_across_files",
+          "review::.::holistic::package_organization::flat_root_layout",
+          "review::.::holistic::test_strategy::no_unit_tests_app",
+          "review::.::holistic::type_safety::implicit_backend_contract"
+        ],
+        "workflow_injected_ids": [],
+        "triage_injected": false,
+        "triage_injected_ids": [],
+        "triage_deferred": false,
+        "diff_new": 30,
+        "diff_reopened": 0,
+        "diff_auto_resolved": 0,
+        "stale_pruned_from_queue": [],
+        "covered_subjective_pruned_from_queue": [
+          "subjective::abstraction_fitness",
+          "subjective::ai_generated_debt",
+          "subjective::api_surface_coherence",
+          "subjective::authorization_consistency",
+          "subjective::contract_coherence",
+          "subjective::convention_outlier",
+          "subjective::cross_module_architecture",
+          "subjective::dependency_health",
+          "subjective::design_coherence",
+          "subjective::error_consistency",
+          "subjective::high_level_elegance",
+          "subjective::incomplete_migration",
+          "subjective::initialization_coupling",
+          "subjective::logic_clarity",
+          "subjective::low_level_elegance",
+          "subjective::mid_level_elegance",
+          "subjective::naming_quality",
+          "subjective::package_organization",
+          "subjective::test_strategy",
+          "subjective::type_safety"
+        ],
+        "covered_subjective": [
+          "subjective::abstraction_fitness",
+          "subjective::ai_generated_debt",
+          "subjective::api_surface_coherence",
+          "subjective::authorization_consistency",
+          "subjective::contract_coherence",
+          "subjective::convention_outlier",
+          "subjective::cross_module_architecture",
+          "subjective::dependency_health",
+          "subjective::design_coherence",
+          "subjective::error_consistency",
+          "subjective::high_level_elegance",
+          "subjective::incomplete_migration",
+          "subjective::initialization_coupling",
+          "subjective::logic_clarity",
+          "subjective::low_level_elegance",
+          "subjective::mid_level_elegance",
+          "subjective::naming_quality",
+          "subjective::package_organization",
+          "subjective::test_strategy",
+          "subjective::type_safety"
+        ],
+        "stale_sync_injected": [
+          "subjective::abstraction_fitness",
+          "subjective::ai_generated_debt",
+          "subjective::api_surface_coherence",
+          "subjective::authorization_consistency",
+          "subjective::contract_coherence",
+          "subjective::convention_outlier",
+          "subjective::cross_module_architecture",
+          "subjective::dependency_health",
+          "subjective::design_coherence",
+          "subjective::error_consistency",
+          "subjective::high_level_elegance",
+          "subjective::incomplete_migration",
+          "subjective::initialization_coupling",
+          "subjective::logic_clarity",
+          "subjective::low_level_elegance",
+          "subjective::mid_level_elegance",
+          "subjective::naming_quality",
+          "subjective::package_organization",
+          "subjective::test_strategy",
+          "subjective::type_safety"
+        ],
+        "stale_sync_pruned": [],
+        "auto_cluster_changes": 0,
+        "import_scores_injected": [],
+        "import_scores_pruned": [],
+        "sync_status": "synced",
+        "sync_message": null
+      }
+    }
+  ],
+  "epic_triage_meta": {},
+  "commit_log": [],
+  "uncommitted_issues": [],
+  "commit_tracking_branch": null,
+  "scan_count_at_plan_start": 1
+}

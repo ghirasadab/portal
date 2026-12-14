@@ -1,0 +1,20 @@
+{
+  "session_id": "ext_20261214_144514_75545c6f",
+  "status": "submitted",
+  "runner": "claude",
+  "created_at": "2026-12-14T14:45:14+00:00",
+  "expires_at": "2026-12-15T14:45:14+00:00",
+  "ttl_hours": 24,
+  "token": "c7deee04bf19b9e82db6cbc28a823ac3",
+  "attest": "I validated this review was completed without awareness of overall score and is unbiased.",
+  "packet_path": "/home/user/w/portal/.desloppify/review_packets/holistic_packet_20261214_144514.json",
+  "blind_packet_path": "/home/user/w/portal/.desloppify/review_packet_blind.json",
+  "packet_sha256": "4ecdd5c391c131266b597c7a165874cc2b5b9476aa649bbebae69efece70337e",
+  "template_path": "/home/user/w/portal/.desloppify/external_review_sessions/ext_20261214_144514_75545c6f/review_result.template.json",
+  "launch_prompt_path": "/home/user/w/portal/.desloppify/external_review_sessions/ext_20261214_144514_75545c6f/claude_launch_prompt.md",
+  "instructions_path": "/home/user/w/portal/.desloppify/external_review_sessions/ext_20261214_144514_75545c6f/reviewer_instructions.md",
+  "expected_output_path": "/home/user/w/portal/.desloppify/external_review_sessions/ext_20261214_144514_75545c6f/review_result.json",
+  "submitted_at": "2026-12-14T14:48:41+00:00",
+  "submitted_input_file": ".desloppify/external_review_sessions/ext_20261214_144514_75545c6f/review_result.json",
+  "submitted_canonical_file": "/home/user/w/portal/.desloppify/external_review_sessions/ext_20261214_144514_75545c6f/canonical_import_20261214_144840.json"
+}

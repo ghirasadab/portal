@@ -54,7 +54,7 @@ window.openTeacherLibrary = function (box, token, demo) {
   async function call(op, data) {
     data = data || new FormData();
     data.set("action", "ghiras_library"); data.set("op", op); data.set("token", token);
-    const r = await fetch("https://ghiras-adab.com/wp-admin/admin-ajax.php", { method: "POST", body: data, credentials: "omit", cache: "no-store" });
+    const r = await fetch((window.PORTAL_SITE || "https://ghiras-adab.com") + "/wp-admin/admin-ajax.php", { method: "POST", body: data, credentials: "omit", cache: "no-store" });
     if (r.ok && op === "file" && (r.headers.get("Content-Type") || "").startsWith("application/octet-stream")) return r.blob();
     const j = await r.json().catch(() => null);
     if (!r.ok || !j || typeof j !== "object" || j.error || op === "file") throw new Error(j && j.error || "تعذّر الاتصال بمكتبة الموقع.");

@@ -1,0 +1,548 @@
+{
+ "session": {
+  "id": "ext_20261214_144514_75545c6f",
+  "token": "c7deee04bf19b9e82db6cbc28a823ac3"
+ },
+ "assessments": {
+  "naming_quality": 55,
+  "logic_clarity": 58,
+  "type_safety": 55,
+  "contract_coherence": 55,
+  "error_consistency": 50,
+  "abstraction_fitness": 42,
+  "ai_generated_debt": 58,
+  "high_level_elegance": 32,
+  "mid_level_elegance": 40,
+  "low_level_elegance": 42,
+  "cross_module_architecture": 36,
+  "initialization_coupling": 38,
+  "convention_outlier": 52,
+  "dependency_health": 72,
+  "test_strategy": 40,
+  "api_surface_coherence": 48,
+  "authorization_consistency": 62,
+  "incomplete_migration": 50,
+  "package_organization": 42,
+  "design_coherence": 32
+ },
+ "dimension_notes": {
+  "cross_module_architecture": "Runtime wiring is by global namespace: config.js sets window.PORTAL_API, demo.js/teacher-applications.js/next/shell.js communicate with app.js via window.GA_ROUTES, window.openTeacherLibrary, window.PORTAL_DEMO, window.gaApi; script load order in index.html is the only dependency declaration. app.js (9722 lines, 89% of LOC) is a hub.",
+  "high_level_elegance": "One 9.7k-line IIFE contains auth, API client, perf instrumentation, router, and every admin/teacher feature (evals, finance, invoices, councils, library). README file table is stale (omits next/, perf.js, teacher-applications.js, sw.js, functions/, deployment-patches).",
+  "design_coherence": "Giant file with mixed responsibilities; very long string-concatenated render functions (evListRender ~line 5000), ~580 inner functions, and per-tab show/hide ladders (app.js ~7790-7810) that should be data-driven.",
+  "error_consistency": "api() wraps failures into Error with Arabic messages and retry flags (good), but ~38 empty catch blocks and many .catch(function(){}) swallow errors; localStorage failures fall back to window.__tok inconsistently. functions/gas.js has empty catch.",
+  "test_strategy": "scripts/check.js does real work (syntax check of every JS file, reference check for both HTML pages, ban on native dialogs, vendor lazy-load guard, playwright smoke of ?demo=admin/sub/1 when playwright is installed) and dup-guard.test.js tests backend logic, but no unit tests cover app.js logic and playwright is optional so smoke may silently skip.",
+  "dependency_health": "No package manager. html2canvas 1.4.1 and JSZip 3.10.1 carry version headers, but qrcode.min.js and FileSaver.min.js carry none; vendored files are loaded lazily via gaLib (good, enforced by scripts/check.js). playwright is an undeclared optional dev dependency. Manual cache-bust query strings are hand-edited in two HTML pages and have drifted (shell.js v=20261208-tc vs v=20261210-library). Same-origin Cloudflare function and external ghiras-adab.com WordPress endpoints are hard-coded in four files.",
+  "initialization_coupling": "Import-time side effects everywhere: IIFE reads localStorage at top (NAV), attaches listeners on #tEval at load, next/shell.js regroups DOM and prepends nodes at load; behavior depends on script order and on window globals set by earlier scripts.",
+  "incomplete_migration": "Dual UI: legacy portal (legacyNav, data-legacy-tab) and next/ shell coexist; next/shell.js monkey-patches the legacy DOM (regroup, injects legacyNav). deployment-patches/*.patch are un-applied backend patches kept in repo.",
+  "package_organization": "Flat root with all main JS (app.js, demo.js, perf.js, teacher-applications.js, config.js, sw.js) plus next/ and functions/. No src/ split; app.js not decomposed.",
+  "abstraction_fitness": "Helpers like $, esc, api, mkDialog are valuable, but HTML-building helpers (evIn/evSel/evTa) are tiny positional-arg string builders; no component abstraction so markup is duplicated across hundreds of concatenations.",
+  "low_level_elegance": "Dense one-liners, deeply chained string concatenation, long lines (>200 chars), nested try/catch inline; var-only ES5 style used consistently.",
+  "mid_level_elegance": "Seams: seven independently implemented modal/dialog mechanisms (gaDialog, fillAsk, dupAsk, mkDialog, openAvailability, showCalendarEvent, evbRegistration) mixing overlay divs and <dialog>; four copies of the Arabic month list; three/four copies of safe-localStorage helpers; three copies of the family/student search filter; CSS injected from JS in at least 8 places. Glue between legacy nav, shell.js regroup and app.js tab ladder is heavy.",
+  "authorization_consistency": "Token in URL ?t= persisted to localStorage and stripped from URL (good); authorization is server-side in Apps Script and not visible here. functions/gas.js proxy has an allowlist of script IDs (good) but is not auth-gated. Client-side gating via hidden attributes only.",
+  "naming_quality": "Feature-prefix convention is consistent (ev*, mk*, pf*, z*), but names are terse and Arabic-domain-coded (hs, zLn, zBal, TEV, MRD, WLD, r.o/r.a/r.b/r.q/r.s/r.ac/r.ap/r.ic in perf records), the same name is reused for different things (save at app.js:1242 and 7016; st for style at 489 and status at 1516; q declared twice in demo.js:383,394), and sessionsWord (app.js:565) vs hs (app.js:3122) are near-duplicates with unrelated names. next/library.js uses clear descriptive names, showing the outlier.",
+  "logic_clarity": "After reading app.js in ~12 spread chunks plus demo/perf/shell: much logic is readable but depends on module-level flags (NAV_DONE/NAV_APPLY, GA_PASS/GA_LAST re-click trick in gaOk), error kinds are inferred by regex-matching Arabic message text (app.js:264), tab visibility is a 40-line if-ladder (app.js:7784-7815), and several functions shadow outer names (save, key, q).",
+  "type_safety": "Plain JS, no JSDoc or checks; data shape contracts with the backend are implicit (r.item, r.warn, r.alreadyAbsent).",
+  "contract_coherence": "Contracts between modules are implicit and partly drifted: window.GA_ROUTES / openTeacherLibrary / gaPerf / gaApi / PORTAL_DEMO are undocumented globals; app.js:4674 calls openTeacherLibrary unguarded while app.js:7806 guards it with typeof; API_READ/API_LONG/API_HEAVY regex lists (app.js:219-228) must be hand-synced with the Apps Script backend; SERVER_NEED (app.js:1643) is a manual date contract; README file table is stale.",
+  "api_surface_coherence": "api(action,payload) is a single uniform entry, but returns shapes vary per action and globals on window are an ad hoc public surface (gaApi, gaPerf, copyAndSendWa, downloadCardImg, printInvCard, openTeacherLibrary).",
+  "convention_outlier": "app.js/demo.js/perf.js/shell.js are ES5 (var, function expressions, IIFE with use strict). Outliers: next/library.js is entirely ES2017+ (const, arrows, async/await, no use strict, assigns a global directly); app.js itself switches to Array.from/flatMap/Object.fromEntries/async inside calendar and invoice code (app.js:4731-4757, 9532-9598); inline onclick= attributes calling window globals (app.js:9522-9524) while everything else uses addEventListener/data-attributes; teacher-applications.js:67 uses an English comment where the rest is Arabic; scripts/check.js uses const/arrow.",
+  "ai_generated_debt": "Many comments are useful why-comments, but invoice card builder narrates its own markup (app.js:9435-9518), demo.js contains dead initialisations overwritten a few lines later (demo.js:408-416), seven near-identical try/ok(Promise.reject(e)) dispatch lines (demo.js:549-554), and copy-pasted blocks for modals/search lists suggest generate-then-paste growth."
+ },
+ "dimension_judgment": {},
+ "context_updates": {},
+ "issues": [
+  {
+   "dimension": "high_level_elegance",
+   "identifier": "app_js_monolith",
+   "summary": "app.js is a 9722-line single IIFE (89% of code) mixing auth, API client, perf probe, router, and every feature",
+   "related_files": [
+    "app.js"
+   ],
+   "evidence": [
+    "app.js:2 opens (function(){ and closes at 9722",
+    "~578 inner functions",
+    "perf instrumentation at ~290-450 inside api layer"
+   ],
+   "suggestion": "Split into feature modules (nav, api, evals, finance, councils, invoices) loaded in order, or as ES modules; move perf out of the API client.",
+   "confidence": "high"
+  },
+  {
+   "dimension": "cross_module_architecture",
+   "identifier": "window_global_coupling",
+   "summary": "Modules coordinate via window globals and script order",
+   "related_files": [
+    "app.js",
+    "config.js",
+    "demo.js",
+    "next/shell.js",
+    "next/library.js",
+    "teacher-applications.js"
+   ],
+   "evidence": [
+    "window.GA_ROUTES (next/shell.js) read in app.js:22",
+    "window.openTeacherLibrary check app.js:7806",
+    "window.PORTAL_DEMO",
+    "window.gaApi/gaPerf"
+   ],
+   "suggestion": "Introduce one explicit namespace object (e.g. window.GA) with a documented registry, or ES modules with imports.",
+   "confidence": "high"
+  },
+  {
+   "dimension": "error_consistency",
+   "identifier": "empty_catch_swallow",
+   "summary": "About 38 empty catch blocks and silent .catch(function(){}) hide failures",
+   "related_files": [
+    "app.js",
+    "functions/gas.js",
+    "sw.js",
+    "next/keys.js",
+    "next/shell.js"
+   ],
+   "evidence": [
+    "app.js:48,57,97,110,511",
+    "app.js:909 .catch(function(){})",
+    "functions/gas.js catch(e){}"
+   ],
+   "suggestion": "Replace with a small safeStorage helper for localStorage and log or surface non-storage errors.",
+   "confidence": "high"
+  },
+  {
+   "dimension": "test_strategy",
+   "identifier": "no_unit_tests_app",
+   "summary": "No automated tests of app.js logic; only syntax check and demo smoke",
+   "related_files": [
+    "scripts/check.js",
+    "app.js"
+   ],
+   "evidence": [
+    "scripts/check.js:1-60",
+    "only dup-guard.test.js tests logic and it targets a backend patch"
+   ],
+   "suggestion": "Extract pure functions (navHash/navParse, date/money helpers, api retry) and add node tests; run check.js in CI.",
+   "confidence": "high"
+  },
+  {
+   "dimension": "design_coherence",
+   "identifier": "tab_switch_ladder",
+   "summary": "Per-tab visibility handled with repeated if-ladders instead of a table",
+   "related_files": [
+    "app.js"
+   ],
+   "evidence": [
+    "app.js:7795-7810 pairs of $('aX').hidden = t !== 'x'; if (t==='x') loadX()"
+   ],
+   "suggestion": "Use a tab registry {id, panel, load} iterated once.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "low_level_elegance",
+   "identifier": "string_concat_templates",
+   "summary": "Large views built by string concatenation with positional helper args and >200-char lines",
+   "related_files": [
+    "app.js"
+   ],
+   "evidence": [
+    "evListRender/evOpen app.js:5000-5060 evIn/evSel/evTa",
+    "350 innerHTML uses"
+   ],
+   "suggestion": "Use template-literal builders or small DOM helpers; centralize escaping.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "initialization_coupling",
+   "identifier": "import_time_side_effects",
+   "summary": "Import-time DOM mutation and listener binding depend on script order",
+   "related_files": [
+    "next/shell.js",
+    "app.js"
+   ],
+   "evidence": [
+    "next/shell.js:regroup() reorders nav at load and injects #legacyNav",
+    "app.js:~5058 $('tEval') && addEventListener at load"
+   ],
+   "suggestion": "Expose init() functions called once from a single bootstrap after DOMContentLoaded.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "incomplete_migration",
+   "identifier": "legacy_next_dual_ui",
+   "summary": "Legacy portal and next/ shell coexist, with next patching legacy DOM",
+   "related_files": [
+    "next/shell.js",
+    "index.html",
+    "next/index.html",
+    "app.js"
+   ],
+   "evidence": [
+    "legacyNav/data-legacy-tab in app.js:71 and shell.js",
+    "next/shell.js loaded from root index.html"
+   ],
+   "suggestion": "Decide cut-over, remove legacy tab paths, or document the intended coexistence.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "high_level_elegance",
+   "identifier": "readme_stale",
+   "summary": "README file table omits next/, perf.js, teacher-applications.js, sw.js, functions/, scripts/, deployment-patches/",
+   "related_files": [
+    "README.md"
+   ],
+   "evidence": [
+    "README.md file table lists only 6 files"
+   ],
+   "suggestion": "Update README structure and architecture notes.",
+   "confidence": "high"
+  },
+  {
+   "dimension": "package_organization",
+   "identifier": "flat_root_layout",
+   "summary": "All primary scripts at repo root; deployment-patches (.patch files) and unrelated backend .gs in the portal repo",
+   "related_files": [
+    "app.js",
+    "demo.js",
+    "perf.js",
+    "teacher-applications.js",
+    "deployment-patches"
+   ],
+   "evidence": [
+    "root has 6 JS files and style.css",
+    "deployment-patches/*.patch"
+   ],
+   "suggestion": "Move scripts under js/ (or src/) and backend patches to a separate repo or docs.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "abstraction_fitness",
+   "identifier": "perf_in_api_layer",
+   "summary": "Perf measurement threaded through api() makes the core client hard to read",
+   "related_files": [
+    "app.js",
+    "perf.js",
+    "functions/gas.js"
+   ],
+   "evidence": [
+    "app.js:290-450 PERF.openSet/pxh/pxFail inside the fetch chain",
+    "functions/gas.js is measurement-only"
+   ],
+   "suggestion": "Wrap api() with a perf decorator loaded only when ?perf is set.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "authorization_consistency",
+   "identifier": "gas_proxy_unauthenticated",
+   "summary": "Pages Function proxy /gas forwards POSTs with only a script-ID allowlist and no rate limit or origin check",
+   "related_files": [
+    "functions/gas.js"
+   ],
+   "evidence": [
+    "functions/gas.js ALLOW list and onRequestPost"
+   ],
+   "suggestion": "Check Origin and add rate limiting, or disable in production.",
+   "confidence": "low"
+  },
+  {
+   "dimension": "api_surface_coherence",
+   "identifier": "ad_hoc_window_exports",
+   "summary": "Public functions exposed on window with inconsistent naming (copyAndSendWa, downloadCardImg, printInvCard, gaApi)",
+   "related_files": [
+    "app.js"
+   ],
+   "evidence": [
+    "app.js:9532,9580,9651"
+   ],
+   "suggestion": "Use event delegation or a single namespaced export object.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "type_safety",
+   "identifier": "implicit_backend_contract",
+   "summary": "Backend response shapes are implicit; no JSDoc typedefs or runtime validation",
+   "related_files": [
+    "app.js"
+   ],
+   "evidence": [
+    "app.js ~5090 r.item, r.warn, r.alreadyAbsent consumed with no shape check"
+   ],
+   "suggestion": "Add JSDoc typedefs per action and use // @ts-check.",
+   "confidence": "low"
+  },
+  {
+   "dimension": "logic_clarity",
+   "identifier": "error_kind_by_message_regex",
+   "summary": "Failure category (timeout/network/error) is decided by regex-matching localized Arabic error text, and retry flags are set ad hoc on Error objects",
+   "related_files": [
+    "app.js"
+   ],
+   "evidence": [
+    "app.js:264 fin(e && e.name === 'AbortError' ? 'to' : /مهلة|لم يصل رد/.test(String(e && e.message)) ? 'to' : /تعذّر الاتصال/.test(...) ? 'net' : 'err')",
+    "app.js:422-430 the same categories are created a few lines earlier as new Error(<Arabic text>) with .retry = true set as an expando",
+    "app.js:3104 BUSY: prefix parsed from error text in stSend; demo.js:627 mirrors the same string-protocol style with a 'DUP:' prefix"
+   ],
+   "suggestion": "Create errors with a machine-readable kind (e.g. err.kind = 'timeout'|'net'|'server' and err.retry) in apiFetch and have the perf recorder and stSend read err.kind instead of matching translated message text; keep message strings purely for display.",
+   "confidence": "high"
+  },
+  {
+   "dimension": "logic_clarity",
+   "identifier": "gaok_replay_click_trick",
+   "summary": "gaOk() returns false immediately and later re-dispatches the last captured click/change/submit event, making confirm control flow non-local and order-dependent",
+   "related_files": [
+    "app.js"
+   ],
+   "evidence": [
+    "app.js:477-483 capture-phase listeners store GA_LAST for click/change/submit",
+    "app.js:529-543 gaOk returns false, shows dialog, then on confirm sets GA_PASS=true and re-clicks/re-submits last.target",
+    "callers such as app.js:4518, 6253, 7261, 7279 use 'if (!gaOk(...)) return;' and silently rely on the replay"
+   ],
+   "suggestion": "Make confirmations promise-based (gaConfirm(msg).then(...)) at the call sites that need it, or at minimum document the contract and replace the GA_PASS flag with a one-shot token so a stale flag cannot approve an unrelated later action.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "logic_clarity",
+   "identifier": "tab_visibility_ladder_and_own_chain",
+   "summary": "Admin tab switching is a ~35-line sequence of per-tab hidden/load statements plus a hand-maintained 15-way OR chain deciding which tabs are 'own'",
+   "related_files": [
+    "app.js",
+    "next/shell.js"
+   ],
+   "evidence": [
+    "app.js:7784 var own = t === 'arch' || t === 'evals' || ... || t === 'notifs' (15 terms)",
+    "app.js:7785-7815 repeated '$(\"aX\").hidden = t !== \"x\"; if (t === \"x\") loadX()' pairs",
+    "next/shell.js:9 ROUTES and next/shell.js:14-20 GROUPS list the same tab ids a third and fourth time"
+   ],
+   "suggestion": "Define one registry [{id, panel, group, route, load, own}] and drive the click handler, shell.js nav grouping and hash routes from it; adding a tab then touches one line.",
+   "confidence": "high"
+  },
+  {
+   "dimension": "naming_quality",
+   "identifier": "cryptic_and_shadowed_names",
+   "summary": "Names are terse or reused for unrelated things: save() defined twice, st/key/q reused with different meaning, one-letter perf record fields, near-duplicate helpers with unrelated names",
+   "related_files": [
+    "app.js",
+    "demo.js",
+    "perf.js"
+   ],
+   "evidence": [
+    "app.js:1242 function save(overwrite, noWa) and app.js:7016 function save(form, action, data) shadows it inside pfBindFamily",
+    "app.js:489 var st = style element vs app.js:1516 var key/st = status node; demo.js:383 and demo.js:394 both 'var q' in DEMO_PF; demo.js:364 var key shadows the key() date helper defined at demo.js:15",
+    "app.js:565 sessionsWord(n) and app.js:3122 hs(n) implement the same Arabic count phrase",
+    "perf.js:18-22 and app.js:390-391 record keys o,a,b,q,s,sa,ap,ac,tr,ic,icm,gap,j,tmo with no legend outside comments",
+    "app.js:3131-3133 zLn, zBal, zCls; app.js:561 var M"
+   ],
+   "suggestion": "Rename the inner save to saveFamilyForm, delete hs in favour of sessionsWord (extend it for non-integers), give perf record fields readable names (outcome, action, browserMs, queueMs, serverMs) with a one-place legend, and rename generic locals that shadow outer helpers.",
+   "confidence": "high"
+  },
+  {
+   "dimension": "naming_quality",
+   "identifier": "inconsistent_name_style_across_files",
+   "summary": "Module-level naming style differs between files: SCREAMING abbreviations in app.js/demo.js, descriptive camelCase in next/library.js and teacher-applications.js",
+   "related_files": [
+    "app.js",
+    "demo.js",
+    "next/library.js",
+    "teacher-applications.js"
+   ],
+   "evidence": [
+    "demo.js:21,57,114,166 DATA, WLD, MRD, EVGD, DEMO_PF vs next/library.js:4-8 levels, allLevels, sections, kinds, accepts, demoItems",
+    "app.js:11 NAV_DONE/NAV_APPLY/NAV_SUBS vs teacher-applications.js:6-7 launchSequence, accessPending, lastAccessCheck",
+    "app.js:477 GA_LAST/GA_PASS/GA_STYLE vs app.js:5069 TEVG vs app.js:6274 PF_LV"
+   ],
+   "suggestion": "Adopt one rule (descriptive camelCase for variables, UPPER_CASE only for true constants) and apply it opportunistically when files are touched; start by renaming the demo.js state objects (waitlistDemo, monthlyReportsDemo, groupRequestsDemo).",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "contract_coherence",
+   "identifier": "unguarded_vs_guarded_global_contract",
+   "summary": "Cross-file globals are used with inconsistent assumptions: openTeacherLibrary is called unguarded in one place and typeof-guarded in another; gaPerf/gaApi are required by perf.js but only conditionally created",
+   "related_files": [
+    "app.js",
+    "next/library.js",
+    "next/shell.js",
+    "perf.js",
+    "index.html",
+    "next/index.html"
+   ],
+   "evidence": [
+    "app.js:4674 window.openTeacherLibrary($('tLibrary'), ...) with no guard vs app.js:7806 typeof window.openTeacherLibrary === 'function'",
+    "index.html:326-330 (root page) does not load next/library.js at all while next/index.html:341 does",
+    "perf.js:5-6 'var P = window.gaPerf; if (!P) return;' silently no-ops; app.js:445-447 sets window.gaApi only inside perfOpen",
+    "app.js:22-23 reads window.GA_ROUTES set by next/shell.js, which loads after app.js (index.html:329-330), so navTabName/navTabId fall back to raw ids if called before shell.js runs"
+   ],
+   "suggestion": "Document the window contract in one header comment (name, owner file, load order, optional/required) and use the same guard everywhere, or replace the globals with a single window.GA = {routes, library, perf, api} registered by each script.",
+   "confidence": "high"
+  },
+  {
+   "dimension": "contract_coherence",
+   "identifier": "backend_action_lists_handsynced",
+   "summary": "Frontend hard-codes which backend actions are reads, heavy, long, or preview-allowed via regexes and a manual SERVER_NEED date; nothing verifies they match the Apps Script server",
+   "related_files": [
+    "app.js",
+    "demo.js"
+   ],
+   "evidence": [
+    "app.js:219-220 API_READ and API_LONG are 60+ and 20 action names in two regexes",
+    "app.js:226-228 API_HEAVY, API_MID; app.js:236 PREVIEW_READ is a third list",
+    "app.js:1641-1643 'اجعل API_BUILD_ في Api.gs وSERVER_NEED هنا بالتاريخ نفسه' – manual two-repo sync",
+    "demo.js:546-692 re-implements the backend response shapes a fourth time, with no shared schema"
+   ],
+   "suggestion": "Have the backend return action metadata via the existing ping/init response (kind: read|long|heavy) and fall back to these lists only if missing; add a check.js test asserting every action called in app.js appears in a single actions table.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "contract_coherence",
+   "identifier": "cache_bust_versions_drift",
+   "summary": "Hand-edited ?v= cache-bust strings differ between the two entry pages for the same script, and perf.js is loaded with a hard-coded v=9",
+   "related_files": [
+    "index.html",
+    "next/index.html",
+    "app.js"
+   ],
+   "evidence": [
+    "index.html:330 next/shell.js?v=20261208-tc vs next/index.html:344 shell.js?v=20261210-library",
+    "app.js:447 perf.js?v=9 (unrelated scheme from 20261213-fee2 style used elsewhere)",
+    "index.html:326-329 and next/index.html:339-343 each repeat config.js/demo.js/teacher-applications.js/app.js versions"
+   ],
+   "suggestion": "Generate versions from a single constant or content hash in a build/check step (scripts/check.js can already read both pages) and fail the check when the pages disagree.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "dependency_health",
+   "identifier": "vendored_libs_unversioned_undeclared_dev_dep",
+   "summary": "Vendored third-party libraries have no manifest; two have no embedded version, and the smoke test depends on an undeclared optional playwright install",
+   "related_files": [
+    "vendor/qrcode.min.js",
+    "vendor/FileSaver.min.js",
+    "vendor/html2canvas.min.js",
+    "vendor/jszip.min.js",
+    "scripts/check.js"
+   ],
+   "evidence": [
+    "vendor/html2canvas.min.js header says 1.4.1 and vendor/jszip.min.js says 3.10.1, but vendor/qrcode.min.js and vendor/FileSaver.min.js begin directly with code and carry no version or licence header",
+    "no package.json/lockfile in repo root; scripts/check.js:~48 try { require('playwright') } catch { console.log('تخطّي الفتح التجريبي') } silently skips the only runtime test",
+    "app.js:7 GA_LIBS maps names to /vendor paths without integrity or version"
+   ],
+   "suggestion": "Add vendor/README (or VERSIONS.json) listing name, version, licence, source URL and sha256 for each file, add a minimal package.json with playwright as devDependency and an npm test script, and make check.js fail (not skip) when run in CI.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "dependency_health",
+   "identifier": "hardcoded_external_endpoints",
+   "summary": "The WordPress site origin and endpoints are hard-coded in several files instead of coming from config.js",
+   "related_files": [
+    "app.js",
+    "next/library.js",
+    "teacher-applications.js",
+    "index.html",
+    "config.js"
+   ],
+   "evidence": [
+    "next/library.js:57 https://ghiras-adab.com/wp-admin/admin-ajax.php",
+    "teacher-applications.js:4-5 endpoint and source origin",
+    "app.js:7055 and app.js:9469 wp-content/uploads URLs; index.html:33",
+    "config.js holds only PORTAL_API and PORTAL_GOOGLE_ID"
+   ],
+   "suggestion": "Add window.PORTAL_SITE = 'https://ghiras-adab.com' (and endpoint paths) to config.js and read it from the four consumers so staging and the production origin can be swapped in one place.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "ai_generated_debt",
+   "identifier": "narrating_comments_and_dead_initialisations",
+   "summary": "Comments that restate adjacent markup, and values initialised then immediately overwritten, read as generated boilerplate",
+   "related_files": [
+    "app.js",
+    "demo.js"
+   ],
+   "evidence": [
+    "app.js:9435 '// صفوف الطلاب', 9445 '// ملخص مالي', 9466 '// هيدر بلوجو', 9477 '// شريط الاستهلاك', 9481 '// جدول الطلاب', 9487 '// ملخص', 9518 '// فوتر' each label the HTML line below",
+    "app.js:9654-9663 '// جمع كل الـ CSS', '// نسخة من الكارد بدون فوتر'",
+    "demo.js:408-414 r.name, r.age, r.active, r.courses, r.teachers built as literals then overwritten at demo.js:415-416"
+   ],
+   "suggestion": "Delete comments that only restate the next line (keep the why-comments, which are good elsewhere) and remove the overwritten literals in DEMO_PF pfStudent, building r once from demoStudent()/demoCourses().",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "ai_generated_debt",
+   "identifier": "copy_paste_blocks_and_stale_demo_dates",
+   "summary": "Near-identical blocks were pasted rather than abstracted, and demo data mixes computed dates with frozen 2026 dates",
+   "related_files": [
+    "demo.js",
+    "app.js"
+   ],
+   "evidence": [
+    "demo.js:549-554 six lines of try { return ok(Object.assign({ok:true}, DEMO_X(p))) } catch (e) { return ok(Promise.reject(e)); } differing only by regex and function; demo.js:630 repeats the pattern for the wl* actions",
+    "demo.js:285 hard-coded 'من أول الشهر 2026-12-01' / '2026-12-09' while today is computed at demo.js:12; demo.js:20 date '2026-10-18'; demo.js:52-63 fixed Oct/Nov dates",
+    "app.js:3225-3228 and 3286-3289 duplicate the same family search filter (famHits at 3286 is never reused at 3225)"
+   ],
+   "suggestion": "Replace the dispatch lines with a table [{re, fn}] and a single wrapper; derive demo dates from today; reuse famHits in the zf search handler.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "convention_outlier",
+   "identifier": "es_version_and_strictness_mix",
+   "summary": "next/library.js is modern ES (const/let, arrows, async/await) with no 'use strict', while the rest is ES5 with 'use strict', and app.js mixes both inside itself",
+   "related_files": [
+    "next/library.js",
+    "app.js",
+    "teacher-applications.js",
+    "perf.js"
+   ],
+   "evidence": [
+    "next/library.js:2-8,54,64,176 const/let, arrow functions, async/await, assigns window.openTeacherLibrary at top level without an IIFE or 'use strict'",
+    "app.js:3 'use strict' and var/function style throughout, yet app.js:4731-4757 uses Object.fromEntries, Array.from, flatMap, findIndex and app.js:9532-9598 uses async/await",
+    "teacher-applications.js:67 English comment amid Arabic comments; app.js:9656 'function(sheet)' without the space used everywhere else"
+   ],
+   "suggestion": "Pick one baseline (the code already needs ES2017 for dialog/async, so move to const/let + arrows or add an ESLint config enforcing ES5) and wrap library.js in the same strict IIFE as the other scripts.",
+   "confidence": "medium"
+  },
+  {
+   "dimension": "convention_outlier",
+   "identifier": "inline_onclick_in_generated_markup",
+   "summary": "Invoice cards use inline onclick attributes that depend on window globals, while every other view uses addEventListener with data- attributes",
+   "related_files": [
+    "app.js"
+   ],
+   "evidence": [
+    "app.js:9522-9524 onclick=\"copyAndSendWa(idx, this)\", onclick=\"downloadCardImg(...)\", onclick=\"printInvCard(this)\"",
+    "app.js:9532,9580,9651 these three functions are exported on window solely for those attributes",
+    "app.js:7700-7706 and 4643 show the delegated data-attribute convention used elsewhere"
+   ],
+   "suggestion": "Render data-inv-action=\"wa|img|print\" data-idx and add one delegated click listener; drop the three window exports and keep functions private.",
+   "confidence": "high"
+  },
+  {
+   "dimension": "mid_level_elegance",
+   "identifier": "duplicated_modal_implementations",
+   "summary": "Seven separately built modal/dialog mechanisms with their own focus handling, Escape handling and injected CSS",
+   "related_files": [
+    "app.js",
+    "next/library.js",
+    "teacher-applications.js"
+   ],
+   "evidence": [
+    "app.js:485 gaDialog (overlay div, custom focus trap, injected #gaDlg CSS)",
+    "app.js:3002 fillAsk and app.js:3034 dupAsk (overlay div with inline style, own Escape handling in dupAsk only)",
+    "app.js:8824-8839 mkDialog (overlay div, another injected #mkDlg style block duplicating #gaDlg rules)",
+    "app.js:4706 showCalendarEvent, 5278 evbRegistration, 7067 openAvailability, teacher-applications.js:104 use native <dialog> with their own wiring"
+   ],
+   "suggestion": "Build one small openModal({title, body, actions, onClose}) on <dialog> (focus return and Escape for free) and re-implement gaDialog, fillAsk, dupAsk and mkDialog on top of it, deleting the duplicated CSS.",
+   "confidence": "high"
+  },
+  {
+   "dimension": "mid_level_elegance",
+   "identifier": "duplicated_small_helpers",
+   "summary": "Month names, safe-localStorage access and fuzzy list filters are re-implemented in several places",
+   "related_files": [
+    "app.js",
+    "demo.js",
+    "perf.js",
+    "next/shell.js"
+   ],
+   "evidence": [
+    "Arabic month list at app.js:561, app.js:3111 (MONTHS_AR), app.js:6210 (PF_MONTHS), demo.js:13",
+    "try{localStorage}catch wrappers: app.js:298 ls, 361 logRead, 452 getToken, 5193 viewCacheGet, perf.js:170-171 lsg/lss and perf.js:179, next/shell.js:70,133",
+    "student/family fuzzy filters at app.js:3137, 3225, 3288",
+    "app.js:464 esc and perf.js:8 esc, app.js:5 $ and perf.js:7, shell.js:4 duplicate tiny helpers"
+   ],
+   "suggestion": "Create one shared util block (MONTHS_AR, store.get/set/remove, esc, $, searchHits(list, q)) loaded first, and have app.js, perf.js, demo.js and shell.js use it.",
+   "confidence": "high"
+  }
+ ]
+}

@@ -1,0 +1,274 @@
+{
+  "assessments": {
+    "naming_quality": 58,
+    "logic_clarity": 62,
+    "type_safety": 55,
+    "contract_coherence": 58,
+    "error_consistency": 50,
+    "abstraction_fitness": 42,
+    "ai_generated_debt": 60,
+    "high_level_elegance": 32,
+    "mid_level_elegance": 40,
+    "low_level_elegance": 42,
+    "cross_module_architecture": 36,
+    "initialization_coupling": 38,
+    "convention_outlier": 55,
+    "dependency_health": 78,
+    "test_strategy": 38,
+    "api_surface_coherence": 48,
+    "authorization_consistency": 62,
+    "incomplete_migration": 50,
+    "package_organization": 42,
+    "design_coherence": 32
+  },
+  "dimension_notes": {
+    "cross_module_architecture": "Runtime wiring is by global namespace: config.js sets window.PORTAL_API, demo.js/teacher-applications.js/next/shell.js communicate with app.js via window.GA_ROUTES, window.openTeacherLibrary, window.PORTAL_DEMO, window.gaApi; script load order in index.html is the only dependency declaration. app.js (9722 lines, 89% of LOC) is a hub.",
+    "high_level_elegance": "One 9.7k-line IIFE contains auth, API client, perf instrumentation, router, and every admin/teacher feature (evals, finance, invoices, councils, library). README file table is stale (omits next/, perf.js, teacher-applications.js, sw.js, functions/, deployment-patches).",
+    "design_coherence": "Giant file with mixed responsibilities; very long string-concatenated render functions (evListRender ~line 5000), ~580 inner functions, and per-tab show/hide ladders (app.js ~7790-7810) that should be data-driven.",
+    "error_consistency": "api() wraps failures into Error with Arabic messages and retry flags (good), but ~38 empty catch blocks and many .catch(function(){}) swallow errors; localStorage failures fall back to window.__tok inconsistently. functions/gas.js has empty catch.",
+    "test_strategy": "Only scripts/check.js (syntax, ref existence, playwright smoke of demo mode) and a DupGuard.gs vm test; no unit tests for app.js logic (routing/nav hash, api retry, money/finance), no CI test of functions/.",
+    "dependency_health": "No package manager; four vendored libs lazily loaded via gaLib (nice, guarded by check.js). Vendored versions not pinned/documented; playwright is an undeclared optional dev dep.",
+    "initialization_coupling": "Import-time side effects everywhere: IIFE reads localStorage at top (NAV), attaches listeners on #tEval at load, next/shell.js regroups DOM and prepends nodes at load; behavior depends on script order and on window globals set by earlier scripts.",
+    "incomplete_migration": "Dual UI: legacy portal (legacyNav, data-legacy-tab) and next/ shell coexist; next/shell.js monkey-patches the legacy DOM (regroup, injects legacyNav). deployment-patches/*.patch are un-applied backend patches kept in repo.",
+    "package_organization": "Flat root with all main JS (app.js, demo.js, perf.js, teacher-applications.js, config.js, sw.js) plus next/ and functions/. No src/ split; app.js not decomposed.",
+    "abstraction_fitness": "Helpers like $, esc, api, mkDialog are valuable, but HTML-building helpers (evIn/evSel/evTa) are tiny positional-arg string builders; no component abstraction so markup is duplicated across hundreds of concatenations.",
+    "low_level_elegance": "Dense one-liners, deeply chained string concatenation, long lines (>200 chars), nested try/catch inline; var-only ES5 style used consistently.",
+    "mid_level_elegance": "Seams between legacy and next shell, demo.js mock backend and api(), and perf proxy are glue-heavy; navigation state (NAV, PF_STACK, hash) coordinated through shared module state.",
+    "authorization_consistency": "Token in URL ?t= persisted to localStorage and stripped from URL (good); authorization is server-side in Apps Script and not visible here. functions/gas.js proxy has an allowlist of script IDs (good) but is not auth-gated. Client-side gating via hidden attributes only.",
+    "naming_quality": "Heavily abbreviated names (TEV, STU, PF_STACK, evOpen, mrCollect, tcaSave, NAV_APPLY) with Arabic comments; consistent prefix convention per feature, but cryptic to newcomers.",
+    "logic_clarity": "Mostly straightforward; state flags (NAV_DONE/NAV_APPLY, dataOk/shown) make control flow hard to verify; some redundant try/catch around pure expressions.",
+    "type_safety": "Plain JS, no JSDoc or checks; data shape contracts with the backend are implicit (r.item, r.warn, r.alreadyAbsent).",
+    "contract_coherence": "Mostly honored; README and function comments drift (README says app.js is page logic; /gas proxy documented as measurement-only). Global exports window.copyAndSendWa etc. not declared anywhere.",
+    "api_surface_coherence": "api(action,payload) is a single uniform entry, but returns shapes vary per action and globals on window are an ad hoc public surface (gaApi, gaPerf, copyAndSendWa, downloadCardImg, printInvCard, openTeacherLibrary).",
+    "convention_outlier": "Function-style ES5 IIFE consistently; sw.js/functions use different style (ES modules in functions/gas.js, const in scripts). Minor.",
+    "ai_generated_debt": "Comments are mostly why-oriented (Arabic); few restating comments. Some defensive try/catch around trivial code."
+  },
+  "dimension_judgment": {},
+  "context_updates": {},
+  "issues": [
+    {
+      "dimension": "high_level_elegance",
+      "identifier": "app_js_monolith",
+      "summary": "app.js is a 9722-line single IIFE (89% of code) mixing auth, API client, perf probe, router, and every feature",
+      "related_files": [
+        "app.js"
+      ],
+      "evidence": [
+        "app.js:2 opens (function(){ and closes at 9722",
+        "~578 inner functions",
+        "perf instrumentation at ~290-450 inside api layer"
+      ],
+      "suggestion": "Split into feature modules (nav, api, evals, finance, councils, invoices) loaded in order, or as ES modules; move perf out of the API client.",
+      "confidence": "high"
+    },
+    {
+      "dimension": "cross_module_architecture",
+      "identifier": "window_global_coupling",
+      "summary": "Modules coordinate via window globals and script order",
+      "related_files": [
+        "app.js",
+        "config.js",
+        "demo.js",
+        "next/shell.js",
+        "next/library.js",
+        "teacher-applications.js"
+      ],
+      "evidence": [
+        "window.GA_ROUTES (next/shell.js) read in app.js:22",
+        "window.openTeacherLibrary check app.js:7806",
+        "window.PORTAL_DEMO",
+        "window.gaApi/gaPerf"
+      ],
+      "suggestion": "Introduce one explicit namespace object (e.g. window.GA) with a documented registry, or ES modules with imports.",
+      "confidence": "high"
+    },
+    {
+      "dimension": "error_consistency",
+      "identifier": "empty_catch_swallow",
+      "summary": "About 38 empty catch blocks and silent .catch(function(){}) hide failures",
+      "related_files": [
+        "app.js",
+        "functions/gas.js",
+        "sw.js",
+        "next/keys.js",
+        "next/shell.js"
+      ],
+      "evidence": [
+        "app.js:48,57,97,110,511",
+        "app.js:909 .catch(function(){})",
+        "functions/gas.js catch(e){}"
+      ],
+      "suggestion": "Replace with a small safeStorage helper for localStorage and log or surface non-storage errors.",
+      "confidence": "high"
+    },
+    {
+      "dimension": "test_strategy",
+      "identifier": "no_unit_tests_app",
+      "summary": "No automated tests of app.js logic; only syntax check and demo smoke",
+      "related_files": [
+        "scripts/check.js",
+        "app.js"
+      ],
+      "evidence": [
+        "scripts/check.js:1-60",
+        "only dup-guard.test.js tests logic and it targets a backend patch"
+      ],
+      "suggestion": "Extract pure functions (navHash/navParse, date/money helpers, api retry) and add node tests; run check.js in CI.",
+      "confidence": "high"
+    },
+    {
+      "dimension": "design_coherence",
+      "identifier": "tab_switch_ladder",
+      "summary": "Per-tab visibility handled with repeated if-ladders instead of a table",
+      "related_files": [
+        "app.js"
+      ],
+      "evidence": [
+        "app.js:7795-7810 pairs of $('aX').hidden = t !== 'x'; if (t==='x') loadX()"
+      ],
+      "suggestion": "Use a tab registry {id, panel, load} iterated once.",
+      "confidence": "medium"
+    },
+    {
+      "dimension": "low_level_elegance",
+      "identifier": "string_concat_templates",
+      "summary": "Large views built by string concatenation with positional helper args and >200-char lines",
+      "related_files": [
+        "app.js"
+      ],
+      "evidence": [
+        "evListRender/evOpen app.js:5000-5060 evIn/evSel/evTa",
+        "350 innerHTML uses"
+      ],
+      "suggestion": "Use template-literal builders or small DOM helpers; centralize escaping.",
+      "confidence": "medium"
+    },
+    {
+      "dimension": "initialization_coupling",
+      "identifier": "import_time_side_effects",
+      "summary": "Import-time DOM mutation and listener binding depend on script order",
+      "related_files": [
+        "next/shell.js",
+        "app.js"
+      ],
+      "evidence": [
+        "next/shell.js:regroup() reorders nav at load and injects #legacyNav",
+        "app.js:~5058 $('tEval') && addEventListener at load"
+      ],
+      "suggestion": "Expose init() functions called once from a single bootstrap after DOMContentLoaded.",
+      "confidence": "medium"
+    },
+    {
+      "dimension": "incomplete_migration",
+      "identifier": "legacy_next_dual_ui",
+      "summary": "Legacy portal and next/ shell coexist, with next patching legacy DOM",
+      "related_files": [
+        "next/shell.js",
+        "index.html",
+        "next/index.html",
+        "app.js"
+      ],
+      "evidence": [
+        "legacyNav/data-legacy-tab in app.js:71 and shell.js",
+        "next/shell.js loaded from root index.html"
+      ],
+      "suggestion": "Decide cut-over, remove legacy tab paths, or document the intended coexistence.",
+      "confidence": "medium"
+    },
+    {
+      "dimension": "high_level_elegance",
+      "identifier": "readme_stale",
+      "summary": "README file table omits next/, perf.js, teacher-applications.js, sw.js, functions/, scripts/, deployment-patches/",
+      "related_files": [
+        "README.md"
+      ],
+      "evidence": [
+        "README.md file table lists only 6 files"
+      ],
+      "suggestion": "Update README structure and architecture notes.",
+      "confidence": "high"
+    },
+    {
+      "dimension": "package_organization",
+      "identifier": "flat_root_layout",
+      "summary": "All primary scripts at repo root; deployment-patches (.patch files) and unrelated backend .gs in the portal repo",
+      "related_files": [
+        "app.js",
+        "demo.js",
+        "perf.js",
+        "teacher-applications.js",
+        "deployment-patches"
+      ],
+      "evidence": [
+        "root has 6 JS files and style.css",
+        "deployment-patches/*.patch"
+      ],
+      "suggestion": "Move scripts under js/ (or src/) and backend patches to a separate repo or docs.",
+      "confidence": "medium"
+    },
+    {
+      "dimension": "abstraction_fitness",
+      "identifier": "perf_in_api_layer",
+      "summary": "Perf measurement threaded through api() makes the core client hard to read",
+      "related_files": [
+        "app.js",
+        "perf.js",
+        "functions/gas.js"
+      ],
+      "evidence": [
+        "app.js:290-450 PERF.openSet/pxh/pxFail inside the fetch chain",
+        "functions/gas.js is measurement-only"
+      ],
+      "suggestion": "Wrap api() with a perf decorator loaded only when ?perf is set.",
+      "confidence": "medium"
+    },
+    {
+      "dimension": "authorization_consistency",
+      "identifier": "gas_proxy_unauthenticated",
+      "summary": "Pages Function proxy /gas forwards POSTs with only a script-ID allowlist and no rate limit or origin check",
+      "related_files": [
+        "functions/gas.js"
+      ],
+      "evidence": [
+        "functions/gas.js ALLOW list and onRequestPost"
+      ],
+      "suggestion": "Check Origin and add rate limiting, or disable in production.",
+      "confidence": "low"
+    },
+    {
+      "dimension": "api_surface_coherence",
+      "identifier": "ad_hoc_window_exports",
+      "summary": "Public functions exposed on window with inconsistent naming (copyAndSendWa, downloadCardImg, printInvCard, gaApi)",
+      "related_files": [
+        "app.js"
+      ],
+      "evidence": [
+        "app.js:9532,9580,9651"
+      ],
+      "suggestion": "Use event delegation or a single namespaced export object.",
+      "confidence": "medium"
+    },
+    {
+      "dimension": "type_safety",
+      "identifier": "implicit_backend_contract",
+      "summary": "Backend response shapes are implicit; no JSDoc typedefs or runtime validation",
+      "related_files": [
+        "app.js"
+      ],
+      "evidence": [
+        "app.js ~5090 r.item, r.warn, r.alreadyAbsent consumed with no shape check"
+      ],
+      "suggestion": "Add JSDoc typedefs per action and use // @ts-check.",
+      "confidence": "low"
+    }
+  ],
+  "provenance": {
+    "kind": "blind_review_batch_import",
+    "blind": true,
+    "runner": "claude",
+    "session_id": "ext_20261214_144514_75545c6f",
+    "created_at": "2026-12-14T14:46:11+00:00",
+    "packet_path": "/home/user/w/portal/.desloppify/review_packet_blind.json",
+    "packet_sha256": "4ecdd5c391c131266b597c7a165874cc2b5b9476aa649bbebae69efece70337e"
+  }
+}
