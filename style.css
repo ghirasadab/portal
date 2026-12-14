@@ -444,3 +444,4 @@ html.ga-dark .admin-note, html.ga-dark .mr-info.admin-note { background: #3b3210
 .mk-here .mk-here-row span { flex: 1 1 200px; min-width: 0; }
 .ev-report-name .ev-sum-basic { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-weight: 400; font-size: 13.5px; color: var(--ink); }
 .ev-report-name .ev-sum-basic b { color: var(--muted); font-weight: 600; }
+.ev-row .ev-basic b { color: var(--ink); font-weight: 600; }
