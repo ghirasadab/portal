@@ -94,7 +94,7 @@
         top = PF_STACK[PF_STACK.length - 1];
         if (!($("pfWrap") && top && top[0] === st.pf[0] && top[1] === st.pf[1])) { PF_STACK.length = 0; pfOpen(st.pf[0], st.pf[1]); }
       }
-    } catch (e) {}
+    } catch (e) { warnQuiet("applyNav", e); }
     NAV_APPLY = false;
   }
   window.addEventListener("popstate", function (e) {
@@ -357,6 +357,8 @@
   })();
   window.gaPerf = PERF;
   // سجل الأخطاء والبطء: آخر 20 حدثًا على الجهاز، يُفتح بالنقر ثلاث مرات على الشعار أو Ctrl+Alt+L
+  // تسجيل صامت في الكونسول للأخطاء التي نتجاوزها عمدًا، حتى لا تضيع أسبابها عند التتبّع
+  function warnQuiet(where, e) { try { console.warn("[portal] " + where, e); } catch (x) {} }
   var LOG_KEY = "ga-errlog";
   function logRead() { try { return JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); } catch (e) { return []; } }
   function logAdd(kind, action, secs, note) {
@@ -677,7 +679,7 @@
   }
   function setDataOk(v) {
     dataOk = v; if (v) { confirmFail = false; staleArmed = false; staleBar(null); }
-    if (D && unit && !saving && !lastSaved && $("save")) { try { resetSave(); } catch (x) {} }
+    if (D && unit && !saving && !lastSaved && $("save")) { try { resetSave(); } catch (x) { warnQuiet("resetSave", x); } }
   }
   function load(month, keepUnitKey) {
     $("loading").hidden = false;
@@ -719,7 +721,7 @@
   }
   // تنبيهات رئيسية المعلم («لم يُسجَّل وانتهت مهلته» و«لم يُحدَّد موعد تعويضه») تُحسب من D،
   // فتُعاد كلما تغيّر D: عند وصول بيانات الخادم بعد النسخة المحفوظة، وبعد كل حفظ.
-  function thRefresh() { if (THM && $("tHome") && !$("tHome").hidden) { try { renderTHome(false); } catch (e) {} } }
+  function thRefresh() { if (THM && $("tHome") && !$("tHome").hidden) { try { renderTHome(false); } catch (e) { warnQuiet("renderTHome", e); } } }
   // بعد الحفظ تُحدَّث النسخة المحفوظة على الجهاز، حتى لا يفتح المعلم البورتال لاحقًا على جدول قبل التسجيل
   function initCacheTouch() {
     if (!D || D.admin || D.adminHome || asTeacher || previewTeacher) return;
@@ -4271,7 +4273,7 @@
     if (!b) return;
     b.click();
     var fill = function () {
-      try { stMode("new"); } catch (x) {}
+      try { stMode("new"); } catch (x) { warnQuiet("stMode", x); }
       if ($("snName")) $("snName").value = e.name;
       if ($("snPhone")) $("snPhone").value = e.phone;
     };
@@ -8822,7 +8824,7 @@
   }
   function mkAfterChange() {
     renderUnits();
-    if (THM && $("tHome") && !$("tHome").hidden) { try { renderTHome(false); } catch (e) {} }
+    if (THM && $("tHome") && !$("tHome").hidden) { try { renderTHome(false); } catch (e) { warnQuiet("renderTHome", e); } }
     if (unit && !$("form").hidden && $("sendBox").hidden) openUnit(unit, true);
   }
   // نافذة تحديد الموعد أو تعديله. o = { u, postDate, x (موعد قائم للتعديل) }
@@ -9572,7 +9574,7 @@
           if (err && err.name === "AbortError") return done(oldText);
         }
       }
-      try { await gaLib("filesaver"); saveAs(blob, file.name); } catch (err) {}
+      try { await gaLib("filesaver"); saveAs(blob, file.name); } catch (err) { warnQuiet("saveAs", err); }
       openWa();
       done("⚠ لم تُنسخ الصورة، فحُفظت في جهازك. أرفقها من المعرض");
     } catch (e) {

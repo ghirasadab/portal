@@ -12,6 +12,10 @@ for (const f of js) {
   catch (e) { fail("syntax " + f + "\n" + String(e.stderr || e.message).slice(0, 400)); }
 }
 
+// 1ب) اختبار دوال app.js الخالصة (التنسيق والتطبيع)
+try { cp.execFileSync(process.execPath, [path.join(__dirname, "app-pure.test.js")], { stdio: "pipe" }); ok("دوال app.js الخالصة"); }
+catch (e) { fail("دوال app.js الخالصة\n" + String(e.stdout || "").slice(-400) + String(e.stderr || e.message).slice(0, 600)); }
+
 // 2) كل ملف تشير إليه الصفحتان موجود
 for (const page of ["index.html", "next/index.html"]) {
   const html = fs.readFileSync(path.join(root, page), "utf8");
