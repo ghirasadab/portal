@@ -1327,11 +1327,15 @@
     $("sendBox").hidden = false;
     var hasReport = !!res.reportSaved;
     var opened = false;
-    if (waWin && hasReport) { try { waWin.location.href = "https://wa.me/?text=" + encodeURIComponent(waText()); opened = true; } catch (x) {} }
-    else if (waWin) { try { waWin.close(); } catch (x) {} }
-    waWin = null;
-    $("savedLine").textContent = !hasReport ? "✓ سُجّل المجلس في جدولك." :
-      opened ? "✓ سُجّل المجلس، وحُفظ التقرير، وفُتح واتساب بنصه. اختر مجموعة الأسرة واضغط إرسال." : "✓ سُجّل المجلس وحُفظ التقرير. اضغط «إرسال التقرير إلى واتساب».";
+    var w = waWin; waWin = null;
+    $("savedLine").textContent = !hasReport ? "✓ سُجّل المجلس في جدولك." : "✓ سُجّل المجلس وحُفظ التقرير. اضغط «إرسال التقرير إلى واتساب».";
+    if (w && hasReport) {
+      // نسخ النص ثم فتح واتساب بلا نص (الإيموجي تتلف إن مرّت في رابط wa.me)
+      copyText(waText()).then(function (ok) {
+        if (!ok) { try { w.close(); } catch (x) {} return; }
+        try { w.location.href = "https://wa.me/"; $("savedLine").textContent = "✓ سُجّل المجلس، وحُفظ التقرير، ونُسخ نصه. افتح مجموعة الأسرة في واتساب والصق النص ثم أرسل."; } catch (x) {}
+      });
+    } else if (w) { try { w.close(); } catch (x) {} }
     $("wa").hidden = !hasReport; $("copy").hidden = !hasReport;
     $("wa").textContent = opened ? "فتح واتساب مرة أخرى" : "إرسال التقرير إلى واتساب";
     if (hasReport && !opened) $("wa").focus();
@@ -1595,7 +1599,14 @@
     try { localStorage.setItem("ga-theme", dark ? "dark" : "light"); } catch (e) {}
   });
   $("wa").addEventListener("click", function () {
-    window.open("https://wa.me/?text=" + encodeURIComponent(waText()), "_blank", "noopener");
+    // نسخ النص أولًا ثم فتح واتساب بلا نص: الإيموجي تتلف إن مرّت في الرابط
+    var t = waText();
+    copyText(t).then(function (ok) {
+      window.open("https://wa.me/" + (ok ? "" : "?text=" + encodeURIComponent(t)), "_blank", "noopener");
+      var b = $("wa"), old = b.textContent;
+      if (ok) b.textContent = "✓ نُسخ النص، الصقه في واتساب";
+      setTimeout(function () { b.textContent = old; }, 4000);
+    });
   });
   $("copy").addEventListener("click", function () {
     var t = waText();
@@ -1603,6 +1614,13 @@
     if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function () { fallbackCopy(t); done(); });
     else { fallbackCopy(t); done(); }
   });
+  function copyText(t) {
+    return new Promise(function (res) {
+      var fb = function () { fallbackCopy(t); res(true); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { res(true); }, fb);
+      else fb();
+    });
+  }
   function fallbackCopy(t) {
     var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select();
     try { document.execCommand("copy"); } catch (e) {}
