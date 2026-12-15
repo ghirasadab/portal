@@ -5277,11 +5277,13 @@
     var up = wait.filter(function (x) { return !x.past; }).reverse(), late = wait.filter(function (x) { return x.past; }).slice(0, 20);
     var row = function (x) {
       return '<div class="ev-row" data-evb="' + esc(x.id) + '"><div><button type="button" class="link-btn" data-evb-registration="' +
-        esc(x.id) + '" title="فتح استمارة التسجيل">' + esc(x.name) + "</button> " + (x.past ? '<span class="ev-pill warn">لم يُكتب التقرير</span>' : '<span class="ev-pill mut">قادم</span>') +
+        esc(x.id) + '" title="فتح استمارة التسجيل">' + esc(x.name) + "</button> " + (x.confirmed === false ? '<span class="ev-pill warn">بانتظار التأكيد</span> ' : "") + (x.past ? '<span class="ev-pill warn">لم يُكتب التقرير</span>' : '<span class="ev-pill mut">قادم</span>') +
         '<div class="note">' + esc([x.age, x.gender, x.course].filter(Boolean).join(" · ")) + "</div>" +
         '<div class="note ev-basic"><b>ولي الأمر:</b> ' + esc(x.parent || "غير مسجّل") + ' · <b>الدولة:</b> ' + esc(x.country || "غير مسجّلة") + (x.heard ? ' · <b>كيف عرفونا:</b> ' + esc(x.heard) + (x.heardWho ? " (" + esc(x.heardWho) + ")" : "") : "") + "</div>" +
-        '<div class="note">' + pfTeacherLink(x.teacher, x.teacher || "بلا معلم") + " — " + esc(x.slot || "بلا موعد") + (x.notified ? " · أُبلغ المعلم" : x.teacher ? " · لم يُبلَّغ بعد" : "") + "</div></div>" +
-        '<div class="ev-acts" style="flex-direction:column;align-items:flex-end;gap:4px"><button type="button" class="link-btn" data-evbedit="' + esc(x.id) + '">تغيير المعلم أو الموعد</button>' +
+        '<div class="note">' + pfTeacherLink(x.teacher, x.teacher || "بلا معلم") + " — " + esc(x.slot || "بلا موعد") + (x.confirmed === false ? " · لم يصل إلى المعلم حتى تؤكّده" : x.notified ? " · أُبلغ المعلم" : x.teacher ? " · لم يُبلَّغ بعد" : "") + "</div></div>" +
+        '<div class="ev-acts" style="flex-direction:column;align-items:flex-end;gap:8px">' +
+        (x.confirmed === false && x.teacher && x.start ? '<button type="button" class="primary small" style="width:auto" data-evbconfirm="' + esc(x.id) + '">تأكيد التقييم</button>' : "") +
+        '<button type="button" class="link-btn" data-evbedit="' + esc(x.id) + '">تغيير المعلم أو الموعد</button>' +
         '<button type="button" class="link-btn btn-danger" data-evbcancel="' + esc(x.id) + '">إلغاء التقييم</button></div></div>';
     };
     var rowGone = function (x) {
@@ -5400,6 +5402,15 @@
     var ed = e.target.closest("[data-evbedit]");
     if (ed) { var x = EVB.list.filter(function (y) { return y.id === ed.getAttribute("data-evbedit"); })[0]; $("evbForm").innerHTML = evbFormHtml(x); $("evbForm").scrollIntoView({ block: "nearest" }); return; }
     if (e.target.closest("[data-evbclose]")) { $("evbForm").innerHTML = ""; return; }
+    var cf = e.target.closest("[data-evbconfirm]");
+    if (cf) {
+      cf.disabled = true; cf.textContent = "جارٍ التأكيد…";
+      api("evConfirm", { id: cf.getAttribute("data-evbconfirm") }).then(function (r) {
+        loadEvBooked();
+        showMsg("✓ أُكِّد التقييم وصار ظاهرًا للمعلم" + (r.mailed ? "، وأُبلغ بالبريد." : ".\n⚠ لم يُرسل البريد للمعلم (لا بريد مسجَّل له أو مضى الموعد)."), !!r.mailed);
+      }).catch(function (e2) { cf.disabled = false; cf.textContent = "تأكيد التقييم"; showMsg("⚠ " + e2.message, false); });
+      return;
+    }
     var cn = e.target.closest("[data-evbcancel]");
     if (cn) { var xc = EVB.list.filter(function (y) { return y.id === cn.getAttribute("data-evbcancel"); })[0]; if (!xc) return;
       $("evbForm").innerHTML = evbCancelHtml(xc); $("evbForm").scrollIntoView({ block: "nearest" }); $("evbWhy") && $("evbWhy").focus(); return; }
