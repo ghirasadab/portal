@@ -799,6 +799,7 @@
     // مواعيد الكالندر غير المرتبطة بمجلس، والتقييمات
     var extra = (dayEvents(dateKey) || []).filter(function (e) { return !e.unitKey; }).map(function (e) {
       if (e.kind === "eval") return '<li class="cal-ev" data-eval="' + esc(e.name) + '"><div><div class="nm">تقييم: ' + esc(e.name) + '</div><div class="mt"><b class="tm">' + esc(fmtTime(e.from)) + '</b> — اضغط لكتابة التقييم</div></div><span class="ev-ic">📝</span></li>';
+      if (e.kind === "general") return '<li class="cal-ev muted"><div><div class="nm">' + esc(e.title) + '</div><div class="mt"><b class="tm">' + esc(fmtTime(e.from)) + "</b> — موعد عام من الإدارة، وقته محجوز فلا تضع فيه مجالس</div></div></li>";
       var course = /دورة|دوره/.test(e.title || ""), tc = course ? tcMatch(e.title) : null;
       if (tc) return '<li class="cal-ev" tabindex="0" data-tc-ev="' + esc(tc.id) + '"><div><div class="nm">' + esc(e.title) + '</div><div class="mt"><b class="tm">' + esc(fmtTime(e.from)) + "</b> — دورة: " + numf(tc.done) + " من " + numf(tc.total) + "، اضغط لتسجيل الحضور</div></div></li>";
       return '<li class="cal-ev muted"><div><div class="nm">' + esc(e.title) + '</div><div class="mt"><b class="tm">' + esc(fmtTime(e.from)) + "</b> — " +
@@ -2334,17 +2335,33 @@
   (function buildHolidayTab() {
     var tabs = document.querySelector(".admin-tabs"), sp = tabs && tabs.querySelector(".spacer");
     if (!tabs) return;
-    sp.insertAdjacentHTML("beforebegin", '<button type="button" class="tab" data-atab="holidays">العطل</button>');
+    sp.insertAdjacentHTML("beforebegin", '<button type="button" class="tab" data-atab="holidays">العطل والمواعيد</button>');
     $("adminView").insertAdjacentHTML("beforeend",
-      '<div id="aHol" hidden><section class="card"><h2>العطل العامة</h2>' +
-      '<div class="note">حدّد بداية العطلة ونهايتها بالتاريخ والوقت. اليوم الذي تغطيه العطلة كاملًا يُلوَّن في جداول جميع المعلمين باللون المخصص لـ«عطلة عامة»، واليوم الذي تغطيه جزئيًا تُلوَّن فيه المجالس التي يقع موعدها في الكالندر ضمن الوقت المحدد فقط. يُلوَّن الفارغ من الخانات فقط، فلا يُمسّ أي مجلس مسجَّل.</div>' +
+      '<div id="aHol" hidden><section class="card"><h2>إبلاغ عام بالمواعيد</h2>' +
+      '<div class="field"><label for="holType">نوع الإبلاغ</label><select id="holType"><option value="holiday">عطلة عامة</option><option value="meeting">اجتماع</option><option value="meet">لقاء عام</option></select></div>' +
+      '<div class="field"><label for="holName" id="holNameLbl">اسم العطلة (اختياري)</label><input id="holName" type="text" placeholder="اسم العطلة"></div>' +
+      '<div id="holBoxHol"><div class="note">حدّد بداية العطلة ونهايتها بالتاريخ والوقت. اليوم الذي تغطيه العطلة كاملًا يُلوَّن في جداول جميع المعلمين باللون المخصص لـ«عطلة عامة»، واليوم الذي تغطيه جزئيًا تُلوَّن فيه المجالس التي يقع موعدها في الكالندر ضمن الوقت المحدد فقط. يُلوَّن الفارغ من الخانات فقط، فلا يُمسّ أي مجلس مسجَّل.</div>' +
       '<div class="row2"><div class="field"><label for="holStart">بداية العطلة</label><input id="holStart" type="datetime-local"></div>' +
-      '<div class="field"><label for="holEnd">نهاية العطلة</label><input id="holEnd" type="datetime-local"></div></div>' +
-      '<div class="min-row"><input id="holName" type="text" placeholder="اسم العطلة (اختياري)" style="flex:1;min-width:140px">' +
+      '<div class="field"><label for="holEnd">نهاية العطلة</label><input id="holEnd" type="datetime-local"></div></div></div>' +
+      '<div id="holBoxEv" hidden><div class="note">يُكتب الموعد مرة واحدة في كالندر كل معلم من الفئة المختارة فيحجز وقته، فلا يضع المعلمون فيه مجالس ولا يظهر وقته متاحًا في البحث عن موعد. إن حذفه معلم من كالندره أعاده النظام خلال دقائق، ولا يزيله إلا من يملك صلاحية العطل من هذه الصفحة.</div>' +
+      '<div class="row2"><div class="field"><label for="pubDate">التاريخ</label><input id="pubDate" type="date"></div>' +
+      '<div class="field"><label for="pubTime">الساعة</label><input id="pubTime" type="time"></div></div>' +
+      '<div class="row2"><div class="field"><label for="pubMin">المدة بالدقائق</label><input id="pubMin" type="number" min="15" max="480" step="5" value="60"></div>' +
+      '<div class="field"><label for="pubAud">يُبلَّغ به</label><select id="pubAud"></select></div></div>' +
+      '<div id="pubAudNote" class="note" style="margin:0 0 10px" hidden></div></div>' +
+      '<div class="min-row">' +
       '<button type="button" class="ghost small" id="holFull">يوم كامل</button>' +
       '<button type="button" class="primary small" id="holAdd">إضافة عطلة عامة</button></div>' +
       '<div id="holResult"></div></section>' +
-      '<section class="card"><h2>العطل المسجَّلة</h2><div id="holList"><div class="loading">جارٍ التحميل…</div></div></section></div>');
+      '<section class="card"><h2>العطل المسجَّلة</h2><div id="holList"><div class="loading">جارٍ التحميل…</div></div></section>' +
+      '<section class="card"><h2>المواعيد العامة المسجَّلة</h2><div id="pubList"><div class="loading">جارٍ التحميل…</div></div></section></div>');
+    $("holType").addEventListener("change", holTypeSync);
+    $("pubAud").addEventListener("change", pubAudNote);
+    $("pubList").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-pubdel]"); if (!b) return;
+      if (!gaOk("يُحذف الموعد العام ويُزال حدثه من كالندرات المعلمين خلال دقائق. هل تتابع؟")) return;
+      pubRun("pubEventRemove", { id: b.getAttribute("data-pubdel") }, "جارٍ حذف الموعد…");
+    });
     $("holFull").addEventListener("click", function () {
       var d = ($("holStart").value || ($("holEnd").value) || (AD && AD.today) || "").slice(0, 10);
       if (!d) return showMsg("⚠ اختر تاريخ البداية أولًا.", false);
@@ -2354,6 +2371,7 @@
       if ($("holStart").value && !$("holEnd").value) $("holEnd").value = $("holStart").value.slice(0, 10) + "T23:59";
     });
     $("holAdd").addEventListener("click", function () {
+      if ($("holType").value !== "holiday") return pubAdd();
       var st = $("holStart").value, en = $("holEnd").value;
       if (!st || !en) return showMsg("⚠ حدّد بداية العطلة ونهايتها.", false);
       if (en <= st) return showMsg("⚠ يجب أن تكون نهاية العطلة بعد بدايتها.", false);
@@ -2366,8 +2384,50 @@
       holRun(act === "remove" ? "holidayRemove" : "holidayAdd", { start: b.getAttribute("data-hs"), end: b.getAttribute("data-he") }, "جارٍ تحديث جداول المعلمين…");
     });
   })();
+  var PUB = [], PUB_AUD = [];
+  var PUB_TYPE = { meeting: "اجتماع", meet: "لقاء عام" };
+  function holTypeSync() {
+    var hol = $("holType").value === "holiday";
+    $("holBoxHol").hidden = !hol; $("holBoxEv").hidden = hol; $("holFull").hidden = !hol;
+    $("holNameLbl").textContent = hol ? "اسم العطلة (اختياري)" : "اسم الموعد";
+    $("holName").placeholder = hol ? "اسم العطلة" : "مثل: " + (PUB_TYPE[$("holType").value] === "اجتماع" ? "اجتماع الإدارة بالمعلمين" : "لقاء غراس");
+    $("holAdd").textContent = hol ? "إضافة عطلة عامة" : "إضافة " + PUB_TYPE[$("holType").value];
+    $("holResult").innerHTML = "";
+  }
+  function pubAudNote() {
+    var a = PUB_AUD.filter(function (x) { return x.label === $("pubAud").value; })[0], box = $("pubAudNote");
+    box.hidden = !(a && !a.teachers);
+    if (!box.hidden) box.textContent = "⚠ لا معلمين في هذه الفئة بعد. اكتب في عمود «مجموعة الإبلاغ» بتبويب «المعلمون» (أدب رجال أو أدب نساء أو تأسيس رجال أو تأسيس نساء) أمام كل معلم.";
+  }
+  function pubAdd() {
+    var t = $("holType").value, name = $("holName").value.trim() || PUB_TYPE[t];
+    if (!$("pubDate").value) return showMsg("⚠ حدّد تاريخ الموعد.", false);
+    if (!$("pubTime").value) return showMsg("⚠ حدّد ساعة الموعد.", false);
+    pubRun("pubEventAdd", { name: name, date: $("pubDate").value, time: $("pubTime").value, minutes: $("pubMin").value, audience: $("pubAud").value }, "جارٍ حفظ الموعد…");
+  }
+  function pubRun(action, payload, wait) {
+    var box = $("holResult");
+    box.innerHTML = '<div class="loading">' + esc(wait) + "</div>";
+    document.querySelectorAll("#aHol button").forEach(function (b) { b.disabled = true; });
+    api(action, payload).then(function (r) {
+      box.innerHTML = '<div class="note">✓ ' + (action === "pubEventRemove" ? "حُذف الموعد، ويُزال من كالندرات المعلمين خلال دقائق." :
+        (r.already ? "الموعد مسجَّل من قبل." : "حُفظ الموعد، ويصل كالندر " + numf(r.teachers) + " معلمًا خلال دقائق.")) + "</div>";
+      loadHolidays();
+    }).catch(function (e) { box.innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; })
+      .then(function () { document.querySelectorAll("#aHol button").forEach(function (b) { b.disabled = false; }); });
+  }
+  function renderPub() {
+    var sel = $("pubAud"), cur = sel.value;
+    sel.innerHTML = PUB_AUD.map(function (a) { return '<option value="' + esc(a.label) + '">' + esc(a.label) + " (" + numf(a.teachers) + ")</option>"; }).join("");
+    if (cur) sel.value = cur;
+    pubAudNote();
+    $("pubList").innerHTML = PUB.length ? PUB.map(function (x) {
+      return '<div class="inv-family-row"><span class="inv-fname">' + esc(x.name) + " — " + esc(fmtDate(x.date)) + " " + esc(fmtTime(x.time)) + " — " + numf(x.minutes) + " دقيقة — " + esc(x.audience) + '</span>' +
+        '<button type="button" class="ghost small btn-danger" data-pubdel="' + esc(x.id) + '">حذف</button></div>';
+    }).join("") : '<div class="note">لا توجد مواعيد عامة مسجَّلة.</div>';
+  }
   function loadHolidays() {
-    api("holidayList", {}).then(function (r) { HOL = r.holidays || []; renderHolidays(); })
+    api("holidayList", {}).then(function (r) { HOL = r.holidays || []; PUB = r.events || []; PUB_AUD = r.audiences || []; renderHolidays(); renderPub(); })
       .catch(function (e) { $("holList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
   }
   function renderHolidays() {
