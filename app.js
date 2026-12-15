@@ -5010,7 +5010,8 @@
       (x.state === "مسودة" ? '<p class="note" style="color:var(--warn)">هذه مسودتك المحفوظة، ولا تراها الإدارة حتى ترسلها.</p>' : "") +
       (x.state === "أُرسل" ? '<p class="note">أُرسل هذا التقرير ' + esc(x.sentAt || "") + '. يمكنك تعديله وإعادة إرساله.</p>' : "") +
       '<dl class="kv ev-info">' + info.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("") + "</dl>" +
-      (x.canMarkAbsent ? '<p><button type="button" class="ghost" data-evabsent="1">تسجيل غياب الطالب دون اعتذار</button></p>' : "") +
+      (x.canMarkAbsent ? '<p><button type="button" class="ghost" data-evabsent="1">الطالب غاب ولم يحضر التقييم (تسجيل غياب دون اعتذار)</button></p>'
+        : x.state !== "أُرسل" ? '<p class="note">إن لم يحضر الطالب فيمكنك تسجيل غيابه من هنا بعد انتهاء موعد التقييم، ويُحتسب التقييم في جدولك دون ملء التقرير.</p>' : "") +
       '<div class="row2">' + evIn("evA", "العمر", F.age || x.age) + evIn("evG", "الصف الدراسي", F.grade, "مثال: الرابع الابتدائي") + "</div>" +
       evSel("evM", "المستوى الذهني", EV_MIND, F.mind) +
       '<div class="ev-sec">المهارات اللغوية (من 1 إلى 10)</div>' +
