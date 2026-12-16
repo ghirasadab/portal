@@ -1,0 +1,27 @@
+[data-tv=tHandwriting]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4M12 21h10'/%3E%3C/svg%3E")}
+.hw{direction:rtl;text-align:right;line-height:1.65;color:var(--ink,#203729);padding-bottom:100px}
+.hw *{box-sizing:border-box}
+.hw .card{padding:clamp(12px,2vw,24px);background:var(--card,#fff);border-radius:16px}
+.hw .hwbar,.hw .hwstats{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.hw .hwstats div{flex:1 1 120px;padding:12px;background:var(--beige,#faf5ea);border-radius:12px}
+.hw b{font-size:1.15em}
+.hw .hwgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px;align-items:start}
+.hw article,.hw details{border:1px solid var(--line,#deded4);border-radius:14px;padding:12px;margin:8px 0;overflow-wrap:anywhere;min-width:0}
+.hw summary,.hw button{cursor:pointer;font-weight:bold}
+.hw h2,.hw p{margin:6px 0}
+.hw h2{margin-inline-end:auto}
+.hw button,.hw select,.hw input{font:inherit;border-radius:9px;padding:7px 10px;min-width:0;max-width:100%;background:var(--card,#fff);color:inherit;border:1px solid var(--line,#d3dbd3)}
+.hw label{display:grid;gap:4px;margin-bottom:9px}
+.hw .hwbar input,.hw .hwbar select{flex:1 1 125px}
+.hw button{font-weight:700;color:white;background:#215c36;border:0}
+.hw button:disabled{opacity:.55}
+.hw .hwbar button{background:#ecf5eb;color:#18532e}
+.hw .hwphoto,.hw .hwempty{display:grid;place-items:center;width:100%;height:185px;background:#f7f5ef;color:#575348;overflow:hidden;border-radius:10px;padding:0}
+.hw .hwempty{height:65px}
+.hw .hwphoto img{width:100%;height:185px;object-fit:contain;cursor:zoom-in}
+.hw dialog{max-width:96vw;max-height:94vh;padding:8px;border-radius:12px;border:none}
+.hw dialog img{display:block;max-width:90vw;max-height:80vh;object-fit:contain}
+.hw dialog::backdrop{background:#101710bf}
+.hw .hwtag{margin-inline-start:auto;padding:3px 9px;font-size:.82em;border-radius:14px;background:#fff0cf;color:#80500b}
+.hw .yes{background:#e0f5de;color:#215c36}.hw .no{background:#eee;color:#545454}
+.hw [role=alert]{color:#b53827}
