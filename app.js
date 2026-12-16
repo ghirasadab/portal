@@ -8839,7 +8839,20 @@
    * يُحدَّد حتى يوم 27 من الشهر ويكون قبل منتصف ليل آخر يوم فيه؛ تحديده بعد يوم 27 أو في الشهر التالي يحتاج موافقة الإدارة.
    * تسجيله مفتوح حتى نهاية يوم 27 أو 12 ساعة بعد موعده إن كان أبعد، ولا يتجاوز الساعة 2 صباح أول الشهر الجديد. */
   var MK_ON = "مجدول", MK_WAIT = "بانتظار موافقة الإدارة", MK_NO = "رفضته الإدارة";
-  function mkList() { return (D && D.makeups) || []; }
+  // تعويض محفوظ بمفتاح مجلس قديم (تحوّل المجلس من مجموعة إلى فردي أو تغيّر أعضاؤه): يُربط بالمجلس الحالي الوحيد الذي يضم كل أكواد طلابه
+  var mkMemo = { src: null, units: null, out: null };
+  function mkList() {
+    var l = (D && D.makeups) || [], us = D && D.units;
+    if (!us || !l.length) return l;
+    if (mkMemo.src === l && mkMemo.units === us) return mkMemo.out;
+    var out = l.map(function (x) {
+      if (!x.codes || !x.codes.length || us.some(function (u) { return u.key === x.unitKey; })) return x;
+      var hit = us.filter(function (u) { var cs = u.members.map(mkCode); return x.codes.every(function (c) { return cs.indexOf(c) !== -1; }); });
+      return hit.length === 1 ? Object.assign({}, x, { unitKey: hit[0].key }) : x;
+    });
+    mkMemo = { src: l, units: us, out: out };
+    return out;
+  }
   function mkOn(key) { return mkList().filter(function (x) { return x.state === MK_ON && x.date === key; }); }
   function mkFor(u, key) { return u ? mkOn(key).filter(function (x) { return x.unitKey === u.key; })[0] || null : null; }
   function mkEnd(x) { var p = String(x.time).split(":"), m = +p[0] * 60 + +p[1] + (Number(x.mins) || 60); return ("0" + (Math.floor(m / 60) % 24)).slice(-2) + ":" + ("0" + (m % 60)).slice(-2); }
