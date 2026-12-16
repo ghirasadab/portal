@@ -2335,7 +2335,7 @@
   (function buildHolidayTab() {
     var tabs = document.querySelector(".admin-tabs"), sp = tabs && tabs.querySelector(".spacer");
     if (!tabs) return;
-    sp.insertAdjacentHTML("beforebegin", '<button type="button" class="tab" data-atab="holidays">العطل والمواعيد</button>');
+    sp.insertAdjacentHTML("beforebegin", '<button type="button" class="tab" data-atab="holidays">المواعيد العامة</button>');
     $("adminView").insertAdjacentHTML("beforeend",
       '<div id="aHol" hidden><section class="card"><h2>إبلاغ عام بالمواعيد</h2>' +
       '<div class="field"><label for="holType">نوع الإبلاغ</label><select id="holType"><option value="holiday">عطلة عامة</option><option value="meeting">اجتماع</option><option value="meet">لقاء عام</option></select></div>' +
