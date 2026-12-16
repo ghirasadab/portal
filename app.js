@@ -2354,7 +2354,17 @@
       '<button type="button" class="primary small" id="holAdd">إضافة عطلة عامة</button></div>' +
       '<div id="holResult"></div></section>' +
       '<section class="card"><h2>العطل المسجَّلة</h2><div id="holList"><div class="loading">جارٍ التحميل…</div></div></section>' +
-      '<section class="card"><h2>المواعيد العامة المسجَّلة</h2><div id="pubList"><div class="loading">جارٍ التحميل…</div></div></section></div>');
+      '<section class="card"><h2>المواعيد العامة المسجَّلة</h2><div id="pubList"><div class="loading">جارٍ التحميل…</div></div></section>' +
+      '<section class="card"><h2>تصنيف المعلمين للإبلاغ العام</h2><div class="note">اختر لكل معلم فئة أو أكثر (مثل أدب وتأسيس معًا). يصل المعلم الموعد العام الموجَّه إلى أي فئة اخترتها له، ويصله الموجَّه لكل المعلمين دائمًا. يُحفظ الاختيار فور تحديده.</div><div id="pubTeachers"></div></section></div>');
+    $("pubTeachers").addEventListener("change", function (e) {
+      var cb = e.target.closest("input[data-ptg]"); if (!cb) return;
+      var row = cb.closest("[data-pt]"), groups = [].map.call(row.querySelectorAll("input[data-ptg]:checked"), function (x) { return x.value; });
+      var boxes = row.querySelectorAll("input"), st = row.querySelector(".pt-st");
+      boxes.forEach(function (x) { x.disabled = true; }); st.textContent = "جارٍ الحفظ…";
+      api("pubTeacherGroups", { name: row.getAttribute("data-pt"), groups: groups }).then(function () { st.textContent = "✓ حُفظ"; PUB_T.forEach(function (t) { if (t.name === row.getAttribute("data-pt")) t.groups = groups; }); })
+        .catch(function (er) { st.textContent = "⚠ " + er.message; cb.checked = !cb.checked; })
+        .then(function () { boxes.forEach(function (x) { x.disabled = false; }); });
+    });
     $("holType").addEventListener("change", holTypeSync);
     $("pubAud").addEventListener("change", pubAudNote);
     $("pubList").addEventListener("click", function (e) {
@@ -2384,7 +2394,7 @@
       holRun(act === "remove" ? "holidayRemove" : "holidayAdd", { start: b.getAttribute("data-hs"), end: b.getAttribute("data-he") }, "جارٍ تحديث جداول المعلمين…");
     });
   })();
-  var PUB = [], PUB_AUD = [];
+  var PUB = [], PUB_AUD = [], PUB_T = [], PUB_GROUPS = ["أدب رجال", "أدب نساء", "تأسيس رجال", "تأسيس نساء"];
   var PUB_TYPE = { meeting: "اجتماع", meet: "لقاء عام" };
   function holTypeSync() {
     var hol = $("holType").value === "holiday";
@@ -2425,9 +2435,14 @@
       return '<div class="inv-family-row"><span class="inv-fname">' + esc(x.name) + " — " + esc(fmtDate(x.date)) + " " + esc(fmtTime(x.time)) + " — " + numf(x.minutes) + " دقيقة — " + esc(x.audience) + '</span>' +
         '<button type="button" class="ghost small btn-danger" data-pubdel="' + esc(x.id) + '">حذف</button></div>';
     }).join("") : '<div class="note">لا توجد مواعيد عامة مسجَّلة.</div>';
+    $("pubTeachers").innerHTML = PUB_T.map(function (t) {
+      return '<div class="inv-family-row pt-row" data-pt="' + esc(t.name) + '"><span class="inv-fname">' + esc(t.name) + '</span><span class="pt-opts">' +
+        PUB_GROUPS.map(function (g) { return '<label class="pt-opt"><input type="checkbox" data-ptg value="' + esc(g) + '"' + (t.groups.indexOf(g) !== -1 ? " checked" : "") + "> " + esc(g) + "</label>"; }).join("") +
+        '</span><small class="note pt-st"></small></div>';
+    }).join("") || '<div class="note">لا معلمين.</div>';
   }
   function loadHolidays() {
-    api("holidayList", {}).then(function (r) { HOL = r.holidays || []; PUB = r.events || []; PUB_AUD = r.audiences || []; renderHolidays(); renderPub(); })
+    api("holidayList", {}).then(function (r) { HOL = r.holidays || []; PUB = r.events || []; PUB_AUD = r.audiences || []; PUB_T = r.teachers || []; renderHolidays(); renderPub(); })
       .catch(function (e) { $("holList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
   }
   function renderHolidays() {
