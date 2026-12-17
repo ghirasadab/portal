@@ -658,7 +658,7 @@
           DEMO_PUB = DEMO_PUB || [{ id: "g1", audience: "كل المعلمين", name: "لقاء غراس", date: key(today), time: "20:00", minutes: 60 }];
           if (p.action === "pubEventAdd") DEMO_PUB.unshift({ id: "g" + Date.now(), audience: p.audience, name: p.name, date: p.date, time: p.time, minutes: Number(p.minutes) || 60 });
           if (p.action === "pubEventRemove") DEMO_PUB = DEMO_PUB.filter(function (x) { return x.id !== p.id; });
-          return ok({ ok: true, saved: true, teachers: 12, holidays: [], events: DEMO_PUB, teachers: DEMO_PT, audiences: [{ label: "كل المعلمين", teachers: 12 }, { label: "معلمو الأدب", teachers: 5 }, { label: "معلمات الأدب", teachers: 7 }, { label: "معلمو التأسيس", teachers: 0 }, { label: "معلمات التأسيس", teachers: 2 }] });
+          return ok({ ok: true, saved: true, holidays: [], events: DEMO_PUB, teachers: p.action === "holidayList" ? DEMO_PT : 12, audiences: [{ label: "كل المعلمين", teachers: 12 }, { label: "معلمو الأدب", teachers: 5 }, { label: "معلمات الأدب", teachers: 7 }, { label: "معلمو التأسيس", teachers: 0 }, { label: "معلمات التأسيس", teachers: 2 }] });
         }
         if (p.action === "tfaStart") return ok({ ok: true, challenge: "demo", to: "te•••@example.com" });
         if (p.action === "tfaConfirm") return ok(p.code === "123456" ? { ok: true, on: true, device: "D1.demo.x" } : Promise.reject(new Error("الرمز غير صحيح. (في التجربة: 123456)")));
