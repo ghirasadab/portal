@@ -639,7 +639,7 @@
             { from: "20:00", to: "20:45", mins: 45, title: "مجلس محمد الزواوي", kind: "session", unitKey: DEMO_LINK || undefined }];
           var d2 = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2); sch[key(d2)] = [{ from: "16:00", to: "17:00", mins: 60, title: DATA.units[2] ? DATA.units[2].title : DATA.units[0].title, kind: "session", unitKey: (DATA.units[2] || DATA.units[0]).key }];
           var nf = {}, nm = new Date(today.getFullYear(), today.getMonth() + 1, 6); nf[DATA.units[1].key] = key(nm);
-          return ok(JSON.parse(JSON.stringify(Object.assign({ ok: true, admin: ADMIN_DEMO, schedule: sch, nextFirst: nf, recLimitH: 12, recOpen: DEMO_RECOPEN, makeups: DEMO_MK, mkLastDay: 27, tcourses: DEMO_TC.mine() }, DATA, demoSessionTeacher() ? { role: "teacher" } : {}, ADMIN_DEMO ? { teacher: p.as } : {}))));
+          return ok(JSON.parse(JSON.stringify(Object.assign({ ok: true, admin: ADMIN_DEMO, schedule: sch, nextFirst: nf, recLimitH: 15, recOpen: DEMO_RECOPEN, makeups: DEMO_MK, mkLastDay: 27, tcourses: DEMO_TC.mine() }, DATA, demoSessionTeacher() ? { role: "teacher" } : {}, ADMIN_DEMO ? { teacher: p.as } : {}))));
         }
         if (p.action === "stats") return ok({ ok: true, stats: { ok: true, name: p.as || "أ. معلم تجريبي", month: DATA.month, sessions: 46, hours: 34, evaluations: 2, absentExcluded: { sessions: 2, hours: 3.5 }, salary: 2380, bonus: 0, bonusLimit: 60,
           counts: { done: 40, makeup: 4, absent: 2, pTeacher: 1, pStudent: 3 },

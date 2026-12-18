@@ -7574,7 +7574,7 @@
   var MSG = null;
   var MSG_TPL = [
     { k: "rec", l: "تذكير بتسجيل المجالس وتقاريرها", s: "تذكير: تسجيل المجالس وكتابة تقاريرها",
-      b: "السلام عليكم ورحمة الله {الاسم}،\n\nنرجو تسجيل المجالس الماضية وكتابة تقاريرها في البورتال أولًا بأول، فمهلة تسجيل المجلس اثنتا عشرة ساعة من موعده.\n\nجزاكم الله خيرًا." },
+      b: "السلام عليكم ورحمة الله {الاسم}،\n\nنرجو تسجيل المجالس الماضية وكتابة تقاريرها في البورتال أولًا بأول، فمهلة تسجيل المجلس خمس عشرة ساعة من موعده.\n\nجزاكم الله خيرًا." },
     { k: "hol", l: "تنبيه بعطلة", s: "تنبيه: عطلة رسمية",
       b: "السلام عليكم ورحمة الله {الاسم}،\n\nنحيطكم علمًا بأن يوم (اكتب التاريخ) عطلة رسمية، فلا مجالس فيه، ويُسجَّل في الجدول «عطلة عامة».\n\nجزاكم الله خيرًا." },
     { k: "gen", l: "إعلان عام", s: "إعلان من إدارة غراس الأدب", b: "السلام عليكم ورحمة الله {الاسم}،\n\n(اكتب الإعلان هنا)\n\nجزاكم الله خيرًا." }
@@ -8555,7 +8555,7 @@
       (tasks.length ? '<section class="card"><h2>شغل اليوم</h2>' + tasks.join("") + "</section>" : "");
   }
 
-  /* ---------- مهلة تسجيل المجلس: 12 ساعة من موعده في الكالندر، أو حتى 12 ظهر اليوم التالي ----------
+  /* ---------- مهلة تسجيل المجلس: 15 ساعة من موعده في الكالندر، أو حتى 12 ظهر اليوم التالي ----------
    * الخادم هو الذي يمنع؛ الواجهة تُظهر المجلس مقفولًا مع «اطلب من الإدارة فتحه»، والمدير يفتحه من جدول المعلم. */
   function cairoMs(dk, hm) {
     var p = dk.split("-").map(Number), t = hm.split(":").map(Number), wall = Date.UTC(p[0], p[1] - 1, p[2], t[0], t[1]);
@@ -8578,14 +8578,14 @@
       var end = cairoMs(from && to <= from ? nk : dk, to);
       if (end > best) best = end;
     });
-    if (best) return best + ((D && D.recLimitH) || 12) * 36e5;
+    if (best) return best + ((D && D.recLimitH) || 15) * 36e5;
     return cairoMs(nk, "12:00");
   }
   function recLocked(u, dk) {
     if (!D || !D.recLimitH || !u || !dk || dk > D.today) return false;
     if (((D.recOpen || {})[dk + "|" + u.key] || 0) > Date.now()) return false;
     var mx = mkFor(u, dk); if (mx && Date.now() <= mkDeadline(mx)) return false;
-    if (mx && Date.now() > mkMonthCap(dk)) return true;   // بعد الساعة 2 صباح أول الشهر الجديد: بموافقة الإدارة   // تعويض مجدول: حتى نهاية يوم 27 أو 12 ساعة بعد موعده
+    if (mx && Date.now() > mkMonthCap(dk)) return true;   // بعد الساعة 2 صباح أول الشهر الجديد: بموافقة الإدارة   // تعويض مجدول: حتى نهاية يوم 27 أو 15 ساعة بعد موعده
     return Date.now() > recDeadline(u, dk);
   }
   function recTag(u) {
@@ -8631,7 +8631,7 @@
     $("empty").hidden = true; $("form").hidden = true; $("evalForm").hidden = true;
     var dl = new Date(recDeadline(u, dateKey));
     $("recLock").innerHTML = '<div class="empty-icon">🔒</div><p><b>' + esc(u.title) + "</b> — " + esc(weekdayOf(dateKey) + " " + fmtDate(dateKey)) + "</p>" +
-      "<p>انتهت مهلة تسجيل هذا المجلس (" + (recDeadline(u, dateKey) < recDeadlineRaw(u, dateKey) ? "تُقفل مجالس الشهر الساعة 2 صباح أول يوم في الشهر التالي" : ((D && D.recLimitH) || 12) + " ساعة من موعده") + "، وانتهت " + esc(cairoTime(dl.toISOString())) + " " + esc(fmtDate(cairoKey(dl))) + "). يسجّله المدير، أو يفتحه لك 24 ساعة.</p>" +
+      "<p>انتهت مهلة تسجيل هذا المجلس (" + (recDeadline(u, dateKey) < recDeadlineRaw(u, dateKey) ? "تُقفل مجالس الشهر الساعة 2 صباح أول يوم في الشهر التالي" : ((D && D.recLimitH) || 15) + " ساعة من موعده") + "، وانتهت " + esc(cairoTime(dl.toISOString())) + " " + esc(fmtDate(cairoKey(dl))) + "). يسجّله المدير، أو يفتحه لك 24 ساعة.</p>" +
       '<div class="field" style="max-width:420px;margin:8px auto"><label for="recNote" style="display:block;text-align:start">سبب فوات تسجيل المجلس <span class="req">*</span></label><input id="recNote" placeholder="مثلًا: انقطع الإنترنت بعد المجلس" maxlength="300" required></div>' +
       '<button type="button" class="primary small" style="width:auto" data-recask="' + esc(dateKey) + '" data-u="' + esc(u.key) + '">اطلب من الإدارة فتحه</button>' +
       ' <button type="button" class="ghost small" id="recBack">رجوع</button>';
@@ -8863,7 +8863,7 @@
   /* ---------- مواعيد التعويض: بعد تسجيل «تأجيل» يحدّد المعلم موعد تعويضه ----------
    * الخادم (Makeup.gs) يحفظه في «مواعيد التعويض» ويضعه في كالندر المعلم، ويظهر هنا في يومه بحالة «تعويض».
    * يُحدَّد حتى يوم 27 من الشهر ويكون قبل منتصف ليل آخر يوم فيه؛ تحديده بعد يوم 27 أو في الشهر التالي يحتاج موافقة الإدارة.
-   * تسجيله مفتوح حتى نهاية يوم 27 أو 12 ساعة بعد موعده إن كان أبعد، ولا يتجاوز الساعة 2 صباح أول الشهر الجديد. */
+   * تسجيله مفتوح حتى نهاية يوم 27 أو 15 ساعة بعد موعده إن كان أبعد، ولا يتجاوز الساعة 2 صباح أول الشهر الجديد. */
   var MK_ON = "مجدول", MK_WAIT = "بانتظار موافقة الإدارة", MK_NO = "رفضته الإدارة";
   // تعويض محفوظ بمفتاح مجلس قديم (تحوّل المجلس من مجموعة إلى فردي أو تغيّر أعضاؤه): يُربط بالمجلس الحالي الوحيد الذي يضم كل أكواد طلابه
   var mkMemo = { src: null, units: null, out: null };
@@ -8884,7 +8884,7 @@
   function mkEnd(x) { var p = String(x.time).split(":"), m = +p[0] * 60 + +p[1] + (Number(x.mins) || 60); return ("0" + (Math.floor(m / 60) % 24)).slice(-2) + ":" + ("0" + (m % 60)).slice(-2); }
   function mkLastDay() { return (D && D.mkLastDay) || 27; }
   function mkDeadline(x) {
-    var a = cairoMs(x.date.slice(0, 8) + mkLastDay(), "23:59"), b = cairoMs(x.date, x.time) + ((Number(x.mins) || 60) + 720) * 6e4;
+    var a = cairoMs(x.date.slice(0, 8) + mkLastDay(), "23:59"), b = cairoMs(x.date, x.time) + ((Number(x.mins) || 60) + 900) * 6e4;
     return Math.min(Math.max(a, b), mkMonthCap(x.date));
   }
   // قفل نهائي لتعويضات الشهر: الساعة 2 صباح أول يوم في الشهر الجديد، وبعدها بموافقة الإدارة وحدها
