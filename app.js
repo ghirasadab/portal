@@ -8241,10 +8241,12 @@
     EVG.teachers.forEach(function (n) { if (sent.indexOf(n) !== -1) return; var s = T[n] || {}; (s.adab && s.g === sk ? fit : other).push(n); });
     var box = function (n, on) { var s = T[n] || {}; return '<label class="chk" style="display:inline-flex;margin:3px 10px 3px 0"><input type="checkbox" class="evg-to" style="width:auto" value="' + esc(n) + '"' + (on ? " checked" : "") + "> " + esc(n) +
       (s.g ? "" : ' <span class="note">(لم يُحدَّد نوعه)</span>') + "</label>"; };
+    var again = sent.map(function (n) { return '<label class="chk" style="display:inline-flex;margin:3px 10px 3px 0"><input type="checkbox" class="evg-to" style="width:auto" value="' + esc(n) + '"> ' + esc(n) + "</label>"; }).join("");
     return '<div class="evb-form"><b>اطلب اقتراح مجموعة للطالب: ' + esc(x.name) + "</b>" +
       '<div class="note">' + esc([x.age, x.gender].filter(Boolean).join(" · ")) + (sent.length ? " · أُرسل من قبل إلى: " + esc(sent.join("، ")) : "") + "</div>" +
       '<div style="margin:10px 0 4px"><b>معلمو الأدب من نوعه</b><div>' + (fit.length ? fit.map(function (n) { return box(n, true); }).join("") : '<span class="note">لا أحد. حدّد نوع المعلمين من «نوع معلمي الأدب».</span>') + "</div></div>" +
       (other.length ? '<details><summary class="link-btn">معلمون آخرون</summary><div>' + other.map(function (n) { return box(n, false); }).join("") + "</div></details>" : "") +
+      (again ? '<details><summary class="link-btn">إعادة الإرسال لمن أُرسل لهم من قبل</summary><div><p class="note">يصل كل معلم تحدّده هنا تذكير بريد وإشعار بالطلب نفسه، وتبقى اقتراحاته كما هي.</p>' + again + "</div></details>" : "") +
       '<div class="field"><label>ملاحظة للمعلمين (اختياري)</label><input id="evgNote" maxlength="500" placeholder="مثال: الأسرة تفضّل المساء بعد 6"></div>' +
       '<p class="note">يصل إلى كل معلم بريد فيه تقرير التقييم والسن والنوع، دون اسم ولي الأمر ولا هاتفه ولا «ملاحظات للإدارة».</p>' +
       '<div class="ev-acts"><button type="button" class="primary small" data-evgsend="' + esc(x.id) + '">إرسال للمعلمين</button><button type="button" class="ghost small" data-evgclose="1">إلغاء</button></div></div>';
@@ -8256,7 +8258,7 @@
       return '<div class="ev-row" style="display:block" id="evg-' + esc(x.id) + '"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b>' + esc(x.name) + "</b> " +
         '<span class="ev-pill' + (x.props.length ? "" : " mut") + '">' + (x.props.length ? x.props.filter(function (p) { return p.kind !== "none"; }).length + " اقتراح" : "لا اقتراحات بعد") + "</span>" +
         '<div class="note">' + esc([x.age, x.gender].filter(Boolean).join(" · ")) + " · أرسله " + esc(x.by) + " " + esc(x.at) + "</div>" + (x.note ? '<div class="note">ملاحظتك: ' + esc(x.note) + "</div>" : "") + "</div>" +
-        '<div class="ev-acts" style="margin:0;flex-direction:column;align-items:flex-end;gap:4px"><button type="button" class="link-btn" data-evgmore="' + esc(x.id) + '">إرسال لمعلمين آخرين</button>' +
+        '<div class="ev-acts" style="margin:0;flex-direction:column;align-items:flex-end;gap:4px"><button type="button" class="link-btn" data-evgmore="' + esc(x.id) + '">إرسال لمعلمين آخرين أو إعادة الإرسال</button>' +
         '<button type="button" class="link-btn" style="color:#b3261e" data-evgend="' + esc(x.id) + '">إغلاق الطلب بلا اختيار</button></div></div>' +
         x.props.map(function (p) {
           return '<div class="evb-form" style="margin:6px 0;padding:8px 12px"><div class="min-row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><div><b>' + pfTeacherLink(p.teacher) + "</b>" +
@@ -8309,7 +8311,7 @@
       sd.disabled = true; sd.textContent = "جارٍ الإرسال…";
       api("evgSend", { id: sd.getAttribute("data-evgsend"), to: to, note: $("evgNote") ? $("evgNote").value.trim() : "" }).then(function (r) {
         $("evgForm").innerHTML = ""; loadEvg();
-        showMsg("✓ أُرسل الطلب إلى " + r.sent + " من المعلمين" + (r.mailed < r.sent ? ".\n⚠ لم يصل البريد إلى " + (r.sent - r.mailed) + " منهم (لا بريد مسجَّل)، لكنهم يرونه في البورتال." : "، ووصلهم بريد."), r.mailed === r.sent);
+        showMsg("✓ " + (r.again ? "أُعيد إرسال الطلب إلى " + r.again + " ممن أُرسل لهم من قبل" + (r.sent - r.again ? "، وأُرسل إلى " + (r.sent - r.again) + " آخرين" : "") : "أُرسل الطلب إلى " + r.sent + " من المعلمين") + (r.mailed < r.sent ? ".\n⚠ لم يصل البريد إلى " + (r.sent - r.mailed) + " منهم (لا بريد مسجَّل)، لكنهم يرونه في البورتال." : "، ووصلهم بريد."), r.mailed === r.sent);
       }).catch(function (e2) { sd.disabled = false; sd.textContent = "إرسال للمعلمين"; showMsg("⚠ " + e2.message, false); });
       return;
     }
