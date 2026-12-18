@@ -6,7 +6,7 @@ const fail = (m) => { console.error("✗ " + m); bad++; };
 const ok = (m) => console.log("✓ " + m);
 
 // 1) بناء كل ملفات الجافاسكربت
-const js = ["app.js", "teacher-applications.js", "demo.js", "perf.js", "config.js", "next/shell.js", "next/keys.js", "sw.js", "functions/push.js"].filter((f) => fs.existsSync(path.join(root, f)));
+const js = ["app.js", "teacher-applications.js", "demo.js", "perf.js", "config.js", "next/shell.js", "next/keys.js", "sw.js", "functions/push.js", "functions/health.js"].filter((f) => fs.existsSync(path.join(root, f)));
 for (const f of js) {
   try { cp.execFileSync(process.execPath, ["--check", path.join(root, f)], { stdio: "pipe" }); ok("syntax " + f); }
   catch (e) { fail("syntax " + f + "\n" + String(e.stderr || e.message).slice(0, 400)); }
