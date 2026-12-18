@@ -2385,7 +2385,7 @@
       var row = cb.closest("[data-pt]"), groups = [].map.call(row.querySelectorAll("input[data-ptg]:checked"), function (x) { return x.value; });
       var boxes = row.querySelectorAll("input"), st = row.querySelector(".pt-st");
       boxes.forEach(function (x) { x.disabled = true; }); st.textContent = "جارٍ الحفظ…";
-      api("pubTeacherGroups", { name: row.getAttribute("data-pt"), groups: groups }).then(function () { st.textContent = "✓ حُفظ"; PUB_T.forEach(function (t) { if (t.name === row.getAttribute("data-pt")) t.groups = groups; }); })
+      api("pubTeacherGroups", { name: row.getAttribute("data-pt"), groups: groups }).then(function () { st.textContent = "✓ حُفظ"; PUB_T.forEach(function (t) { if (t.name === row.getAttribute("data-pt")) t.groups = groups; }); loadHolidays(); })
         .catch(function (er) { st.textContent = "⚠ " + er.message; cb.checked = !cb.checked; })
         .then(function () { boxes.forEach(function (x) { x.disabled = false; }); });
     });
@@ -2437,6 +2437,8 @@
     var t = $("holType").value, name = $("holName").value.trim() || PUB_TYPE[t];
     if (!$("pubDate").value) return showMsg("⚠ حدّد تاريخ الموعد.", false);
     if (!$("pubTime").value) return showMsg("⚠ حدّد ساعة الموعد.", false);
+    var pm = Number($("pubMin").value); if (!(pm >= 15 && pm <= 480)) return showMsg("⚠ المدة بين 15 و480 دقيقة.", false);
+    if (!$("pubAud").value) return showMsg("⚠ اختر من يُبلَّغ بالموعد.", false);
     pubRun("pubEventAdd", { name: name, date: $("pubDate").value, time: $("pubTime").value, minutes: $("pubMin").value, audience: $("pubAud").value }, "جارٍ حفظ الموعد…");
   }
   function pubRun(action, payload, wait) {
@@ -2466,7 +2468,7 @@
     }).join("") || '<div class="note">لا معلمين.</div>';
   }
   function loadHolidays() {
-    api("holidayList", {}).then(function (r) { HOL = r.holidays || []; PUB = r.events || []; PUB_AUD = r.audiences || []; PUB_T = r.teachers || []; renderHolidays(); renderPub(); })
+    api("holidayList", {}).then(function (r) { HOL = r.holidays || []; PUB = r.events || []; PUB_AUD = r.audiences || []; PUB_T = (r.teachers || []).map(function (t) { return { name: t.name, groups: Array.isArray(t.groups) ? t.groups : [] }; }); renderHolidays(); renderPub(); })
       .catch(function (e) { $("holList").innerHTML = '<div class="note">⚠ ' + esc(e.message) + "</div>"; });
   }
   function renderHolidays() {

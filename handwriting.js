@@ -34,6 +34,7 @@ window.openHandwriting=function(host,api){
   function message(text){find("[role=status]").textContent=text;}
   async function load(msg=""){
     data=await call("list");
+    data.rows=(data.rows||[]).map(r=>({...r,teachers:Array.isArray(r.teachers)?r.teachers:[],level:String(r.level||""),status:labels[r.status]?r.status:"pending"}));
     if(!root.isConnected)return;
     const {admin,review,rows,groups}=data;
     const confirmed=admin?rows.filter(r=>r.status==="yes"):[],ready=rows.filter(r=>r.canGroup&&!r.group);
