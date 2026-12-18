@@ -246,6 +246,7 @@
     if (asTeacher && !payload.as && !/^(?:pfTeacher(?:Stats|Save)?|teacherAvailability)$/.test(action)) payload.as = asTeacher;
     if (window.PORTAL_DEMO) return window.PORTAL_DEMO(payload);
     if (PERF.on) payload.perf = 1;   // يطلب من الخادم أزمنته (وضع القياس فقط)
+    var idemSig = idemFor(action, payload);   // مفتاح منع التكرار للكتابة: يبقى ثابتًا لإعادة الإرسال بعد ضياع الرد
     var fg = Date.now() < apiFgUntil;
     var meta = { t0: Date.now(), q: 0, at: 0, id: ++PERF.seq, fg: fg };
     var pend = PERF.on ? (PERF.pend[meta.id] = { a: action, t: meta.t0, s: "q", fg: fg ? 1 : 0 }) : null;   // الطلبات الجارية الآن (للوحة القياس)
@@ -264,8 +265,31 @@
       out.then(function () { fin("ok"); }, function (e) { fin(e && e.name === "AbortError" ? "to" : /مهلة|لم يصل رد/.test(String(e && e.message)) ? "to" : /تعذّر الاتصال/.test(String(e && e.message)) ? "net" : "err"); });
     }
     if (pend) out.then(clean, clean);
+    if (idemSig) out.then(function () { idemDone(idemSig); }, function (e) {
+      // يبقى المفتاح إن ضاع الرد أو انتهت المهلة (قد يكون الحفظ تمّ)، ويُمحى عند أي رد صريح من الخادم
+      if (!(e && (e.retry || e.name === "AbortError" || /لم يصل|تعذّر الاتصال|مهلة/.test(String(e.message || ""))))) idemDone(idemSig);
+    });
     return out;
   }
+  // منع تكرار الحفظ: لكل عملية كتابة مفتاح عشوائي يُرسل مع الطلب. إن انتهت المهلة والمستخدم أعاد الضغط بالبيانات نفسها
+  // يُرسَل المفتاح نفسه فيعيد الخادم نتيجة الحفظ الأول بدل أن يكتب مرة ثانية. بعد النجاح يُمحى المفتاح فيكون الحفظ التالي جديدًا.
+  var IDEM_KEY = "ga-idem", IDEM_TTL = 1800000;
+  function idemStable(o) {
+    if (o === null || typeof o !== "object") return JSON.stringify(o);
+    if (Array.isArray(o)) return "[" + o.map(idemStable).join(",") + "]";
+    return "{" + Object.keys(o).sort().map(function (k) { return JSON.stringify(k) + ":" + idemStable(o[k]); }).join(",") + "}";
+  }
+  function idemLoad() { try { return JSON.parse(sessionStorage.getItem(IDEM_KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function idemSave(m) { try { sessionStorage.setItem(IDEM_KEY, JSON.stringify(m)); } catch (e) {} }
+  function idemFor(action, payload) {
+    if (API_READ.test(action) || previewTeacher || action === "teacherPreview") return "";
+    var body = {}; Object.keys(payload).forEach(function (k) { if (!/^(action|token|perf|rid|idem)$/.test(k)) body[k] = payload[k]; });
+    var sig = action + "|" + idemStable(body), m = idemLoad(), now = Date.now(), e = m[sig];
+    Object.keys(m).forEach(function (k) { if (now - m[k].t > IDEM_TTL) delete m[k]; });
+    if (!m[sig]) { var r = ""; for (var i = 0; i < 4; i++) r += Math.random().toString(36).slice(2, 8); m[sig] = { k: r, t: now }; }
+    idemSave(m); payload.idem = m[sig].k; return sig;
+  }
+  function idemDone(sig) { var m = idemLoad(); if (m[sig]) { delete m[sig]; idemSave(m); } }
   function apiNext() {
     while (apiLive < API_ABS) {
       var useFg = apiWaitFg.length && apiBusy < API_MAX + 1, useBg = !useFg && apiWait.length && apiBusy < API_MAX;
